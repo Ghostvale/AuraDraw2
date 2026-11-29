@@ -91,7 +91,7 @@ pub fn result_card(
     };
 
     view! {
-        <div class="card result">
+        <div class="card result" class:is-latest=move || i == 0>
             <div class="card-head">
                 <span class="card-tags">
                     {move || cards.get().get(i).map(|c| {

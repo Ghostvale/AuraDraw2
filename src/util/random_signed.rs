@@ -29,9 +29,13 @@ fn api_endpoint() -> String {
     }
 }
 
-/// 单次请求超时：网络卡住时让前端显示明确错误，而不是无限停留在「生成中…」。
+/// 单次请求超时：大于代理侧最多 3 次 × 9s 的常规重试窗口，避免上游重试中前端提前断开。
 /// wasm 端由 reqwest 内部的 AbortController 实现超时（RequestBuilder::timeout）。
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(25);
+
+/// 浏览器到边缘节点瞬时网络失败 / 5xx / 429 时的前端退避重试次数与间隔。
+#[cfg(target_arch = "wasm32")]
+const FRONTEND_RETRY_DELAY_MS: u32 = 600;
 
 /// 生成随机的 JSON-RPC 请求 ID。
 ///
@@ -124,21 +128,35 @@ fn extract_proxy_error(text: &str) -> Option<String> {
     value.get("error")?.as_str().map(|s| s.to_string())
 }
 
+/// 判断 HTTP 状态码是否属于可重试的瞬时故障（429 限流或 5xx 服务端异常）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn is_retryable_status(status: reqwest::StatusCode) -> bool {
+    status.as_u16() == 429 || status.is_server_error()
+}
+
+/// 判断网络错误文本是否属于可重试的瞬时连接故障（不含超时，超时直接提示用户）。
+fn is_retryable_network_msg(msg: &str) -> bool {
+    let lower = msg.to_ascii_lowercase();
+    lower.contains("failed to fetch")
+        || lower.contains("fetch failed")
+        || lower.contains("load failed")
+        || lower.contains("connection reset")
+        || lower.contains("error trying to connect")
+}
+
 /// 把 reqwest 网络错误转成可读的中文提示（区分超时 / 连接失败 / 其他）。
 /// wasm 端部分 `is_*` 方法不可用，统一用错误文本兜底匹配。
 fn describe_network_error(e: &reqwest::Error) -> anyhow::Error {
     let msg = e.to_string();
+    let lower = msg.to_ascii_lowercase();
     if e.is_timeout()
-        || msg.contains("timeout")
-        || msg.contains("timed out")
-        || msg.contains("aborted")
+        || lower.contains("timeout")
+        || lower.contains("timed out")
+        || lower.contains("aborted")
     {
-        anyhow!("网络请求超时（20 秒未响应）。请检查网络连接后重试。")
-    } else if msg.contains("Failed to fetch")
-        || msg.contains("Connection refused")
-        || msg.contains("error trying to connect")
-    {
-        anyhow!("网络请求失败：无法连接随机数服务。请检查网络连接后重试。")
+        anyhow!("网络请求超时（25 秒未响应）。请检查网络连接后重试。")
+    } else if is_retryable_network_msg(&msg) || msg.contains("Connection refused") {
+        anyhow!("网络请求失败：无法连接随机数服务，可能是网络波动。请稍后重试。")
     } else {
         anyhow!("网络请求失败：{msg}。请检查网络连接后重试。")
     }
@@ -165,8 +183,8 @@ fn preview_text(text: &str) -> String {
 
 /// 向代理端点发送 JSON-RPC 请求并解析 Signed 响应。
 ///
-/// 带 20s 超时（reqwest `RequestBuilder::timeout`，wasm 端内部用 AbortController
-/// 取消 fetch），超时返回明确错误，避免网络卡住时按钮无限停留在「生成中…」。
+/// 带 25s 超时（reqwest `RequestBuilder::timeout`，wasm 端内部用 AbortController
+/// 取消 fetch）；wasm 端遇到瞬时网络错误或 429/5xx 时自动重试 1 次。
 async fn post_invoke<D>(
     method: &'static str,
     params: impl Serialize,
@@ -182,18 +200,61 @@ where
     };
 
     let client = reqwest::Client::new();
-    let res = client
-        .post(api_endpoint())
-        .json(&request)
-        .timeout(REQUEST_TIMEOUT)
-        .send()
-        .await
-        .map_err(|e| describe_network_error(&e))?;
-    let status = res.status();
-    let text = res
-        .text()
-        .await
-        .map_err(|e| anyhow!("读取随机数服务响应失败：{e}。请稍后重试。"))?;
+    let url = api_endpoint();
+
+    #[cfg(target_arch = "wasm32")]
+    let max_attempts: usize = 2;
+    #[cfg(not(target_arch = "wasm32"))]
+    let max_attempts: usize = 1;
+
+    let mut last_status = reqwest::StatusCode::INTERNAL_SERVER_ERROR;
+    let mut last_text = String::new();
+
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        allow(clippy::never_loop, unused_variables)
+    )]
+    for attempt in 0..max_attempts {
+        let send_res = client
+            .post(&url)
+            .json(&request)
+            .timeout(REQUEST_TIMEOUT)
+            .send()
+            .await;
+
+        let res = match send_res {
+            Ok(r) => r,
+            Err(e) => {
+                #[cfg(target_arch = "wasm32")]
+                if attempt + 1 < max_attempts && is_retryable_network_msg(&e.to_string()) {
+                    crate::util::sleep_ms(FRONTEND_RETRY_DELAY_MS).await;
+                    continue;
+                }
+                return Err(describe_network_error(&e));
+            }
+        };
+
+        let status = res.status();
+        let text = res
+            .text()
+            .await
+            .map_err(|e| anyhow!("读取随机数服务响应失败：{e}。请稍后重试。"))?;
+
+        #[cfg(target_arch = "wasm32")]
+        if attempt + 1 < max_attempts && is_retryable_status(status) {
+            last_status = status;
+            last_text = text;
+            crate::util::sleep_ms(FRONTEND_RETRY_DELAY_MS).await;
+            continue;
+        }
+
+        last_status = status;
+        last_text = text;
+        break;
+    }
+
+    let status = last_status;
+    let text = last_text;
 
     // 代理层错误（形如 {"error": "..."}，如未配置 API Key、上游超时等）
     if let Some(msg) = extract_proxy_error(&text) {
@@ -795,5 +856,24 @@ mod tests {
         assert!(p.starts_with("原始响应：line1 aaaa"));
         assert!(p.ends_with('…'));
         assert!(p.len() < 130);
+    }
+
+    /// 验证瞬时重试判定：仅 429 与 5xx 可重试，2xx/400/403 不重试；网络错误匹配大小写不敏感。
+    #[test]
+    fn test_retry_predicates() {
+        assert!(is_retryable_status(reqwest::StatusCode::TOO_MANY_REQUESTS));
+        assert!(is_retryable_status(reqwest::StatusCode::BAD_GATEWAY));
+        assert!(is_retryable_status(
+            reqwest::StatusCode::SERVICE_UNAVAILABLE
+        ));
+        assert!(is_retryable_status(reqwest::StatusCode::GATEWAY_TIMEOUT));
+        assert!(!is_retryable_status(reqwest::StatusCode::OK));
+        assert!(!is_retryable_status(reqwest::StatusCode::BAD_REQUEST));
+        assert!(!is_retryable_status(reqwest::StatusCode::FORBIDDEN));
+
+        assert!(is_retryable_network_msg("TypeError: Failed to fetch"));
+        assert!(is_retryable_network_msg("fetch failed"));
+        assert!(is_retryable_network_msg("Load failed"));
+        assert!(!is_retryable_network_msg("operation timed out"));
     }
 }

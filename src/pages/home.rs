@@ -62,14 +62,68 @@ fn arrow_icon() -> impl IntoView {
     }
 }
 
+/// 波形图标（大气噪声特性）。
+fn wave_icon() -> impl IntoView {
+    view! {
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 12h3l2-6 4 12 3-8 2 2h6"></path>
+        </svg>
+    }
+}
+
+/// 盾牌勾选图标（数字签名特性）。
+fn shield_icon() -> impl IntoView {
+    view! {
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            <path d="m9 12 2 2 4-4"></path>
+        </svg>
+    }
+}
+
+/// 钥匙图标（公开可验证特性）。
+fn key_icon() -> impl IntoView {
+    view! {
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="7.5" cy="15.5" r="4.5"></circle>
+            <path d="m21 2-9.6 9.6"></path>
+            <path d="m15.5 7.5 3 3L22 7l-3-3"></path>
+        </svg>
+    }
+}
+
 #[allow(non_snake_case)]
 pub fn HomePage() -> impl IntoView {
     view! {
         <section class="home">
             <div class="hero">
-                <span class="hero-badge">"TRUE RANDOM · 大气噪声熵源"</span>
+                <span class="hero-badge">
+                    <span class="badge-dot"></span>
+                    "TRUE RANDOM · 大气噪声熵源"
+                </span>
                 <h1 class="title">"AuraDraw"</h1>
                 <p class="subtitle">"大气真随机数 · 由 RANDOM.ORG 数字签名保证真实与不可抵赖"</p>
+            </div>
+
+            <div class="entries">
+                <a class="entry entry-random" href="#/random">
+                    <span class="entry-arrow">{arrow_icon()}</span>
+                    <div class="entry-head">
+                        <span class="entry-icon">{dice_icon()}</span>
+                        <span class="entry-pill">"Signed API"</span>
+                    </div>
+                    <span class="entry-title">"随机数生成"</span>
+                    <span class="entry-desc">"任意整数区间 · 物理真随机 · 每次附带可验证签名"</span>
+                </a>
+                <a class="entry entry-game" href="#/game">
+                    <span class="entry-arrow">{arrow_icon()}</span>
+                    <div class="entry-head">
+                        <span class="entry-icon">{ticket_icon()}</span>
+                        <span class="entry-pill">"含开奖动画"</span>
+                    </div>
+                    <span class="entry-title">"游戏号码"</span>
+                    <span class="entry-desc">"体彩超级大乐透（摇奖动画）/ 七星彩 · 单注直出"</span>
+                </a>
             </div>
 
             <div class="card intro">
@@ -86,31 +140,19 @@ pub fn HomePage() -> impl IntoView {
                 </p>
             </div>
 
-            <div class="entries">
-                <a class="entry" href="#/random">
-                    <span class="entry-arrow">{arrow_icon()}</span>
-                    <span class="entry-icon">{dice_icon()}</span>
-                    <span class="entry-title">"随机数生成"</span>
-                    <span class="entry-desc">"指定范围 · 真随机 · 签名可验证"</span>
-                </a>
-                <a class="entry" href="#/game">
-                    <span class="entry-arrow">{arrow_icon()}</span>
-                    <span class="entry-icon">{ticket_icon()}</span>
-                    <span class="entry-title">"游戏号码"</span>
-                    <span class="entry-desc">"体彩 · 大乐透 / 七星彩 · 单注"</span>
-                </a>
-            </div>
-
             <div class="strip">
                 <div class="strip-item">
+                    <span class="strip-icon">{wave_icon()}</span>
                     <b>"大气噪声"</b>
                     <span>"随机性来自物理世界的熵，而非伪随机算法"</span>
                 </div>
                 <div class="strip-item">
+                    <span class="strip-icon">{shield_icon()}</span>
                     <b>"服务端签名"</b>
                     <span>"每个结果都附带 RANDOM.ORG 数字签名"</span>
                 </div>
                 <div class="strip-item">
+                    <span class="strip-icon">{key_icon()}</span>
                     <b>"公开可验证"</b>
                     <span>"可用官方公钥验证结果来源，不可抵赖"</span>
                 </div>

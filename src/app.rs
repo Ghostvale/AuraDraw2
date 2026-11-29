@@ -4,8 +4,8 @@
 //! Rust 侧只关心路由与主题。
 
 use leptos::prelude::*;
-use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
+use wasm_bindgen::closure::Closure;
 
 use crate::components::nav_bar::nav_bar;
 use crate::pages::game::GamePage;
@@ -62,6 +62,12 @@ pub fn App() -> impl IntoView {
 
     view! {
         <div class="app">
+            <div class="ambient" aria-hidden="true">
+                <div class="ambient-orb orb-1"></div>
+                <div class="ambient-orb orb-2"></div>
+                <div class="ambient-orb orb-3"></div>
+                <div class="ambient-grid"></div>
+            </div>
             {nav_bar(route, mode)}
             <main class="page">
                 {move || match route.get() {

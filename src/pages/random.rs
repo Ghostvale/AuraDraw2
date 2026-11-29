@@ -58,8 +58,10 @@ pub fn RandomPage() -> impl IntoView {
 
         let (set_loading, set_cards, set_form_error) = (set_loading, set_cards, set_form_error);
         spawn_local(async move {
+            let mut cooldown_ms = 0u32;
             match generate_signed_integer(min_v, max_v).await {
                 Ok(resp) => {
+                    cooldown_ms = resp.advisory_delay.min(1500) as u32;
                     let value = resp
                         .data
                         .first()
@@ -88,6 +90,10 @@ pub fn RandomPage() -> impl IntoView {
                     });
                 }
                 Err(e) => set_form_error.set(Some(e.to_string())),
+            }
+            // 遵循 RANDOM.ORG advisoryDelay 做短冷却，避免连点触发限频
+            if cooldown_ms > 0 {
+                crate::util::sleep_ms(cooldown_ms).await;
             }
             set_loading.set(false);
         });
