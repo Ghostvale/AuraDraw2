@@ -1,4 +1,4 @@
-//! 功能一：随机数。一次点击 = 一个数字 = 一张卡片。
+//! 功能一：随机数。一次点击 = 一个数字 = 一张卡片（含极光熵源采样弹窗动画）。
 //!
 //! v1 隐藏「生成数量」与「是否允许重复」（方案 Y，见 docs/DESIGN.md §0），
 //! 批量生成留待后续版本。只通过按钮触发生成，不做滚动自动加载。
@@ -6,8 +6,23 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
+use crate::components::random_stage::{RandomDrawPhase, RandomStageState, random_stage_modal};
 use crate::components::result_card::{CardData, SignatureItem, result_card};
 use crate::util::random_signed::generate_signed_integer;
+use crate::util::sleep_ms;
+
+/// 采样弹窗最短动画时长（毫秒），避免接口极快返回时画面一闪而过。
+const MIN_SAMPLE_MS: u32 = 950;
+
+/// 可随时被「跳过动画」打断的分段等待。
+async fn wait_or_skip(ms: u32, skip_anim: RwSignal<bool>) {
+    let mut waited = 0u32;
+    while waited < ms && !skip_anim.get_untracked() {
+        let step = (ms - waited).min(70);
+        sleep_ms(step).await;
+        waited += step;
+    }
+}
 
 #[allow(non_snake_case)]
 pub fn RandomPage() -> impl IntoView {
@@ -16,6 +31,8 @@ pub fn RandomPage() -> impl IntoView {
     let (form_error, set_form_error) = signal(None::<String>);
     let (loading, set_loading) = signal(false);
     let (cards, set_cards) = signal(Vec::<CardData>::new());
+    let (stage, set_stage) = signal(RandomStageState::default());
+    let skip_anim = RwSignal::new(false);
 
     // 触发生成（「生成」按钮）
     let start = move || {
@@ -55,9 +72,21 @@ pub fn RandomPage() -> impl IntoView {
 
         set_loading.set(true);
         set_form_error.set(None);
+        skip_anim.set(false);
+        set_stage.set(RandomStageState {
+            open: true,
+            phase: RandomDrawPhase::Sampling,
+            min: min_v,
+            max: max_v,
+            revealed_chars: Vec::new(),
+            total_chars: 0,
+            serial_number: None,
+        });
 
-        let (set_loading, set_cards, set_form_error) = (set_loading, set_cards, set_form_error);
+        let (set_loading, set_cards, set_form_error, set_stage) =
+            (set_loading, set_cards, set_form_error, set_stage);
         spawn_local(async move {
+            let started_at = js_sys::Date::now();
             let mut cooldown_ms = 0u32;
             match generate_signed_integer(min_v, max_v).await {
                 Ok(resp) => {
@@ -67,6 +96,46 @@ pub fn RandomPage() -> impl IntoView {
                         .first()
                         .map(|v| v.to_string())
                         .unwrap_or_else(|| "?".into());
+                    let chars: Vec<char> = value.chars().collect();
+
+                    let elapsed = (js_sys::Date::now() - started_at).max(0.0) as u32;
+                    if elapsed < MIN_SAMPLE_MS {
+                        wait_or_skip(MIN_SAMPLE_MS - elapsed, skip_anim).await;
+                    }
+
+                    if !skip_anim.get_untracked() {
+                        set_stage.set(RandomStageState {
+                            open: true,
+                            phase: RandomDrawPhase::Revealing,
+                            min: min_v,
+                            max: max_v,
+                            revealed_chars: Vec::new(),
+                            total_chars: chars.len(),
+                            serial_number: Some(resp.serial_number),
+                        });
+
+                        let mut revealed = Vec::with_capacity(chars.len());
+                        for &ch in &chars {
+                            if skip_anim.get_untracked() {
+                                break;
+                            }
+                            revealed.push(ch);
+                            set_stage.update(|s| s.revealed_chars = revealed.clone());
+                            wait_or_skip(110, skip_anim).await;
+                        }
+                    }
+
+                    let skipped = skip_anim.get_untracked();
+                    set_stage.set(RandomStageState {
+                        open: !skipped,
+                        phase: RandomDrawPhase::Done,
+                        min: min_v,
+                        max: max_v,
+                        revealed_chars: chars,
+                        total_chars: value.chars().count(),
+                        serial_number: Some(resp.serial_number),
+                    });
+
                     set_cards.update(|cs| {
                         cs.insert(
                             0,
@@ -89,11 +158,15 @@ pub fn RandomPage() -> impl IntoView {
                         );
                     });
                 }
-                Err(e) => set_form_error.set(Some(e.to_string())),
+                Err(e) => {
+                    set_stage.set(RandomStageState::default());
+                    set_form_error.set(Some(e.to_string()));
+                }
             }
-            // 遵循 RANDOM.ORG advisoryDelay 做短冷却，避免连点触发限频
-            if cooldown_ms > 0 {
-                crate::util::sleep_ms(cooldown_ms).await;
+            // 仅在跳过动画导致实际耗时短于 advisoryDelay 时补足剩余冷却
+            let total_elapsed = (js_sys::Date::now() - started_at).max(0.0) as u32;
+            if cooldown_ms > total_elapsed {
+                sleep_ms(cooldown_ms - total_elapsed).await;
             }
             set_loading.set(false);
         });
@@ -115,6 +188,7 @@ pub fn RandomPage() -> impl IntoView {
                             type="text"
                             placeholder="如 -1000"
                             value="1"
+                            disabled=move || loading.get()
                             on:input=move |ev| set_min.set(event_target_value(&ev))
                         />
                     </div>
@@ -125,6 +199,7 @@ pub fn RandomPage() -> impl IntoView {
                             type="text"
                             placeholder="如 1000"
                             value="100"
+                            disabled=move || loading.get()
                             on:input=move |ev| set_max.set(event_target_value(&ev))
                         />
                     </div>
@@ -139,17 +214,18 @@ pub fn RandomPage() -> impl IntoView {
                         {move || if loading.get() {
                             view! {
                                 <span class="spinner"></span>
-                                "生成中…"
+                                "采样中…"
                             }
                             .into_any()
                         } else {
-                            view! { "生成" }.into_any()
+                            view! { "开始采样" }.into_any()
                         }}
                     </button>
                     {move || if !cards.get().is_empty() {
                         view! {
                             <button
                                 class="btn btn-ghost"
+                                disabled=move || loading.get()
                                 on:click=move |_| set_cards.set(Vec::new())
                             >
                                 "清空结果"
@@ -157,16 +233,18 @@ pub fn RandomPage() -> impl IntoView {
                         }
                         .into_any()
                     } else {
-                        view! {}.into_any()
+                        ().into_any()
                     }}
                 </div>
                 {move || form_error.get().map(|e| view! { <p class="form-error">{e}</p> }.into_any())}
             </div>
 
+            {random_stage_modal(stage, set_stage, skip_anim)}
+
             {move || if cards.get().is_empty() {
                 view! {
                     <div class="card empty-hint">
-                        "点击「生成」获取一个真随机数\n新生成的数字会置顶显示"
+                        "点击「开始采样」获取一个大气真随机数\n新生成的数字会置顶显示，附带 RANDOM.ORG 数字签名"
                     </div>
                 }
                 .into_any()

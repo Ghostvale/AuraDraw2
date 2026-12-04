@@ -110,7 +110,7 @@ pub fn HomePage() -> impl IntoView {
                     <span class="entry-arrow">{arrow_icon()}</span>
                     <div class="entry-head">
                         <span class="entry-icon">{dice_icon()}</span>
-                        <span class="entry-pill">"Signed API"</span>
+                        <span class="entry-pill">"含采样动画"</span>
                     </div>
                     <span class="entry-title">"随机数生成"</span>
                     <span class="entry-desc">"任意整数区间 · 物理真随机 · 每次附带可验证签名"</span>

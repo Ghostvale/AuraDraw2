@@ -8,7 +8,7 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-use crate::components::lotto_stage::{DrawPhase, LottoStageState, lotto_stage};
+use crate::components::lotto_stage::{DrawPhase, LottoStageState, lotto_stage_modal};
 use crate::components::result_card::{CardData, LottoBalls, SignatureItem, result_card};
 use crate::util::random_signed::{
     format_lotto, format_qixing, generate_signed_lotto, generate_signed_qixing, lotto_balls,
@@ -84,6 +84,7 @@ pub fn GamePage() -> impl IntoView {
         if game == GAME_LOTTO {
             skip_anim.set(false);
             set_stage.set(LottoStageState {
+                open: true,
                 phase: DrawPhase::Spinning,
                 front_revealed: Vec::new(),
                 back_revealed: Vec::new(),
@@ -103,22 +104,15 @@ pub fn GamePage() -> impl IntoView {
                             wait_or_skip(MIN_SPIN_MS - elapsed, skip_anim).await;
                         }
 
-                        set_stage.set(LottoStageState {
-                            phase: DrawPhase::Revealing,
-                            front_revealed: Vec::new(),
-                            back_revealed: Vec::new(),
-                            serial_number: Some(resp.serial_number),
-                        });
-
-                        // 逐球揭晓前区 5 球 + 后区 2 球；点击「跳过动画」则立即全部落位
-                        if skip_anim.get_untracked() {
+                        if !skip_anim.get_untracked() {
                             set_stage.set(LottoStageState {
-                                phase: DrawPhase::Done,
-                                front_revealed: front.clone(),
-                                back_revealed: back.clone(),
+                                open: true,
+                                phase: DrawPhase::Revealing,
+                                front_revealed: Vec::new(),
+                                back_revealed: Vec::new(),
                                 serial_number: Some(resp.serial_number),
                             });
-                        } else {
+
                             let mut revealed_front = Vec::with_capacity(front.len());
                             for &num in &front {
                                 if skip_anim.get_untracked() {
@@ -142,14 +136,16 @@ pub fn GamePage() -> impl IntoView {
                                 set_stage.update(|s| s.back_revealed = revealed_back.clone());
                                 wait_or_skip(310, skip_anim).await;
                             }
-
-                            set_stage.set(LottoStageState {
-                                phase: DrawPhase::Done,
-                                front_revealed: front.clone(),
-                                back_revealed: back.clone(),
-                                serial_number: Some(resp.serial_number),
-                            });
                         }
+
+                        let skipped = skip_anim.get_untracked();
+                        set_stage.set(LottoStageState {
+                            open: !skipped,
+                            phase: DrawPhase::Done,
+                            front_revealed: front.clone(),
+                            back_revealed: back.clone(),
+                            serial_number: Some(resp.serial_number),
+                        });
 
                         set_cards.update(|cs| {
                             cs.insert(
@@ -305,11 +301,7 @@ pub fn GamePage() -> impl IntoView {
                 {move || error.get().map(|e| view! { <p class="form-error">{e}</p> }.into_any())}
             </div>
 
-            {move || if game_type.get() == GAME_LOTTO {
-                lotto_stage(stage, skip_anim).into_any()
-            } else {
-                view! {}.into_any()
-            }}
+            {lotto_stage_modal(stage, set_stage, skip_anim)}
 
             {move || if cards.get().is_empty() {
                 view! {
