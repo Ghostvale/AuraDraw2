@@ -7,8 +7,8 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::components::random_stage::{RandomDrawPhase, RandomStageState, random_stage_modal};
-use crate::components::result_card::{CardData, SignatureItem, result_card};
-use crate::util::random_signed::generate_signed_integer;
+use crate::components::result_card::{CardData, CardVisual, SignatureItem, result_card};
+use crate::util::random_signed::{format_completion_time, generate_signed_integer};
 use crate::util::sleep_ms;
 
 /// 采样弹窗最短动画时长（毫秒），避免接口极快返回时画面一闪而过。
@@ -144,13 +144,14 @@ pub fn RandomPage() -> impl IntoView {
                                 headline: value,
                                 meta: format!(
                                     "完成 {} · 序列号 {}",
-                                    resp.completion_time, resp.serial_number
+                                    format_completion_time(&resp.completion_time),
+                                    resp.serial_number
                                 ),
                                 signatures: vec![SignatureItem {
                                     label: None,
                                     value: resp.signature,
                                 }],
-                                balls: None,
+                                visual: CardVisual::Text,
                                 badge: String::new(),
                                 expanded: false,
                                 copied: false,

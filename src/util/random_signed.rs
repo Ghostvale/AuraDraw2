@@ -337,19 +337,19 @@ pub struct SignedIntegersResponse {
 
 /// 校验 `generateSignedIntegers` 的参数。
 fn validate_integers(n: usize, min: i64, max: i64) -> Result<()> {
-    if n < 1 || n > 10000 {
+    if !(1..=10000).contains(&n) {
         return Err(anyhow!(
             "参数 `n` 越界，必须在 [1, 10000] 之间。当前值: {}",
             n
         ));
     }
-    if min < -1_000_000_000 || min > 1_000_000_000 {
+    if !(-1_000_000_000..=1_000_000_000).contains(&min) {
         return Err(anyhow!(
             "参数 `min` 越界，必须在 [-1,000,000,000, 1,000,000,000] 之间。当前值: {}",
             min
         ));
     }
-    if max < -1_000_000_000 || max > 1_000_000_000 {
+    if !(-1_000_000_000..=1_000_000_000).contains(&max) {
         return Err(anyhow!(
             "参数 `max` 越界，必须在 [-1,000,000,000, 1,000,000,000] 之间。当前值: {}",
             max
@@ -453,7 +453,7 @@ pub struct SignedIntegerSequencesResponse {
 
 /// 校验 `generateSignedIntegerSequences` 的参数。
 fn validate_sequences(n: usize) -> Result<()> {
-    if n < 1 || n > 1000 {
+    if !(1..=1000).contains(&n) {
         return Err(anyhow!(
             "参数 `n` 越界，序列数量必须在 [1, 1000] 之间。当前值: {}",
             n
@@ -560,6 +560,44 @@ pub fn qixing_balls(resp: &SignedIntegerSequencesResponse) -> (Vec<i64>, Vec<i64
     seq_balls(resp, false)
 }
 
+/// 把 RANDOM.ORG 返回的 UTC 时间（如 `"2026-08-09 12:00:00Z"`）规范化为标准 ISO-8601 字符串。
+#[cfg(any(target_arch = "wasm32", test))]
+fn normalize_utc_iso(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    Some(trimmed.replacen(' ', "T", 1))
+}
+
+/// 格式化 RANDOM.ORG `completionTime`：
+/// - 浏览器端（wasm32）：将 UTC 时间（末尾带 `Z`）转换为用户本地时间 `YYYY-MM-DD HH:MM:SS`；
+/// - 非 wasm32 或解析失败：去除末尾 `Z` 兜底展示。
+pub fn format_completion_time(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    if let Some(iso) = normalize_utc_iso(trimmed) {
+        let date = js_sys::Date::new(&wasm_bindgen::JsValue::from_str(&iso));
+        if !date.get_time().is_nan() {
+            return format!(
+                "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+                date.get_full_year(),
+                date.get_month() + 1,
+                date.get_date(),
+                date.get_hours(),
+                date.get_minutes(),
+                date.get_seconds()
+            );
+        }
+    }
+
+    trimmed.trim_end_matches(['Z', 'z']).to_string()
+}
+
 /// 把前后区号码格式化为卡片内容：`前区 x x …   后区 x x …`（不补零）。
 /// 返回 (主内容, 副信息)。
 fn format_balls(
@@ -577,7 +615,8 @@ fn format_balls(
     let headline = format!("前区 {}   后区 {}", fmt(front), fmt(back));
     let meta = format!(
         "完成 {} · 序列号 {}",
-        resp.completion_time, resp.serial_number
+        format_completion_time(&resp.completion_time),
+        resp.serial_number
     );
     (headline, meta)
 }
@@ -987,5 +1026,20 @@ mod tests {
         let a1 = wheel_target_angle(a0, 2, 4);
         assert!(a1 >= a0 + 1800.0);
         assert!((a1.rem_euclid(360.0) - 135.0).abs() < 1e-6);
+    }
+
+    /// 验证 completionTime 规范化与去 Z 兜底格式化。
+    #[test]
+    fn test_format_completion_time() {
+        assert_eq!(
+            normalize_utc_iso("2026-08-09 12:00:00Z").as_deref(),
+            Some("2026-08-09T12:00:00Z")
+        );
+        assert_eq!(normalize_utc_iso("   "), None);
+        assert_eq!(
+            format_completion_time("2026-08-09 12:00:00Z"),
+            "2026-08-09 12:00:00"
+        );
+        assert_eq!(format_completion_time(""), "");
     }
 }

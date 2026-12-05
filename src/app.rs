@@ -55,7 +55,6 @@ pub fn App() -> impl IntoView {
 
     // hash 路由监听（浏览器前进/后退、手动改 hash）
     {
-        let route = route;
         let cb = Closure::wrap(Box::new(move || {
             route.set(route_from_hash());
         }) as Box<dyn FnMut()>);

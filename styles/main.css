@@ -1968,6 +1968,36 @@ a {
     animation: coin-flip 0.45s linear infinite;
 }
 
+/* 结果卡片内紧凑骰子 / 硬币记录 */
+.card-visual {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 0 2px;
+}
+
+.die.die-sm {
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+    box-shadow: 0 5px 12px rgba(15, 23, 42, 0.24), inset 0 1px 3px rgba(255, 255, 255, 0.9);
+}
+
+.coin.coin-sm {
+    width: 46px;
+    height: 46px;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.28), inset 0 1px 4px rgba(255, 255, 255, 0.45);
+}
+
+.coin.coin-sm .coin-ring {
+    inset: 3.5px;
+}
+
+.coin.coin-sm .coin-glyph {
+    font-size: 18px;
+}
+
 @keyframes coin-flip {
     0% {
         transform: perspective(360px) rotateY(0deg) translateY(0);

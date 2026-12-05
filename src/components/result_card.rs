@@ -27,25 +27,122 @@ pub struct LottoBalls {
     pub back: Vec<i64>,
 }
 
+/// 结果卡片主内容的视觉形态。
+#[derive(Clone)]
+pub enum CardVisual {
+    /// 纯文本（随机数、幸运转盘等）。
+    Text,
+    /// 彩票号码球（前区 / 后区）。
+    Lotto(LottoBalls),
+    /// 投掷骰子（直接展示每颗骰子点数图形）。
+    Dice(Vec<i64>),
+    /// 投掷硬币（直接展示每枚硬币正反面图形，1 = 正面，0 = 反面）。
+    Coins(Vec<i64>),
+}
+
 /// 单张结果卡片的数据（存于页面信号，展开/复制状态也在这里）。
 #[derive(Clone)]
 pub struct CardData {
     /// 卡片序号（第几张）。
     pub index: usize,
-    /// 主内容（大号展示；游戏页为格式化文本兜底，实际渲染号码球）。
+    /// 主内容文本（`CardVisual::Text` 时直接展示；其它形态作为兜底文案）。
     pub headline: String,
     /// 副信息（完成时间 / 序列号）。
     pub meta: String,
     /// 签名列表（右下角展示第一条，展开后展示全部）。
     pub signatures: Vec<SignatureItem>,
-    /// 号码球（前区 / 后区）；`None` 时按普通文本渲染 `headline`。
-    pub balls: Option<LottoBalls>,
+    /// 主内容视觉形态（纯文本 / 号码球 / 骰子 / 硬币）。
+    pub visual: CardVisual,
     /// 卡片对应的游戏标识（如「超级大乐透」「七星彩」）；随机数卡片为空字符串。
     pub badge: String,
     /// 是否已展开完整签名。
     pub expanded: bool,
     /// 是否已复制签名。
     pub copied: bool,
+}
+
+/// 渲染单颗六面骰（标准点数排布，1 点高亮；`compact` 用于结果卡片内缩略展示）。
+pub fn render_die(value: i64, rolling: bool, compact: bool) -> impl IntoView {
+    let pips: &[(f32, f32, bool)] = match value {
+        1 => &[(32.0, 32.0, true)],
+        2 => &[(18.0, 18.0, false), (46.0, 46.0, false)],
+        3 => &[
+            (18.0, 18.0, false),
+            (32.0, 32.0, false),
+            (46.0, 46.0, false),
+        ],
+        4 => &[
+            (18.0, 18.0, false),
+            (46.0, 18.0, false),
+            (18.0, 46.0, false),
+            (46.0, 46.0, false),
+        ],
+        5 => &[
+            (18.0, 18.0, false),
+            (46.0, 18.0, false),
+            (32.0, 32.0, false),
+            (18.0, 46.0, false),
+            (46.0, 46.0, false),
+        ],
+        _ => &[
+            (18.0, 18.0, false),
+            (46.0, 18.0, false),
+            (18.0, 32.0, false),
+            (46.0, 32.0, false),
+            (18.0, 46.0, false),
+            (46.0, 46.0, false),
+        ],
+    };
+
+    view! {
+        <div
+            class="die"
+            class:die-sm=compact
+            class:is-rolling=rolling
+            aria-label=format!("{value} 点")
+            title=format!("{value} 点")
+        >
+            <svg viewBox="0 0 64 64" class="die-svg" aria-hidden="true">
+                {pips
+                    .iter()
+                    .map(|&(cx, cy, accent)| {
+                        let r = if accent { 6.2 } else { 4.8 };
+                        view! {
+                            <circle
+                                cx=format!("{cx}")
+                                cy=format!("{cy}")
+                                r=format!("{r}")
+                                class=if accent { "die-pip die-pip-accent" } else { "die-pip" }
+                            ></circle>
+                        }
+                    })
+                    .collect_view()}
+            </svg>
+        </div>
+    }
+}
+
+/// 渲染单枚硬币（1 = 正面金色，0 = 反面极光紫青，None = 待投掷；`compact` 用于结果卡片）。
+pub fn render_coin(side: Option<i64>, flipping: bool, compact: bool) -> impl IntoView {
+    let (face_class, glyph, label) = match side {
+        Some(1) => ("coin coin-heads", "正", "正面"),
+        Some(0) => ("coin coin-tails", "反", "反面"),
+        _ => ("coin coin-idle", "?", "待投掷"),
+    };
+
+    view! {
+        <div
+            class=face_class
+            class:coin-sm=compact
+            class:is-flipping=flipping
+            aria-label=label
+            title=label
+        >
+            <span class="coin-ring"></span>
+            <span class="coin-glyph">{glyph}</span>
+            {(!compact).then(|| view! { <span class="coin-sub">{label}</span> })}
+        </div>
+    }
 }
 
 /// 截断签名：保留头 16 字符 + 尾 6 字符（base64，纯 ASCII，按字节切安全）。
@@ -97,7 +194,7 @@ pub fn result_card(
                     {move || cards.get().get(i).map(|c| {
                         let is_qixing = c.badge == "七星彩";
                         if c.badge.is_empty() {
-                            return view! {}.into_any();
+                            return ().into_any();
                         }
                         view! {
                             <span class="card-tag" class:qixing=is_qixing>
@@ -115,14 +212,14 @@ pub fn result_card(
                 </span>
             </div>
 
-            // 主内容：号码球 / 普通大号数字
+            // 主内容：号码球 / 骰子 / 硬币 / 普通大号文本
             {move || {
                 let Some(card) = cards.get().get(i).cloned() else {
-                    return view! {}.into_any();
+                    return ().into_any();
                 };
-                let CardData { headline, balls, .. } = card;
-                match balls {
-                    Some(b) => view! {
+                let CardData { headline, visual, .. } = card;
+                match visual {
+                    CardVisual::Lotto(b) => view! {
                         <div class="balls">
                             <div class="ball-group">
                                 <span class="ball-label">"前区"</span>
@@ -141,7 +238,25 @@ pub fn result_card(
                         </div>
                     }
                     .into_any(),
-                    None => view! {
+                    CardVisual::Dice(rolls) => view! {
+                        <div class="card-visual card-dice">
+                            {rolls
+                                .into_iter()
+                                .map(|v| render_die(v, false, true))
+                                .collect_view()}
+                        </div>
+                    }
+                    .into_any(),
+                    CardVisual::Coins(flips) => view! {
+                        <div class="card-visual card-coins">
+                            {flips
+                                .into_iter()
+                                .map(|v| render_coin(Some(v), false, true))
+                                .collect_view()}
+                        </div>
+                    }
+                    .into_any(),
+                    CardVisual::Text => view! {
                         <div class="card-num">{headline}</div>
                     }
                     .into_any(),
@@ -167,7 +282,7 @@ pub fn result_card(
                     }
                     .into_any()
                 } else {
-                    view! {}.into_any()
+                    ().into_any()
                 }
             }}
 

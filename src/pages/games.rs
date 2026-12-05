@@ -6,10 +6,12 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-use crate::components::result_card::{CardData, SignatureItem, result_card};
+use crate::components::result_card::{
+    CardData, CardVisual, SignatureItem, render_coin, render_die, result_card,
+};
 use crate::util::random_signed::{
-    extract_i64s, format_coin_result, format_dice_result, generate_signed_integer,
-    generate_signed_integers, parse_wheel_options, wheel_target_angle,
+    extract_i64s, format_coin_result, format_completion_time, format_dice_result,
+    generate_signed_integer, generate_signed_integers, parse_wheel_options, wheel_target_angle,
 };
 use crate::util::sleep_ms;
 
@@ -43,78 +45,6 @@ fn truncate_label(s: &str, max_chars: usize) -> String {
     } else {
         let head: String = s.chars().take(max_chars.saturating_sub(1)).collect();
         format!("{head}…")
-    }
-}
-
-/// 渲染单颗六面骰（标准点数排布，1 点高亮）。
-fn render_die(value: i64, rolling: bool) -> impl IntoView {
-    let pips: &[(f32, f32, bool)] = match value {
-        1 => &[(32.0, 32.0, true)],
-        2 => &[(18.0, 18.0, false), (46.0, 46.0, false)],
-        3 => &[
-            (18.0, 18.0, false),
-            (32.0, 32.0, false),
-            (46.0, 46.0, false),
-        ],
-        4 => &[
-            (18.0, 18.0, false),
-            (46.0, 18.0, false),
-            (18.0, 46.0, false),
-            (46.0, 46.0, false),
-        ],
-        5 => &[
-            (18.0, 18.0, false),
-            (46.0, 18.0, false),
-            (32.0, 32.0, false),
-            (18.0, 46.0, false),
-            (46.0, 46.0, false),
-        ],
-        _ => &[
-            (18.0, 18.0, false),
-            (46.0, 18.0, false),
-            (18.0, 32.0, false),
-            (46.0, 32.0, false),
-            (18.0, 46.0, false),
-            (46.0, 46.0, false),
-        ],
-    };
-
-    view! {
-        <div class="die" class:is-rolling=rolling aria-label=format!("{value} 点")>
-            <svg viewBox="0 0 64 64" class="die-svg" aria-hidden="true">
-                {pips
-                    .iter()
-                    .map(|&(cx, cy, accent)| {
-                        let r = if accent { 6.2 } else { 4.8 };
-                        view! {
-                            <circle
-                                cx=format!("{cx}")
-                                cy=format!("{cy}")
-                                r=format!("{r}")
-                                class=if accent { "die-pip die-pip-accent" } else { "die-pip" }
-                            ></circle>
-                        }
-                    })
-                    .collect_view()}
-            </svg>
-        </div>
-    }
-}
-
-/// 渲染单枚硬币（1 = 正面金色，0 = 反面极光紫青，None = 待投掷）。
-fn render_coin(side: Option<i64>, flipping: bool) -> impl IntoView {
-    let (face_class, glyph, label) = match side {
-        Some(1) => ("coin coin-heads", "正", "正面"),
-        Some(0) => ("coin coin-tails", "反", "反面"),
-        _ => ("coin coin-idle", "?", "待投掷"),
-    };
-
-    view! {
-        <div class=face_class class:is-flipping=flipping aria-label=label>
-            <span class="coin-ring"></span>
-            <span class="coin-glyph">{glyph}</span>
-            <span class="coin-sub">{label}</span>
-        </div>
     }
 }
 
@@ -215,7 +145,10 @@ pub fn GamesPage() -> impl IntoView {
     let (active_game, set_active_game) = signal(GameKind::Dice);
     let (loading, set_loading) = signal(false);
     let (error, set_error) = signal(None::<String>);
-    let (cards, set_cards) = signal(Vec::<CardData>::new());
+    // 三款游戏各自独立保存结果记录
+    let (dice_cards, set_dice_cards) = signal(Vec::<CardData>::new());
+    let (coin_cards, set_coin_cards) = signal(Vec::<CardData>::new());
+    let (wheel_cards, set_wheel_cards) = signal(Vec::<CardData>::new());
 
     // 1. 投掷骰子状态
     let (dice_count, set_dice_count) = signal(1usize);
@@ -253,8 +186,8 @@ pub fn GamesPage() -> impl IntoView {
                         sleep_ms(MIN_ROLL_MS - elapsed).await;
                     }
                     let headline = format_dice_result(&rolls);
-                    set_dice_values.set(rolls);
-                    set_cards.update(|cs| {
+                    set_dice_values.set(rolls.clone());
+                    set_dice_cards.update(|cs| {
                         cs.insert(
                             0,
                             CardData {
@@ -262,13 +195,14 @@ pub fn GamesPage() -> impl IntoView {
                                 headline,
                                 meta: format!(
                                     "{count} 颗六面骰 · 完成 {} · 序列号 {}",
-                                    resp.completion_time, resp.serial_number
+                                    format_completion_time(&resp.completion_time),
+                                    resp.serial_number
                                 ),
                                 signatures: vec![SignatureItem {
                                     label: None,
                                     value: resp.signature,
                                 }],
-                                balls: None,
+                                visual: CardVisual::Dice(rolls),
                                 badge: String::from("投掷骰子"),
                                 expanded: false,
                                 copied: false,
@@ -307,8 +241,8 @@ pub fn GamesPage() -> impl IntoView {
                         sleep_ms(MIN_ROLL_MS - elapsed).await;
                     }
                     let headline = format_coin_result(&flips);
-                    set_coin_values.set(flips.into_iter().map(Some).collect());
-                    set_cards.update(|cs| {
+                    set_coin_values.set(flips.iter().copied().map(Some).collect());
+                    set_coin_cards.update(|cs| {
                         cs.insert(
                             0,
                             CardData {
@@ -316,13 +250,14 @@ pub fn GamesPage() -> impl IntoView {
                                 headline,
                                 meta: format!(
                                     "{count} 枚硬币 · 完成 {} · 序列号 {}",
-                                    resp.completion_time, resp.serial_number
+                                    format_completion_time(&resp.completion_time),
+                                    resp.serial_number
                                 ),
                                 signatures: vec![SignatureItem {
                                     label: None,
                                     value: resp.signature,
                                 }],
-                                balls: None,
+                                visual: CardVisual::Coins(flips),
                                 badge: String::from("投掷硬币"),
                                 expanded: false,
                                 copied: false,
@@ -379,7 +314,7 @@ pub fn GamesPage() -> impl IntoView {
                     sleep_ms(WHEEL_SPIN_MS).await;
 
                     set_wheel_winner.set(Some(winner.clone()));
-                    set_cards.update(|cs| {
+                    set_wheel_cards.update(|cs| {
                         cs.insert(
                             0,
                             CardData {
@@ -389,14 +324,14 @@ pub fn GamesPage() -> impl IntoView {
                                     "选项 #{}/{} · 完成 {} · 序列号 {}",
                                     idx + 1,
                                     options.len(),
-                                    resp.completion_time,
+                                    format_completion_time(&resp.completion_time),
                                     resp.serial_number
                                 ),
                                 signatures: vec![SignatureItem {
                                     label: None,
                                     value: resp.signature,
                                 }],
-                                balls: None,
+                                visual: CardVisual::Text,
                                 badge: String::from("幸运转盘"),
                                 expanded: false,
                                 copied: false,
@@ -470,7 +405,7 @@ pub fn GamesPage() -> impl IntoView {
                                     dice_values
                                         .get()
                                         .into_iter()
-                                        .map(|v| render_die(v, rolling))
+                                        .map(|v| render_die(v, rolling, false))
                                         .collect_view()
                                 }}
                             </div>
@@ -516,12 +451,12 @@ pub fn GamesPage() -> impl IntoView {
                                     view! { "投掷骰子" }.into_any()
                                 }}
                             </button>
-                            {move || if !cards.get().is_empty() {
+                            {move || if !dice_cards.get().is_empty() {
                                 view! {
                                     <button
                                         class="btn btn-ghost"
                                         disabled=move || loading.get()
-                                        on:click=move |_| set_cards.set(Vec::new())
+                                        on:click=move |_| set_dice_cards.set(Vec::new())
                                     >
                                         "清空记录"
                                     </button>
@@ -540,7 +475,7 @@ pub fn GamesPage() -> impl IntoView {
                                     coin_values
                                         .get()
                                         .into_iter()
-                                        .map(|v| render_coin(v, flipping))
+                                        .map(|v| render_coin(v, flipping, false))
                                         .collect_view()
                                 }}
                             </div>
@@ -592,12 +527,12 @@ pub fn GamesPage() -> impl IntoView {
                                     view! { "投掷硬币" }.into_any()
                                 }}
                             </button>
-                            {move || if !cards.get().is_empty() {
+                            {move || if !coin_cards.get().is_empty() {
                                 view! {
                                     <button
                                         class="btn btn-ghost"
                                         disabled=move || loading.get()
-                                        on:click=move |_| set_cards.set(Vec::new())
+                                        on:click=move |_| set_coin_cards.set(Vec::new())
                                     >
                                         "清空记录"
                                     </button>
@@ -650,12 +585,12 @@ pub fn GamesPage() -> impl IntoView {
                                     view! { "开始转动" }.into_any()
                                 }}
                             </button>
-                            {move || if !cards.get().is_empty() {
+                            {move || if !wheel_cards.get().is_empty() {
                                 view! {
                                     <button
                                         class="btn btn-ghost"
                                         disabled=move || loading.get()
-                                        on:click=move |_| set_cards.set(Vec::new())
+                                        on:click=move |_| set_wheel_cards.set(Vec::new())
                                     >
                                         "清空记录"
                                     </button>
@@ -670,25 +605,46 @@ pub fn GamesPage() -> impl IntoView {
                 {move || error.get().map(|e| view! { <p class="form-error">{e}</p> }.into_any())}
             </div>
 
-            {move || if cards.get().is_empty() {
-                view! {
-                    <div class="card empty-hint">
-                        "玩一局试试看！\n每次骰子、硬币与转盘结果均经 RANDOM.ORG 大气随机数接口签名生成"
-                    </div>
-                }
-                .into_any()
-            } else {
-                view! {
-                    <div class="results">
-                        <div class="results-head">
-                            <p class="results-count">
-                                "游戏记录 · " <b>{move || cards.get().len().to_string()}</b> " 局"
-                            </p>
+            {move || {
+                let (cur_cards, cur_set_cards, title, empty_hint) = match active_game.get() {
+                    GameKind::Dice => (
+                        dice_cards,
+                        set_dice_cards,
+                        "骰子记录",
+                        "投掷骰子试试看！\n每次点数均经 RANDOM.ORG 大气随机数接口签名生成",
+                    ),
+                    GameKind::Coin => (
+                        coin_cards,
+                        set_coin_cards,
+                        "硬币记录",
+                        "投掷硬币试试看！\n每次正反面均经 RANDOM.ORG 大气随机数接口签名生成",
+                    ),
+                    GameKind::Wheel => (
+                        wheel_cards,
+                        set_wheel_cards,
+                        "转盘记录",
+                        "转动转盘试试看！\n每次命中项均经 RANDOM.ORG 大气随机数接口签名生成",
+                    ),
+                };
+
+                if cur_cards.get().is_empty() {
+                    view! {
+                        <div class="card empty-hint">{empty_hint}</div>
+                    }
+                    .into_any()
+                } else {
+                    view! {
+                        <div class="results">
+                            <div class="results-head">
+                                <p class="results-count">
+                                    {title} " · " <b>{move || cur_cards.get().len().to_string()}</b> " 局"
+                                </p>
+                            </div>
+                            {move || (0..cur_cards.get().len()).map(move |i| result_card(cur_cards, cur_set_cards, i)).collect_view()}
                         </div>
-                        {move || (0..cards.get().len()).map(move |i| result_card(cards, set_cards, i)).collect_view()}
-                    </div>
+                    }
+                    .into_any()
                 }
-                .into_any()
             }}
         </section>
     }

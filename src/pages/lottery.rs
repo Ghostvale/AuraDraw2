@@ -3,13 +3,16 @@
 //! 一次点击 = 一注 = 一张卡片：
 //! - 大乐透：前区 5 个 1–35 不重复 + 后区 2 个 1–12 不重复（展示时前后区各升序排序）；
 //! - 七星彩：前区 6 位 0–9（可重复、按位排列）+ 后区 1 个 0–14。
+//!
 //! 只通过按钮触发生成，不做滚动自动加载。
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::components::lotto_stage::{DrawPhase, LottoStageState, lotto_stage_modal};
-use crate::components::result_card::{CardData, LottoBalls, SignatureItem, result_card};
+use crate::components::result_card::{
+    CardData, CardVisual, LottoBalls, SignatureItem, result_card,
+};
 use crate::util::random_signed::{
     format_lotto, format_qixing, generate_signed_lotto, generate_signed_qixing, lotto_balls,
     qixing_balls,
@@ -158,7 +161,7 @@ pub fn LotteryPage() -> impl IntoView {
                                         label: None,
                                         value: resp.signature,
                                     }],
-                                    balls: Some(LottoBalls { front, back }),
+                                    visual: CardVisual::Lotto(LottoBalls { front, back }),
                                     badge: String::from("超级大乐透"),
                                     expanded: false,
                                     copied: false,
@@ -195,7 +198,7 @@ pub fn LotteryPage() -> impl IntoView {
                                     label: None,
                                     value: resp.signature,
                                 }],
-                                balls: Some(LottoBalls { front, back }),
+                                visual: CardVisual::Lotto(LottoBalls { front, back }),
                                 badge: String::from("七星彩"),
                                 expanded: false,
                                 copied: false,
@@ -294,7 +297,7 @@ pub fn LotteryPage() -> impl IntoView {
                         }
                         .into_any()
                     } else {
-                        view! {}.into_any()
+                        ().into_any()
                     }}
                 </div>
                 <p class="page-sub">{move || game_rule_desc(&game_type.get())}</p>
