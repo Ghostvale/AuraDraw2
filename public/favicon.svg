@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="aura-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8b5cf6"/>
+      <stop offset="48%" stop-color="#4f46e5"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+    <linearGradient id="aura-ring" x1="12" y1="12" x2="54" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e9d5ff" stop-opacity="0.95"/>
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#67e8f9" stop-opacity="0.95"/>
+    </linearGradient>
+    <linearGradient id="aura-wave" x1="12" y1="36" x2="52" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="50%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#fde68a"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#aura-bg)"/>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.5"/>
+  <!-- 大气极光轨道环 -->
+  <ellipse cx="32" cy="34" rx="22" ry="11.5" transform="rotate(-18 32 34)" stroke="url(#aura-ring)" stroke-width="2" stroke-opacity="0.55"/>
+  <!-- 抽象 A 形熵源棱柱 -->
+  <path d="M19 47L32 15L45 47" stroke="#ffffff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- 大气噪声波形横杠 -->
+  <path d="M13 36.5H20.5L24.5 29.5L29.5 42L34.5 31.5L38.5 38.5L42.5 36.5H51" stroke="url(#aura-wave)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- 顶点与轨道随机熵粒子 -->
+  <circle cx="32" cy="14.5" r="3.4" fill="#ffffff"/>
+  <circle cx="50" cy="21" r="2.3" fill="#67e8f9"/>
+  <circle cx="15" cy="24" r="1.8" fill="#e9d5ff"/>
+</svg>

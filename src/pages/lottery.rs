@@ -1,4 +1,4 @@
-//! 功能二：游戏号码。支持体彩超级大乐透（含双区摇奖开奖动画）/ 七星彩 · 单注。
+//! 功能二：彩票号码。支持体彩超级大乐透（含双区摇奖开奖动画）/ 七星彩 · 单注。
 //!
 //! 一次点击 = 一注 = 一张卡片：
 //! - 大乐透：前区 5 个 1–35 不重复 + 后区 2 个 1–12 不重复（展示时前后区各升序排序）；
@@ -61,7 +61,7 @@ fn chevron_icon() -> impl IntoView {
 }
 
 #[allow(non_snake_case)]
-pub fn GamePage() -> impl IntoView {
+pub fn LotteryPage() -> impl IntoView {
     let (game_type, set_game_type) = signal(String::from(GAME_LOTTO));
     let (_variant, set_variant) = signal(String::from("单注"));
     let (error, set_error) = signal(None::<String>);
@@ -215,7 +215,7 @@ pub fn GamePage() -> impl IntoView {
     view! {
         <section class="page-inner">
             <div class="page-head">
-                <h1 class="page-title">"游戏号码"</h1>
+                <h1 class="page-title">"彩票"</h1>
                 <p class="page-sub">
                     {move || match game_type.get().as_str() {
                         GAME_LOTTO => "体彩 · 超级大乐透 · 单注 · 真随机摇奖开奖 · 签名可验证",
@@ -228,7 +228,7 @@ pub fn GamePage() -> impl IntoView {
             <div class="card form">
                 <div class="form-grid">
                     <div class="field">
-                        <label>"游戏类型"</label>
+                        <label>"彩种类型"</label>
                         <div class="select-wrap">
                             <select
                                 class="input"

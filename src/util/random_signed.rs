@@ -594,6 +594,91 @@ pub fn format_qixing(resp: &SignedIntegerSequencesResponse) -> (String, String) 
     format_balls(&front, &back, resp)
 }
 
+// ==========================================
+// 3. 趣味游戏纯逻辑辅助（骰子 / 硬币 / 转盘）
+// ==========================================
+
+/// 从 `generateSignedIntegers` 响应中提取整数数组。
+pub fn extract_i64s(resp: &SignedIntegersResponse) -> Vec<i64> {
+    resp.data.iter().filter_map(|v| v.as_i64()).collect()
+}
+
+/// 格式化骰子结果文本：单颗直接显示点数，多颗展示逐颗点数与总计。
+pub fn format_dice_result(rolls: &[i64]) -> String {
+    match rolls {
+        [] => "?".to_string(),
+        [only] => format!("{only} 点"),
+        many => {
+            let sum: i64 = many.iter().sum();
+            let list = many
+                .iter()
+                .map(|n| n.to_string())
+                .collect::<Vec<_>>()
+                .join(" · ");
+            format!("{list}（总计 {sum}）")
+        }
+    }
+}
+
+/// 格式化硬币结果文本：`1` 为正面，`0` 为反面。
+pub fn format_coin_result(flips: &[i64]) -> String {
+    match flips {
+        [] => "?".to_string(),
+        [only] => {
+            if *only == 1 {
+                "正面".to_string()
+            } else {
+                "反面".to_string()
+            }
+        }
+        many => {
+            let heads = many.iter().filter(|&&v| v == 1).count();
+            let tails = many.len() - heads;
+            let list = many
+                .iter()
+                .map(|&v| if v == 1 { "正" } else { "反" })
+                .collect::<Vec<_>>()
+                .join(" · ");
+            format!("{list}（正 {heads} / 反 {tails}）")
+        }
+    }
+}
+
+/// 解析转盘选项（每行一项，忽略空行，限制 2–12 项）。
+pub fn parse_wheel_options(raw: &str) -> Result<Vec<String>> {
+    let items: Vec<String> = raw
+        .lines()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+        .collect();
+    if items.len() < 2 {
+        return Err(anyhow!("转盘至少需要 2 个非空选项（每行一项）。"));
+    }
+    if items.len() > 12 {
+        return Err(anyhow!(
+            "转盘最多支持 12 个选项，当前有 {} 项。",
+            items.len()
+        ));
+    }
+    Ok(items)
+}
+
+/// 计算转盘目标累计角度（度），确保第 `winner_index` 扇区中心精准停在顶部 12 点指针处。
+/// 纯确定性映射，不引入任何伪随机偏移，多转 5 圈提供平滑减速观感。
+pub fn wheel_target_angle(prev_angle: f64, winner_index: usize, count: usize) -> f64 {
+    if count == 0 {
+        return prev_angle;
+    }
+    let idx = winner_index % count;
+    let slice_deg = 360.0 / count as f64;
+    let center_deg = (idx as f64 + 0.5) * slice_deg;
+    let target_mod = (360.0 - center_deg).rem_euclid(360.0);
+    let current_mod = prev_angle.rem_euclid(360.0);
+    let delta = (target_mod - current_mod).rem_euclid(360.0);
+    prev_angle + 5.0 * 360.0 + delta
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -875,5 +960,32 @@ mod tests {
         assert!(is_retryable_network_msg("fetch failed"));
         assert!(is_retryable_network_msg("Load failed"));
         assert!(!is_retryable_network_msg("operation timed out"));
+    }
+
+    /// 验证趣味游戏辅助函数：骰子/硬币格式化、转盘选项解析与确定性落位角度。
+    #[test]
+    fn test_games_helpers() {
+        assert_eq!(format_dice_result(&[6]), "6 点");
+        assert_eq!(format_dice_result(&[2, 5, 4]), "2 · 5 · 4（总计 11）");
+
+        assert_eq!(format_coin_result(&[1]), "正面");
+        assert_eq!(format_coin_result(&[0]), "反面");
+        assert_eq!(
+            format_coin_result(&[1, 0, 1]),
+            "正 · 反 · 正（正 2 / 反 1）"
+        );
+
+        assert!(parse_wheel_options("只有一项").is_err());
+        let opts = parse_wheel_options(" 火锅 \n\n 烧烤 \n 日料 ").unwrap();
+        assert_eq!(opts, vec!["火锅", "烧烤", "日料"]);
+
+        // 4 扇区时，第 0 扇区中心在 45°，顺时针旋转 315°（mod 360）回到 12 点
+        let a0 = wheel_target_angle(0.0, 0, 4);
+        assert!((a0.rem_euclid(360.0) - 315.0).abs() < 1e-6);
+        assert!(a0 >= 1800.0);
+        // 连续旋转到第 2 扇区（中心 225° -> 目标 mod 360 = 135°），角度严格递增
+        let a1 = wheel_target_angle(a0, 2, 4);
+        assert!(a1 >= a0 + 1800.0);
+        assert!((a1.rem_euclid(360.0) - 135.0).abs() < 1e-6);
     }
 }

@@ -1,6 +1,8 @@
-//! 首页：渐变标题 + 大气随机数说明 + 两个功能入口 + 特性条。
+//! 首页：品牌 Logo + 渐变标题 + 大气随机数说明 + 三个功能入口 + 特性条。
 
 use leptos::prelude::*;
+
+use crate::components::nav_bar::brand_logo;
 
 /// 骰子图标（随机数入口）。
 fn dice_icon() -> impl IntoView {
@@ -40,6 +42,28 @@ fn ticket_icon() -> impl IntoView {
         >
             <path d="M3 9a2 2 0 0 1 0 4v3a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-3a2 2 0 0 1 0-4V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1Z"></path>
             <path d="M13 5v2M13 17v2M13 11v2"></path>
+        </svg>
+    }
+}
+
+/// 手柄图标（趣味游戏入口）。
+fn gamepad_icon() -> impl IntoView {
+    view! {
+        <svg
+            class="icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+        >
+            <line x1="6" y1="12" x2="10" y2="12"></line>
+            <line x1="8" y1="10" x2="8" y2="14"></line>
+            <line x1="15" y1="13" x2="15.01" y2="13"></line>
+            <line x1="18" y1="11" x2="18.01" y2="11"></line>
+            <rect x="2" y="6" width="20" height="12" rx="4"></rect>
         </svg>
     }
 }
@@ -97,6 +121,7 @@ pub fn HomePage() -> impl IntoView {
     view! {
         <section class="home">
             <div class="hero">
+                {brand_logo("hero-logo", "hero")}
                 <span class="hero-badge">
                     <span class="badge-dot"></span>
                     "TRUE RANDOM · 大气噪声熵源"
@@ -115,14 +140,23 @@ pub fn HomePage() -> impl IntoView {
                     <span class="entry-title">"随机数生成"</span>
                     <span class="entry-desc">"任意整数区间 · 物理真随机 · 每次附带可验证签名"</span>
                 </a>
-                <a class="entry entry-game" href="#/game">
+                <a class="entry entry-lottery" href="#/lottery">
                     <span class="entry-arrow">{arrow_icon()}</span>
                     <div class="entry-head">
                         <span class="entry-icon">{ticket_icon()}</span>
                         <span class="entry-pill">"含开奖动画"</span>
                     </div>
-                    <span class="entry-title">"游戏号码"</span>
+                    <span class="entry-title">"彩票"</span>
                     <span class="entry-desc">"体彩超级大乐透（摇奖动画）/ 七星彩 · 单注直出"</span>
+                </a>
+                <a class="entry entry-games" href="#/games">
+                    <span class="entry-arrow">{arrow_icon()}</span>
+                    <div class="entry-head">
+                        <span class="entry-icon">{gamepad_icon()}</span>
+                        <span class="entry-pill">"3 款游戏"</span>
+                    </div>
+                    <span class="entry-title">"游戏"</span>
+                    <span class="entry-desc">"投掷骰子 / 投掷硬币 / 幸运转盘 · 全走大气随机数接口"</span>
                 </a>
             </div>
 

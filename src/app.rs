@@ -8,8 +8,9 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 
 use crate::components::nav_bar::nav_bar;
-use crate::pages::game::GamePage;
+use crate::pages::games::GamesPage;
 use crate::pages::home::HomePage;
+use crate::pages::lottery::LotteryPage;
 use crate::pages::random::RandomPage;
 use crate::theme;
 
@@ -17,13 +18,15 @@ use crate::theme;
 pub enum Route {
     Home,
     Random,
-    Game,
+    Lottery,
+    Games,
 }
 
 fn route_from_hash() -> Route {
     match window().location().hash().unwrap_or_default().as_str() {
         "#/random" => Route::Random,
-        "#/game" => Route::Game,
+        "#/lottery" => Route::Lottery,
+        "#/games" | "#/game" => Route::Games,
         _ => Route::Home,
     }
 }
@@ -33,7 +36,8 @@ pub fn navigate(route: Route) {
     let hash = match route {
         Route::Home => "#/",
         Route::Random => "#/random",
-        Route::Game => "#/game",
+        Route::Lottery => "#/lottery",
+        Route::Games => "#/games",
     };
     let _ = window().location().set_hash(hash);
 }
@@ -73,7 +77,8 @@ pub fn App() -> impl IntoView {
                 {move || match route.get() {
                     Route::Home => HomePage().into_any(),
                     Route::Random => RandomPage().into_any(),
-                    Route::Game => GamePage().into_any(),
+                    Route::Lottery => LotteryPage().into_any(),
+                    Route::Games => GamesPage().into_any(),
                 }}
             </main>
         </div>
