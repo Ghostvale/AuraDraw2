@@ -20,5 +20,6 @@
 .idea/
 .vscode/
 
-# ---- Zed agent 配置 ----
+# ---- Agent 配置 ----
 AGENTS.md
+.memory
