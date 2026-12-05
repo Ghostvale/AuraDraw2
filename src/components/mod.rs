@@ -1,3 +1,4 @@
+pub mod game_stage;
 pub mod lotto_stage;
 pub mod nav_bar;
 pub mod random_stage;

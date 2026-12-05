@@ -6,8 +6,12 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
+use crate::components::game_stage::{
+    CoinStagePhase, CoinStageState, DiceStagePhase, DiceStageState, coin_stage_modal,
+    dice_stage_modal,
+};
 use crate::components::result_card::{
-    CardData, CardVisual, SignatureItem, render_coin, render_die, result_card,
+    CardData, CardVisual, SignatureItem, VisualStyle, render_coin, render_die, result_card_styled,
 };
 use crate::util::random_signed::{
     extract_i64s, format_coin_result, format_completion_time, format_dice_result,
@@ -26,11 +30,36 @@ enum GameKind {
 /// 转盘默认选项。
 const DEFAULT_WHEEL_TEXT: &str = "火锅\n烧烤\n日料\n拉面\n轻食\n家常菜";
 
-/// 骰子 / 硬币最短动效时长（毫秒），避免接口极快返回时画面闪烁。
-const MIN_ROLL_MS: u32 = 650;
+/// 骰盅扣下时长（毫秒）。
+const DICE_COVER_MS: u32 = 520;
+
+/// 骰盅总摇晃最短时长（含扣下，毫秒）。
+const DICE_MIN_TOTAL_MS: u32 = 1550;
+
+/// 骰盅开盅揭晓时长（毫秒）。
+const DICE_LIFT_MS: u32 = 620;
+
+/// 拇指弹硬币蓄力与弹射时长（毫秒）。
+const COIN_FLICK_MS: u32 = 500;
+
+/// 硬币高抛最短总时长（含弹射，毫秒）。
+const COIN_MIN_TOTAL_MS: u32 = 1600;
+
+/// 硬币落地回弹时长（毫秒）。
+const COIN_LAND_MS: u32 = 540;
 
 /// 转盘 CSS 减速动画时长（毫秒，需与 `styles/main.css` 中 `.wheel-svg` transition 一致）。
 const WHEEL_SPIN_MS: u32 = 3250;
+
+/// 可随时被「跳过动画」打断的分段等待。
+async fn wait_or_skip(ms: u32, skip_anim: RwSignal<bool>) {
+    let mut waited = 0u32;
+    while waited < ms && !skip_anim.get_untracked() {
+        let step = (ms - waited).min(70);
+        sleep_ms(step).await;
+        waited += step;
+    }
+}
 
 /// 转盘扇区调色板（极光 + 暖色高对比度）。
 const WHEEL_COLORS: [&str; 8] = [
@@ -143,12 +172,18 @@ fn render_wheel(
 #[allow(non_snake_case)]
 pub fn GamesPage() -> impl IntoView {
     let (active_game, set_active_game) = signal(GameKind::Dice);
+    let (visual_style, set_visual_style) = signal(VisualStyle::Cube3D);
     let (loading, set_loading) = signal(false);
     let (error, set_error) = signal(None::<String>);
     // 三款游戏各自独立保存结果记录
     let (dice_cards, set_dice_cards) = signal(Vec::<CardData>::new());
     let (coin_cards, set_coin_cards) = signal(Vec::<CardData>::new());
     let (wheel_cards, set_wheel_cards) = signal(Vec::<CardData>::new());
+
+    // 弹窗动画状态
+    let (dice_stage, set_dice_stage) = signal(DiceStageState::default());
+    let (coin_stage, set_coin_stage) = signal(CoinStageState::default());
+    let skip_anim = RwSignal::new(false);
 
     // 1. 投掷骰子状态
     let (dice_count, set_dice_count) = signal(1usize);
@@ -169,10 +204,32 @@ pub fn GamesPage() -> impl IntoView {
             return;
         }
         let count = dice_count.get();
+        let initial_vals = {
+            let mut v = dice_values.get();
+            v.resize(count, 6);
+            v
+        };
         set_loading.set(true);
         set_error.set(None);
-        // 保持占位颗数与当前所选一致，立即进入滚动动画
-        set_dice_values.update(|v| v.resize(count, 6));
+        skip_anim.set(false);
+        set_dice_values.set(initial_vals.clone());
+        set_dice_stage.set(DiceStageState {
+            open: true,
+            phase: DiceStagePhase::Covering,
+            count,
+            values: initial_vals,
+            serial_number: None,
+        });
+
+        // 扣盅完成后自动进入摇晃阶段，与 API 请求并发执行，零额外等待延迟
+        spawn_local(async move {
+            wait_or_skip(DICE_COVER_MS, skip_anim).await;
+            set_dice_stage.update(|s| {
+                if s.open && s.phase == DiceStagePhase::Covering {
+                    s.phase = DiceStagePhase::Shaking;
+                }
+            });
+        });
 
         spawn_local(async move {
             let started_at = js_sys::Date::now();
@@ -182,9 +239,30 @@ pub fn GamesPage() -> impl IntoView {
                     cooldown_ms = resp.advisory_delay.min(1500) as u32;
                     let rolls = extract_i64s(&resp);
                     let elapsed = (js_sys::Date::now() - started_at).max(0.0) as u32;
-                    if elapsed < MIN_ROLL_MS {
-                        sleep_ms(MIN_ROLL_MS - elapsed).await;
+                    if elapsed < DICE_MIN_TOTAL_MS {
+                        wait_or_skip(DICE_MIN_TOTAL_MS - elapsed, skip_anim).await;
                     }
+
+                    if !skip_anim.get_untracked() {
+                        set_dice_stage.set(DiceStageState {
+                            open: true,
+                            phase: DiceStagePhase::Lifting,
+                            count,
+                            values: rolls.clone(),
+                            serial_number: Some(resp.serial_number),
+                        });
+                        wait_or_skip(DICE_LIFT_MS, skip_anim).await;
+                    }
+
+                    let skipped = skip_anim.get_untracked();
+                    set_dice_stage.set(DiceStageState {
+                        open: !skipped,
+                        phase: DiceStagePhase::Done,
+                        count,
+                        values: rolls.clone(),
+                        serial_number: Some(resp.serial_number),
+                    });
+
                     let headline = format_dice_result(&rolls);
                     set_dice_values.set(rolls.clone());
                     set_dice_cards.update(|cs| {
@@ -210,7 +288,10 @@ pub fn GamesPage() -> impl IntoView {
                         );
                     });
                 }
-                Err(e) => set_error.set(Some(e.to_string())),
+                Err(e) => {
+                    set_dice_stage.set(DiceStageState::default());
+                    set_error.set(Some(e.to_string()));
+                }
             }
             let total_elapsed = (js_sys::Date::now() - started_at).max(0.0) as u32;
             if cooldown_ms > total_elapsed {
@@ -227,7 +308,25 @@ pub fn GamesPage() -> impl IntoView {
         let count = coin_count.get();
         set_loading.set(true);
         set_error.set(None);
+        skip_anim.set(false);
         set_coin_values.update(|v| v.resize(count, None));
+        set_coin_stage.set(CoinStageState {
+            open: true,
+            phase: CoinStagePhase::Flicking,
+            count,
+            values: vec![None; count],
+            serial_number: None,
+        });
+
+        // 拇指弹起后自动进入空中高抛旋转阶段，与 API 请求并发执行
+        spawn_local(async move {
+            wait_or_skip(COIN_FLICK_MS, skip_anim).await;
+            set_coin_stage.update(|s| {
+                if s.open && s.phase == CoinStagePhase::Flicking {
+                    s.phase = CoinStagePhase::Tossing;
+                }
+            });
+        });
 
         spawn_local(async move {
             let started_at = js_sys::Date::now();
@@ -236,12 +335,34 @@ pub fn GamesPage() -> impl IntoView {
                 Ok(resp) => {
                     cooldown_ms = resp.advisory_delay.min(1500) as u32;
                     let flips = extract_i64s(&resp);
+                    let flips_opt: Vec<Option<i64>> = flips.iter().copied().map(Some).collect();
                     let elapsed = (js_sys::Date::now() - started_at).max(0.0) as u32;
-                    if elapsed < MIN_ROLL_MS {
-                        sleep_ms(MIN_ROLL_MS - elapsed).await;
+                    if elapsed < COIN_MIN_TOTAL_MS {
+                        wait_or_skip(COIN_MIN_TOTAL_MS - elapsed, skip_anim).await;
                     }
+
+                    if !skip_anim.get_untracked() {
+                        set_coin_stage.set(CoinStageState {
+                            open: true,
+                            phase: CoinStagePhase::Landing,
+                            count,
+                            values: flips_opt.clone(),
+                            serial_number: Some(resp.serial_number),
+                        });
+                        wait_or_skip(COIN_LAND_MS, skip_anim).await;
+                    }
+
+                    let skipped = skip_anim.get_untracked();
+                    set_coin_stage.set(CoinStageState {
+                        open: !skipped,
+                        phase: CoinStagePhase::Done,
+                        count,
+                        values: flips_opt.clone(),
+                        serial_number: Some(resp.serial_number),
+                    });
+
                     let headline = format_coin_result(&flips);
-                    set_coin_values.set(flips.iter().copied().map(Some).collect());
+                    set_coin_values.set(flips_opt);
                     set_coin_cards.update(|cs| {
                         cs.insert(
                             0,
@@ -265,7 +386,10 @@ pub fn GamesPage() -> impl IntoView {
                         );
                     });
                 }
-                Err(e) => set_error.set(Some(e.to_string())),
+                Err(e) => {
+                    set_coin_stage.set(CoinStageState::default());
+                    set_error.set(Some(e.to_string()));
+                }
             }
             let total_elapsed = (js_sys::Date::now() - started_at).max(0.0) as u32;
             if cooldown_ms > total_elapsed {
@@ -401,11 +525,11 @@ pub fn GamesPage() -> impl IntoView {
                         <div class="game-stage">
                             <div class="dice-grid">
                                 {move || {
-                                    let rolling = loading.get();
+                                    let style = visual_style.get();
                                     dice_values
                                         .get()
                                         .into_iter()
-                                        .map(|v| render_die(v, rolling, false))
+                                        .map(|v| render_die(v, false, false, style))
                                         .collect_view()
                                 }}
                             </div>
@@ -418,24 +542,46 @@ pub fn GamesPage() -> impl IntoView {
                             </p>
                         </div>
 
-                        <div class="field">
-                            <label>"骰子数量"</label>
-                            <div class="pill-group">
-                                {(1usize..=6).map(|n| {
-                                    view! {
-                                        <button
-                                            class="pill-btn"
-                                            class:active=move || dice_count.get() == n
-                                            disabled=move || loading.get()
-                                            on:click=move |_| {
-                                                set_dice_count.set(n);
-                                                set_dice_values.set(vec![6; n]);
-                                            }
-                                        >
-                                            {format!("{n} 颗")}
-                                        </button>
-                                    }
-                                }).collect_view()}
+                        <div class="game-controls-grid">
+                            <div class="field">
+                                <label>"骰子数量"</label>
+                                <div class="pill-group">
+                                    {(1usize..=6).map(|n| {
+                                        view! {
+                                            <button
+                                                class="pill-btn"
+                                                class:active=move || dice_count.get() == n
+                                                disabled=move || loading.get()
+                                                on:click=move |_| {
+                                                    set_dice_count.set(n);
+                                                    set_dice_values.set(vec![6; n]);
+                                                }
+                                            >
+                                                {format!("{n} 颗")}
+                                            </button>
+                                        }
+                                    }).collect_view()}
+                                </div>
+                            </div>
+
+                            <div class="field">
+                                <label>"展示样式"</label>
+                                <div class="pill-group">
+                                    <button
+                                        class="pill-btn"
+                                        class:active=move || visual_style.get() == VisualStyle::Flat2D
+                                        on:click=move |_| set_visual_style.set(VisualStyle::Flat2D)
+                                    >
+                                        "2D 平面"
+                                    </button>
+                                    <button
+                                        class="pill-btn"
+                                        class:active=move || visual_style.get() == VisualStyle::Cube3D
+                                        on:click=move |_| set_visual_style.set(VisualStyle::Cube3D)
+                                    >
+                                        "3D 立体"
+                                    </button>
+                                </div>
                             </div>
                         </div>
 
@@ -471,11 +617,11 @@ pub fn GamesPage() -> impl IntoView {
                         <div class="game-stage">
                             <div class="coin-grid">
                                 {move || {
-                                    let flipping = loading.get();
+                                    let style = visual_style.get();
                                     coin_values
                                         .get()
                                         .into_iter()
-                                        .map(|v| render_coin(v, flipping, false))
+                                        .map(|v| render_coin(v, false, false, style))
                                         .collect_view()
                                 }}
                             </div>
@@ -494,24 +640,46 @@ pub fn GamesPage() -> impl IntoView {
                             </p>
                         </div>
 
-                        <div class="field">
-                            <label>"硬币数量"</label>
-                            <div class="pill-group">
-                                {[1usize, 3, 5].into_iter().map(|n| {
-                                    view! {
-                                        <button
-                                            class="pill-btn"
-                                            class:active=move || coin_count.get() == n
-                                            disabled=move || loading.get()
-                                            on:click=move |_| {
-                                                set_coin_count.set(n);
-                                                set_coin_values.set(vec![None; n]);
-                                            }
-                                        >
-                                            {format!("{n} 枚")}
-                                        </button>
-                                    }
-                                }).collect_view()}
+                        <div class="game-controls-grid">
+                            <div class="field">
+                                <label>"硬币数量"</label>
+                                <div class="pill-group">
+                                    {[1usize, 3, 5].into_iter().map(|n| {
+                                        view! {
+                                            <button
+                                                class="pill-btn"
+                                                class:active=move || coin_count.get() == n
+                                                disabled=move || loading.get()
+                                                on:click=move |_| {
+                                                    set_coin_count.set(n);
+                                                    set_coin_values.set(vec![None; n]);
+                                                }
+                                            >
+                                                {format!("{n} 枚")}
+                                            </button>
+                                        }
+                                    }).collect_view()}
+                                </div>
+                            </div>
+
+                            <div class="field">
+                                <label>"展示样式"</label>
+                                <div class="pill-group">
+                                    <button
+                                        class="pill-btn"
+                                        class:active=move || visual_style.get() == VisualStyle::Flat2D
+                                        on:click=move |_| set_visual_style.set(VisualStyle::Flat2D)
+                                    >
+                                        "2D 平面"
+                                    </button>
+                                    <button
+                                        class="pill-btn"
+                                        class:active=move || visual_style.get() == VisualStyle::Cube3D
+                                        on:click=move |_| set_visual_style.set(VisualStyle::Cube3D)
+                                    >
+                                        "3D 立体"
+                                    </button>
+                                </div>
                             </div>
                         </div>
 
@@ -605,6 +773,9 @@ pub fn GamesPage() -> impl IntoView {
                 {move || error.get().map(|e| view! { <p class="form-error">{e}</p> }.into_any())}
             </div>
 
+            {dice_stage_modal(dice_stage, set_dice_stage, skip_anim, visual_style)}
+            {coin_stage_modal(coin_stage, set_coin_stage, skip_anim, visual_style)}
+
             {move || {
                 let (cur_cards, cur_set_cards, title, empty_hint) = match active_game.get() {
                     GameKind::Dice => (
@@ -640,7 +811,18 @@ pub fn GamesPage() -> impl IntoView {
                                     {title} " · " <b>{move || cur_cards.get().len().to_string()}</b> " 局"
                                 </p>
                             </div>
-                            {move || (0..cur_cards.get().len()).map(move |i| result_card(cur_cards, cur_set_cards, i)).collect_view()}
+                            {move || {
+                                (0..cur_cards.get().len())
+                                    .map(move |i| {
+                                        result_card_styled(
+                                            cur_cards,
+                                            cur_set_cards,
+                                            i,
+                                            Some(visual_style),
+                                        )
+                                    })
+                                    .collect_view()
+                            }}
                         </div>
                     }
                     .into_any()

@@ -1998,6 +1998,581 @@ a {
     font-size: 18px;
 }
 
+/* 2D / 3D 控件并排布局 */
+.game-controls-grid {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px 20px;
+}
+
+/* ---------- 3D 立体骰子（真六面 preserve-3d 立方体） ---------- */
+.die-3d {
+    --die-size: 64px;
+    width: var(--die-size);
+    height: var(--die-size);
+    perspective: 420px;
+    margin: 6px;
+    filter: drop-shadow(0 12px 16px rgba(15, 23, 42, 0.34));
+}
+
+.die-3d.die-3d-sm {
+    --die-size: 40px;
+    margin: 4px;
+    filter: drop-shadow(0 6px 10px rgba(15, 23, 42, 0.26));
+}
+
+.die-3d-cube {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    transform-style: preserve-3d;
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.die-3d-face {
+    position: absolute;
+    inset: 0;
+    border-radius: calc(var(--die-size) * 0.2);
+    background: linear-gradient(145deg, #ffffff 0%, #edf2fc 62%, #d8e1f3 100%);
+    border: 1.5px solid rgba(148, 163, 184, 0.55);
+    box-shadow: inset 0 2px 5px rgba(255, 255, 255, 0.95), inset 0 -3px 6px rgba(100, 116, 139, 0.22);
+    backface-visibility: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.die-3d-face.face-1 {
+    transform: rotateY(0deg) translateZ(calc(var(--die-size) / 2));
+}
+.die-3d-face.face-6 {
+    transform: rotateY(180deg) translateZ(calc(var(--die-size) / 2));
+}
+.die-3d-face.face-2 {
+    transform: rotateY(90deg) translateZ(calc(var(--die-size) / 2));
+}
+.die-3d-face.face-5 {
+    transform: rotateY(-90deg) translateZ(calc(var(--die-size) / 2));
+}
+.die-3d-face.face-3 {
+    transform: rotateX(90deg) translateZ(calc(var(--die-size) / 2));
+}
+.die-3d-face.face-4 {
+    transform: rotateX(-90deg) translateZ(calc(var(--die-size) / 2));
+}
+
+/* 等轴测 3D 展示角：先把目标面转到正前方，再略微俯视与侧倾以凸显立体棱面 */
+.die-3d-cube.show-1 {
+    transform: rotateX(-16deg) rotateY(-20deg);
+}
+.die-3d-cube.show-6 {
+    transform: rotateX(-16deg) rotateY(-20deg) rotateY(180deg);
+}
+.die-3d-cube.show-2 {
+    transform: rotateX(-16deg) rotateY(-20deg) rotateY(-90deg);
+}
+.die-3d-cube.show-5 {
+    transform: rotateX(-16deg) rotateY(-20deg) rotateY(90deg);
+}
+.die-3d-cube.show-3 {
+    transform: rotateX(-16deg) rotateY(-20deg) rotateX(-90deg);
+}
+.die-3d-cube.show-4 {
+    transform: rotateX(-16deg) rotateY(-20deg) rotateX(90deg);
+}
+
+.die-3d.is-rolling .die-3d-cube {
+    animation: die-3d-spin 0.65s linear infinite;
+}
+
+@keyframes die-3d-spin {
+    0% {
+        transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg);
+    }
+    100% {
+        transform: rotateX(360deg) rotateY(360deg) rotateZ(180deg);
+    }
+}
+
+/* ---------- 3D 立体硬币（双面 + 金属厚度层） ---------- */
+.coin-3d {
+    --coin-size: 82px;
+    --coin-depth: 5px;
+    width: var(--coin-size);
+    height: var(--coin-size);
+    perspective: 460px;
+    filter: drop-shadow(0 12px 16px rgba(0, 0, 0, 0.36));
+}
+
+.coin-3d.coin-3d-sm {
+    --coin-size: 46px;
+    --coin-depth: 3px;
+    filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.28));
+}
+
+.coin-3d-body {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    transform-style: preserve-3d;
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.coin-3d-body.show-heads,
+.coin-3d-body.show-idle {
+    transform: rotateX(22deg) rotateY(-16deg);
+}
+
+.coin-3d-body.show-tails {
+    transform: rotateX(22deg) rotateY(164deg);
+}
+
+.coin-3d-face {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    color: #fff;
+    font-weight: 800;
+    backface-visibility: hidden;
+    box-shadow: inset 0 3px 8px rgba(255, 255, 255, 0.52), inset 0 -4px 8px rgba(15, 23, 42, 0.32);
+}
+
+.coin-3d-front {
+    transform: translateZ(var(--coin-depth));
+}
+
+.coin-3d-back {
+    transform: rotateY(180deg) translateZ(var(--coin-depth));
+}
+
+.coin-3d-edge {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: linear-gradient(90deg, #b45309 0%, #fde68a 35%, #92400e 65%, #f59e0b 100%);
+    pointer-events: none;
+}
+
+.coin-3d-edge.e1 {
+    transform: translateZ(calc(var(--coin-depth) * -0.65));
+}
+.coin-3d-edge.e2 {
+    transform: translateZ(calc(var(--coin-depth) * -0.2));
+}
+.coin-3d-edge.e3 {
+    transform: translateZ(calc(var(--coin-depth) * 0.2));
+}
+.coin-3d-edge.e4 {
+    transform: translateZ(calc(var(--coin-depth) * 0.65));
+}
+
+.coin-3d.coin-3d-sm .coin-ring {
+    inset: 3.5px;
+}
+
+.coin-3d.coin-3d-sm .coin-glyph {
+    font-size: 18px;
+}
+
+.coin-3d.is-flipping .coin-3d-body {
+    animation: coin-3d-tumble 0.36s linear infinite;
+}
+
+@keyframes coin-3d-tumble {
+    0% {
+        transform: rotateX(0deg) rotateY(-12deg);
+    }
+    100% {
+        transform: rotateX(360deg) rotateY(-12deg);
+    }
+}
+
+/* ---------- 骰盅 & 抛硬币动画弹窗 ---------- */
+.game-modal {
+    max-width: 560px;
+}
+
+.modal-readout {
+    margin: 4px 0 12px;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+/* 1) 手握骰盅舞台 */
+.dice-arena {
+    position: relative;
+    height: 256px;
+    margin: 8px 0 6px;
+    border-radius: 20px;
+    background: radial-gradient(circle at 50% 68%, rgba(124, 58, 237, 0.16), rgba(15, 23, 42, 0.38) 72%);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 34px;
+}
+
+[data-theme="light"] .dice-arena,
+[data-theme="light"] .coin-arena {
+    background: radial-gradient(circle at 50% 68%, rgba(124, 58, 237, 0.11), rgba(241, 245, 249, 0.85) 75%);
+}
+
+.arena-tray {
+    position: absolute;
+    bottom: 18px;
+    width: 280px;
+    height: 62px;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(34, 211, 238, 0.22) 0%, rgba(15, 23, 42, 0.55) 72%);
+    border: 1.5px solid rgba(168, 85, 247, 0.42);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35), inset 0 2px 10px rgba(255, 255, 255, 0.12);
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.arena-dice-layer {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    max-width: 260px;
+    margin-bottom: 12px;
+    transition: opacity 0.24s ease, transform 0.35s var(--bounce);
+}
+
+.cup-hand-rig {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    width: 210px;
+    height: 182px;
+    margin-left: -95px;
+    z-index: 4;
+    pointer-events: none;
+    transform-origin: 50% 72%;
+}
+
+.cup-hand-svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.38));
+}
+
+.shake-waves {
+    opacity: 0;
+    transition: opacity 0.18s ease;
+}
+
+/* 阶段：扣盅 */
+.dice-modal.is-covering .cup-hand-rig {
+    animation: cup-cover 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.dice-modal.is-covering .arena-dice-layer {
+    animation: dice-tuck 0.52s ease forwards;
+}
+
+/* 阶段：摇盅 */
+.dice-modal.is-shaking .cup-hand-rig {
+    animation: cup-shake 0.34s ease-in-out infinite;
+}
+
+.dice-modal.is-shaking .shake-waves {
+    opacity: 1;
+}
+
+.dice-modal.is-shaking .arena-dice-layer {
+    opacity: 0;
+    transform: scale(0.5);
+}
+
+.dice-modal.is-shaking .arena-tray {
+    animation: tray-pulse 0.34s ease-in-out infinite;
+}
+
+/* 阶段：开盅 */
+.dice-modal.is-lifting .cup-hand-rig {
+    animation: cup-lift 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.dice-modal.is-lifting .arena-dice-layer {
+    animation: dice-reveal-pop 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+
+/* 阶段：完成 */
+.dice-modal.is-done .cup-hand-rig {
+    transform: translate(56px, -172px) rotate(22deg);
+    opacity: 0;
+    transition: opacity 0.25s ease;
+}
+
+.dice-modal.is-done .arena-dice-layer {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+}
+
+@keyframes cup-cover {
+    0% {
+        transform: translate(42px, -165px) rotate(14deg);
+        opacity: 0.2;
+    }
+    70% {
+        transform: translate(0, 4px) rotate(-2deg);
+        opacity: 1;
+    }
+    100% {
+        transform: translate(0, 0) rotate(0deg);
+        opacity: 1;
+    }
+}
+
+@keyframes dice-tuck {
+    0%, 45% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(0.62) translateY(6px);
+    }
+}
+
+@keyframes cup-shake {
+    0% {
+        transform: translate(0, 0) rotate(0deg);
+    }
+    20% {
+        transform: translate(-22px, -14px) rotate(-14deg);
+    }
+    50% {
+        transform: translate(22px, -6px) rotate(14deg);
+    }
+    80% {
+        transform: translate(-14px, -18px) rotate(-10deg);
+    }
+    100% {
+        transform: translate(0, 0) rotate(0deg);
+    }
+}
+
+@keyframes tray-pulse {
+    0%, 100% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.04);
+    }
+}
+
+@keyframes cup-lift {
+    0% {
+        transform: translate(0, 0) rotate(0deg);
+        opacity: 1;
+    }
+    100% {
+        transform: translate(56px, -172px) rotate(22deg);
+        opacity: 0.15;
+    }
+}
+
+@keyframes dice-reveal-pop {
+    0% {
+        opacity: 0;
+        transform: scale(0.68) translateY(12px);
+    }
+    70% {
+        opacity: 1;
+        transform: scale(1.06) translateY(-4px);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+/* 2) 手弹硬币 + 高抛翻转 + 落地舞台 */
+.coin-arena {
+    position: relative;
+    height: 266px;
+    margin: 8px 0 6px;
+    border-radius: 20px;
+    background: radial-gradient(circle at 50% 72%, rgba(245, 158, 11, 0.14), rgba(15, 23, 42, 0.38) 72%);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 34px;
+}
+
+.coin-pad {
+    position: absolute;
+    bottom: 18px;
+    width: 280px;
+    height: 54px;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(251, 191, 36, 0.24) 0%, rgba(15, 23, 42, 0.5) 72%);
+    border: 1.5px solid rgba(251, 191, 36, 0.38);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+}
+
+.arena-coins-layer {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    margin-bottom: 14px;
+}
+
+.toss-coin-slot {
+    --coin-i: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.flick-hand-rig {
+    position: absolute;
+    bottom: 2px;
+    left: 50%;
+    width: 200px;
+    height: 118px;
+    margin-left: -82px;
+    z-index: 4;
+    pointer-events: none;
+    transition: transform 0.38s ease, opacity 0.38s ease;
+}
+
+.flick-hand-svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.34));
+}
+
+.flick-thumb {
+    transform-origin: 104px 66px;
+}
+
+.flick-sparks {
+    opacity: 0;
+}
+
+/* 阶段：拇指弹起 */
+.coin-modal.is-flicking .flick-thumb {
+    animation: thumb-flick 0.48s cubic-bezier(0.2, 0.9, 0.3, 1.2) forwards;
+}
+
+.coin-modal.is-flicking .flick-sparks {
+    animation: sparks-burst 0.48s ease-out forwards;
+}
+
+.coin-modal.is-flicking .toss-coin-slot {
+    animation: coin-launch 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 阶段：空中高抛旋转 */
+.coin-modal.is-tossing .flick-hand-rig {
+    transform: translate(32px, 86px) rotate(14deg);
+    opacity: 0.18;
+}
+
+.coin-modal.is-tossing .toss-coin-slot {
+    animation: coin-soar 0.72s ease-in-out infinite;
+    animation-delay: calc(var(--coin-i) * 90ms);
+}
+
+/* 阶段：落地回弹 */
+.coin-modal.is-landing .flick-hand-rig,
+.coin-modal.is-done .flick-hand-rig {
+    transform: translate(40px, 118px);
+    opacity: 0;
+}
+
+.coin-modal.is-landing .toss-coin-slot {
+    animation: coin-land 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation-delay: calc(var(--coin-i) * 55ms);
+}
+
+@keyframes thumb-flick {
+    0% {
+        transform: rotate(22deg) translateY(4px);
+    }
+    40% {
+        transform: rotate(28deg) translateY(6px);
+    }
+    72% {
+        transform: rotate(-34deg) translateY(-10px);
+    }
+    100% {
+        transform: rotate(-18deg) translateY(-4px);
+    }
+}
+
+@keyframes sparks-burst {
+    0%, 42% {
+        opacity: 0;
+        transform: scale(0.5);
+    }
+    65% {
+        opacity: 1;
+        transform: scale(1.15);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(1.4) translateY(-12px);
+    }
+}
+
+@keyframes coin-launch {
+    0%, 45% {
+        transform: translateY(-12px) scale(0.92);
+    }
+    100% {
+        transform: translateY(-118px) scale(1.04);
+    }
+}
+
+@keyframes coin-soar {
+    0%, 100% {
+        transform: translateY(-118px) scale(1.04);
+    }
+    50% {
+        transform: translateY(-148px) scale(1.1);
+    }
+}
+
+@keyframes coin-land {
+    0% {
+        transform: translateY(-122px) scale(1.04);
+    }
+    65% {
+        transform: translateY(4px) scale(0.96);
+    }
+    82% {
+        transform: translateY(-12px) scale(1.02);
+    }
+    100% {
+        transform: translateY(0) scale(1);
+    }
+}
+
 @keyframes coin-flip {
     0% {
         transform: perspective(360px) rotateY(0deg) translateY(0);
@@ -2212,6 +2787,19 @@ a {
     .coin {
         width: 74px;
         height: 74px;
+    }
+
+    .die-3d {
+        --die-size: 54px;
+    }
+
+    .coin-3d {
+        --coin-size: 70px;
+    }
+
+    .dice-arena,
+    .coin-arena {
+        height: 232px;
     }
 
     .wheel-ring {

@@ -61,8 +61,16 @@ pub struct CardData {
     pub copied: bool,
 }
 
-/// 渲染单颗六面骰（标准点数排布，1 点高亮；`compact` 用于结果卡片内缩略展示）。
-pub fn render_die(value: i64, rolling: bool, compact: bool) -> impl IntoView {
+/// 骰子与硬币的展示维度（2D 平面 / 3D 立体）。
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum VisualStyle {
+    Flat2D,
+    #[default]
+    Cube3D,
+}
+
+/// 渲染单颗六面骰的点数 SVG（标准点数排布，1 点红心高亮）。
+fn die_face_svg(value: i64) -> impl IntoView {
     let pips: &[(f32, f32, bool)] = match value {
         1 => &[(32.0, 32.0, true)],
         2 => &[(18.0, 18.0, false), (46.0, 46.0, false)],
@@ -95,53 +103,129 @@ pub fn render_die(value: i64, rolling: bool, compact: bool) -> impl IntoView {
     };
 
     view! {
-        <div
-            class="die"
-            class:die-sm=compact
-            class:is-rolling=rolling
-            aria-label=format!("{value} 点")
-            title=format!("{value} 点")
-        >
-            <svg viewBox="0 0 64 64" class="die-svg" aria-hidden="true">
-                {pips
-                    .iter()
-                    .map(|&(cx, cy, accent)| {
-                        let r = if accent { 6.2 } else { 4.8 };
-                        view! {
-                            <circle
-                                cx=format!("{cx}")
-                                cy=format!("{cy}")
-                                r=format!("{r}")
-                                class=if accent { "die-pip die-pip-accent" } else { "die-pip" }
-                            ></circle>
-                        }
-                    })
-                    .collect_view()}
-            </svg>
-        </div>
+        <svg viewBox="0 0 64 64" class="die-svg" aria-hidden="true">
+            {pips
+                .iter()
+                .map(|&(cx, cy, accent)| {
+                    let r = if accent { 6.2 } else { 4.8 };
+                    view! {
+                        <circle
+                            cx=format!("{cx}")
+                            cy=format!("{cy}")
+                            r=format!("{r}")
+                            class=if accent { "die-pip die-pip-accent" } else { "die-pip" }
+                        ></circle>
+                    }
+                })
+                .collect_view()}
+        </svg>
     }
 }
 
-/// 渲染单枚硬币（1 = 正面金色，0 = 反面极光紫青，None = 待投掷；`compact` 用于结果卡片）。
-pub fn render_coin(side: Option<i64>, flipping: bool, compact: bool) -> impl IntoView {
+/// 渲染单颗六面骰（支持 2D 平面与真 6 面 CSS 3D 立方体；`compact` 用于卡片/多颗缩略展示）。
+pub fn render_die(value: i64, rolling: bool, compact: bool, style: VisualStyle) -> impl IntoView {
+    let clamped = value.clamp(1, 6);
+    match style {
+        VisualStyle::Flat2D => view! {
+            <div
+                class="die"
+                class:die-sm=compact
+                class:is-rolling=rolling
+                aria-label=format!("{clamped} 点")
+                title=format!("{clamped} 点")
+            >
+                {die_face_svg(clamped)}
+            </div>
+        }
+        .into_any(),
+        VisualStyle::Cube3D => {
+            let show_class = format!("die-3d-cube show-{clamped}");
+            view! {
+                <div
+                    class="die-3d"
+                    class:die-3d-sm=compact
+                    class:is-rolling=rolling
+                    aria-label=format!("{clamped} 点")
+                    title=format!("{clamped} 点")
+                >
+                    <div class=show_class>
+                        <div class="die-3d-face face-1">{die_face_svg(1)}</div>
+                        <div class="die-3d-face face-6">{die_face_svg(6)}</div>
+                        <div class="die-3d-face face-2">{die_face_svg(2)}</div>
+                        <div class="die-3d-face face-5">{die_face_svg(5)}</div>
+                        <div class="die-3d-face face-3">{die_face_svg(3)}</div>
+                        <div class="die-3d-face face-4">{die_face_svg(4)}</div>
+                    </div>
+                </div>
+            }
+            .into_any()
+        }
+    }
+}
+
+/// 渲染单枚硬币（1 = 正面金色，0 = 反面极光紫青，None = 待投掷；支持 2D 与 3D 厚度立体样式）。
+pub fn render_coin(
+    side: Option<i64>,
+    flipping: bool,
+    compact: bool,
+    style: VisualStyle,
+) -> impl IntoView {
     let (face_class, glyph, label) = match side {
         Some(1) => ("coin coin-heads", "正", "正面"),
         Some(0) => ("coin coin-tails", "反", "反面"),
         _ => ("coin coin-idle", "?", "待投掷"),
     };
 
-    view! {
-        <div
-            class=face_class
-            class:coin-sm=compact
-            class:is-flipping=flipping
-            aria-label=label
-            title=label
-        >
-            <span class="coin-ring"></span>
-            <span class="coin-glyph">{glyph}</span>
-            {(!compact).then(|| view! { <span class="coin-sub">{label}</span> })}
-        </div>
+    match style {
+        VisualStyle::Flat2D => view! {
+            <div
+                class=face_class
+                class:coin-sm=compact
+                class:is-flipping=flipping
+                aria-label=label
+                title=label
+            >
+                <span class="coin-ring"></span>
+                <span class="coin-glyph">{glyph}</span>
+                {(!compact).then(|| view! { <span class="coin-sub">{label}</span> })}
+            </div>
+        }
+        .into_any(),
+        VisualStyle::Cube3D => {
+            let state_class = match side {
+                Some(1) => "coin-3d-body show-heads",
+                Some(0) => "coin-3d-body show-tails",
+                _ => "coin-3d-body show-idle",
+            };
+            let is_idle = side.is_none();
+            view! {
+                <div
+                    class="coin-3d"
+                    class:coin-3d-sm=compact
+                    class:is-flipping=flipping
+                    aria-label=label
+                    title=label
+                >
+                    <div class=state_class>
+                        <div class=if is_idle { "coin-3d-face coin-3d-front coin-idle" } else { "coin-3d-face coin-3d-front coin-heads" }>
+                            <span class="coin-ring"></span>
+                            <span class="coin-glyph">{if is_idle { "?" } else { "正" }}</span>
+                            {(!compact).then(|| view! { <span class="coin-sub">{if is_idle { "待投掷" } else { "正面" }}</span> })}
+                        </div>
+                        <span class="coin-3d-edge e1" aria-hidden="true"></span>
+                        <span class="coin-3d-edge e2" aria-hidden="true"></span>
+                        <span class="coin-3d-edge e3" aria-hidden="true"></span>
+                        <span class="coin-3d-edge e4" aria-hidden="true"></span>
+                        <div class="coin-3d-face coin-3d-back coin-tails">
+                            <span class="coin-ring"></span>
+                            <span class="coin-glyph">"反"</span>
+                            {(!compact).then(|| view! { <span class="coin-sub">"反面"</span> })}
+                        </div>
+                    </div>
+                </div>
+            }
+            .into_any()
+        }
     }
 }
 
@@ -157,12 +241,21 @@ fn truncate_signature(sig: &str) -> String {
     }
 }
 
-/// 渲染第 `i` 张结果卡片。数据从 `cards` 信号实时读取，
-/// 展开/复制状态通过 `set_cards` 写回。
+/// 渲染第 `i` 张结果卡片（默认 2D 样式；随机数/彩票页使用）。
 pub fn result_card(
     cards: ReadSignal<Vec<CardData>>,
     set_cards: WriteSignal<Vec<CardData>>,
     i: usize,
+) -> impl IntoView {
+    result_card_styled(cards, set_cards, i, None)
+}
+
+/// 渲染第 `i` 张结果卡片，支持按 `visual_style` 响应式切换骰子 / 硬币的 2D / 3D 展示。
+pub fn result_card_styled(
+    cards: ReadSignal<Vec<CardData>>,
+    set_cards: WriteSignal<Vec<CardData>>,
+    i: usize,
+    visual_style: Option<ReadSignal<VisualStyle>>,
 ) -> impl IntoView {
     let toggle = move |_| {
         set_cards.update(|cs| {
@@ -238,24 +331,30 @@ pub fn result_card(
                         </div>
                     }
                     .into_any(),
-                    CardVisual::Dice(rolls) => view! {
-                        <div class="card-visual card-dice">
-                            {rolls
-                                .into_iter()
-                                .map(|v| render_die(v, false, true))
-                                .collect_view()}
-                        </div>
+                    CardVisual::Dice(rolls) => {
+                        let style = visual_style.map(|s| s.get()).unwrap_or(VisualStyle::Flat2D);
+                        view! {
+                            <div class="card-visual card-dice">
+                                {rolls
+                                    .into_iter()
+                                    .map(|v| render_die(v, false, true, style))
+                                    .collect_view()}
+                            </div>
+                        }
+                        .into_any()
                     }
-                    .into_any(),
-                    CardVisual::Coins(flips) => view! {
-                        <div class="card-visual card-coins">
-                            {flips
-                                .into_iter()
-                                .map(|v| render_coin(Some(v), false, true))
-                                .collect_view()}
-                        </div>
+                    CardVisual::Coins(flips) => {
+                        let style = visual_style.map(|s| s.get()).unwrap_or(VisualStyle::Flat2D);
+                        view! {
+                            <div class="card-visual card-coins">
+                                {flips
+                                    .into_iter()
+                                    .map(|v| render_coin(Some(v), false, true, style))
+                                    .collect_view()}
+                            </div>
+                        }
+                        .into_any()
                     }
-                    .into_any(),
                     CardVisual::Text => view! {
                         <div class="card-num">{headline}</div>
                     }
