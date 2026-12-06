@@ -2254,14 +2254,14 @@ a {
 
 .cup-hand-rig {
     position: absolute;
-    bottom: 24px;
+    bottom: 22px;
     left: 50%;
-    width: 210px;
-    height: 182px;
-    margin-left: -95px;
+    width: 244px;
+    height: 178px;
+    margin-left: -94px;
     z-index: 4;
     pointer-events: none;
-    transform-origin: 50% 72%;
+    transform-origin: 40% 74%;
 }
 
 .cup-hand-svg {
@@ -2451,9 +2451,9 @@ a {
     position: absolute;
     bottom: 2px;
     left: 50%;
-    width: 200px;
-    height: 118px;
-    margin-left: -82px;
+    width: 228px;
+    height: 142px;
+    margin-left: -76px;
     z-index: 4;
     pointer-events: none;
     transition: transform 0.38s ease, opacity 0.38s ease;
@@ -2467,7 +2467,7 @@ a {
 }
 
 .flick-thumb {
-    transform-origin: 104px 66px;
+    transform-origin: 128px 76px;
 }
 
 .flick-sparks {
@@ -2512,16 +2512,16 @@ a {
 
 @keyframes thumb-flick {
     0% {
-        transform: rotate(22deg) translateY(4px);
+        transform: rotate(-28deg);
     }
-    40% {
-        transform: rotate(28deg) translateY(6px);
+    38% {
+        transform: rotate(-33deg);
     }
-    72% {
-        transform: rotate(-34deg) translateY(-10px);
+    74% {
+        transform: rotate(4deg);
     }
     100% {
-        transform: rotate(-18deg) translateY(-4px);
+        transform: rotate(0deg);
     }
 }
 

@@ -50,100 +50,117 @@ impl Default for DiceStageState {
     }
 }
 
-/// 矢量手握骰盅图形（手部与骰盅作为一个整体做扣下 / 摇晃 / 开盅动作）。
+/// 矢量手握骰盅（扁平赛璐璐插画风：虎口跨过盅顶、远端三指扣住左壁、前景食指与大拇指环抱盅身）。
 fn dice_cup_hand_svg() -> impl IntoView {
     view! {
-        <svg class="cup-hand-svg" viewBox="0 0 220 190" fill="none" aria-hidden="true">
+        <svg class="cup-hand-svg" viewBox="0 0 240 175" fill="none" aria-hidden="true">
             <defs>
-                <linearGradient id="cupBodyGrad" x1="48" y1="54" x2="152" y2="168" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#3b2667"></stop>
-                    <stop offset="45%" stop-color="#1e1b4b"></stop>
-                    <stop offset="100%" stop-color="#0f172a"></stop>
+                <linearGradient id="cupBody" x1="52" y1="80" x2="136" y2="152" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#3a2d6e"></stop>
+                    <stop offset="52%" stop-color="#291f52"></stop>
+                    <stop offset="82%" stop-color="#473884"></stop>
+                    <stop offset="100%" stop-color="#1e163d"></stop>
                 </linearGradient>
-                <linearGradient id="cupRimGrad" x1="44" y1="0" x2="156" y2="0" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#f59e0b"></stop>
-                    <stop offset="50%" stop-color="#fde68a"></stop>
-                    <stop offset="100%" stop-color="#d97706"></stop>
+                <linearGradient id="cupGold" x1="50" y1="140" x2="136" y2="150" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#d97706"></stop>
+                    <stop offset="35%" stop-color="#fde047"></stop>
+                    <stop offset="70%" stop-color="#fbbf24"></stop>
+                    <stop offset="100%" stop-color="#b45309"></stop>
                 </linearGradient>
-                <linearGradient id="handSkinGrad" x1="110" y1="12" x2="210" y2="118" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#fcd3b6"></stop>
-                    <stop offset="65%" stop-color="#f2b28c"></stop>
-                    <stop offset="100%" stop-color="#dc8f68"></stop>
-                </linearGradient>
-                <linearGradient id="handShadeGrad" x1="88" y1="42" x2="165" y2="110" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#eab08a"></stop>
-                    <stop offset="100%" stop-color="#c97b54"></stop>
+                <linearGradient id="cupSkin" x1="65" y1="58" x2="170" y2="125" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#ffc396"></stop>
+                    <stop offset="55%" stop-color="#ffb27e"></stop>
+                    <stop offset="100%" stop-color="#f59f6c"></stop>
                 </linearGradient>
             </defs>
 
-            // 摇晃时的动能声波弧线（仅在 is-shaking 阶段由 CSS 显示）
-            <g class="shake-waves">
-                <path d="M24 88 C14 102 14 122 24 136" stroke="#22d3ee" stroke-width="3" stroke-linecap="round"></path>
-                <path d="M12 96 C4 107 4 119 12 130" stroke="#a855f7" stroke-width="2.4" stroke-linecap="round" opacity="0.75"></path>
-                <path d="M174 88 C184 102 184 122 174 136" stroke="#22d3ee" stroke-width="3" stroke-linecap="round"></path>
-                <path d="M186 96 C194 107 194 119 186 130" stroke="#a855f7" stroke-width="2.4" stroke-linecap="round" opacity="0.75"></path>
+            // 摇晃时的动感速度弧线（仅在 is-shaking 阶段由 CSS 显示）
+            <g class="shake-waves" stroke-linecap="round" fill="none">
+                <path d="M 80 44 C 46 54, 24 82, 24 122" stroke="#e2e8f0" stroke-width="2.4" opacity="0.9"></path>
+                <path d="M 24 78 C 16 94, 16 112, 21 128" stroke="#22d3ee" stroke-width="2.2" opacity="0.85"></path>
+                <path d="M 145 132 C 150 142, 148 153, 138 160" stroke="#e2e8f0" stroke-width="2.2" opacity="0.85"></path>
             </g>
 
-            // 骰盅主体（倒扣梯形杯体 + 底部金色滚边 + 顶部弧盖）
+            // 远端扣住骰盅左壁的三根指尖（中指 / 无名指 / 小指依次递减）
+            <g stroke="#6b341f" stroke-width="1.2" stroke-linejoin="round">
+                <path d="M 98 72 L 132 76 L 132 96 L 106 96 Z" fill="#c26843" stroke="none"></path>
+                <path d="M 55 120 C 46 121, 43 127, 46 132 C 49 135, 55 134, 58 131 Z" fill="#d97f57"></path>
+                <path d="M 56 106 C 44 107, 41 115, 45 121 C 49 124, 56 123, 59 119 Z" fill="#e68d65"></path>
+                <path d="M 58 90 C 45 92, 41 101, 45 108 C 49 112, 57 110, 60 105 Z" fill="#f39d73"></path>
+            </g>
+
+            // 骰盅主体（深紫杯体 + 顶部金圈 + 底部立体金边与内凹暗底）
             <g class="cup-body">
-                // 盅内暗底
-                <ellipse cx="100" cy="164" rx="58" ry="13" fill="#090d1a" stroke="url(#cupRimGrad)" stroke-width="3"></ellipse>
-                // 盅身
+                <ellipse cx="92" cy="81" rx="31" ry="6" fill="#231a45" stroke="url(#cupGold)" stroke-width="2.4"></ellipse>
                 <path
-                    d="M58 60 C58 51 142 51 142 60 L158 162 C158 171 42 171 42 162 Z"
-                    fill="url(#cupBodyGrad)"
-                    stroke="rgba(196, 181, 253, 0.35)"
-                    stroke-width="1.5"
+                    d="M 61 81 C 61 77, 123 77, 123 81 L 135 144 C 135 152, 51 152, 51 144 Z"
+                    fill="url(#cupBody)"
+                    stroke="#17112e"
+                    stroke-width="1.3"
                 ></path>
-                // 盅身左侧高光
+                <path d="M 67 82 L 59 138 L 69 137 L 75 81 Z" fill="rgba(139, 92, 246, 0.22)"></path>
                 <path
-                    d="M66 66 L54 156"
-                    stroke="rgba(255,255,255,0.22)"
-                    stroke-width="5"
-                    stroke-linecap="round"
+                    d="M 50 142 C 50 132, 136 132, 136 142 L 136 149 C 136 159, 50 159, 50 149 Z"
+                    fill="url(#cupGold)"
+                    stroke="#78350f"
+                    stroke-width="1.1"
                 ></path>
-                // 盅身腰线金饰
-                <path
-                    d="M52 106 Q100 116 148 106"
-                    stroke="url(#cupRimGrad)"
-                    stroke-width="2.6"
-                    fill="none"
-                    opacity="0.85"
-                ></path>
-                // 盅顶（倒扣后的底面）
-                <ellipse cx="100" cy="60" rx="42" ry="11" fill="#2e215c" stroke="url(#cupRimGrad)" stroke-width="2.2"></ellipse>
+                <ellipse cx="93" cy="150" rx="37" ry="7.2" fill="#17112b" stroke="#92400e" stroke-width="1"></ellipse>
+                <path d="M 88 106 C 85 115, 92 122, 108 120 L 129 113 L 125 96 Z" fill="rgba(10, 8, 24, 0.35)"></path>
             </g>
 
-            // 握住骰盅的手（从右上方伸出，手掌盖住盅顶，手指自然扣住盅壁）
+            // 前景右手（食指横跨盅顶 + 大拇指斜按盅前 + 双色白衬衫与西装袖口）
             <g class="cup-hand">
-                // 手腕与前臂
                 <path
-                    d="M156 16 L216 42 L202 88 L142 64 Z"
-                    fill="url(#handSkinGrad)"
+                    d="M 179 73
+                       C 162 71, 142 64, 120 59
+                       C 108 57, 94 59, 74 62
+                       C 66 63, 56 71, 42 84
+                       C 36 89, 38 95, 45 94
+                       C 53 93, 61 84, 68 78
+                       C 78 74, 102 72, 118 76
+                       C 127 79, 131 85, 127 91
+                       C 120 97, 106 100, 95 104
+                       C 87 107, 86 116, 94 118
+                       C 104 120, 116 115, 126 111
+                       C 140 110, 154 111, 165 108
+                       L 176 109
+                       Z"
+                    fill="url(#cupSkin)"
+                    stroke="#6b341f"
+                    stroke-width="1.3"
+                    stroke-linejoin="round"
                 ></path>
-                // 袖口装饰（极光深蓝袖口）
                 <path
-                    d="M188 28 L220 42 L206 90 L174 76 Z"
-                    fill="#1e293b"
-                    stroke="#38bdf8"
-                    stroke-width="2"
+                    d="M 178 75 C 160 73, 140 66, 118 61 C 106 59, 92 61, 74 64 C 66 65, 56 73, 43 86"
+                    stroke="#ffe2c8"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    fill="none"
                 ></path>
-                // 手背与掌心覆盖盅顶
                 <path
-                    d="M90 42 C108 30 144 30 162 46 C172 56 170 76 156 84 L112 82 C96 80 82 56 90 42 Z"
-                    fill="url(#handSkinGrad)"
+                    d="M 45 93 C 53 92, 61 83, 68 77 C 78 73, 104 71, 120 75 C 129 78, 133 85, 127 91 L 122 89 C 125 83, 120 78, 108 76 C 92 74, 76 76, 67 81 C 59 87, 52 94, 45 93 Z"
+                    fill="#d97c54"
                 ></path>
-                // 四指扣在骰盅前侧
-                <rect x="74" y="54" width="38" height="13" rx="6.5" transform="rotate(-10 74 54)" fill="url(#handSkinGrad)" stroke="#c97b54" stroke-width="1.2"></rect>
-                <rect x="72" y="69" width="42" height="13.5" rx="6.7" transform="rotate(-6 72 69)" fill="url(#handSkinGrad)" stroke="#c97b54" stroke-width="1.2"></rect>
-                <rect x="76" y="84" width="38" height="13" rx="6.5" transform="rotate(-2 76 84)" fill="url(#handShadeGrad)" stroke="#b86b46" stroke-width="1.2"></rect>
-                // 拇指扣住右侧盅壁
                 <path
-                    d="M138 66 C152 68 158 84 146 96 C138 103 126 98 124 88 C123 78 130 65 138 66 Z"
-                    fill="url(#handSkinGrad)"
-                    stroke="#c97b54"
-                    stroke-width="1.2"
+                    d="M 95 117 C 105 119, 117 114, 127 110 C 141 109, 155 110, 165 106 L 176 107 L 176 109 L 165 108 C 154 111, 140 110, 126 111 C 116 115, 104 120, 95 117 Z"
+                    fill="#d97c54"
                 ></path>
+                <path
+                    d="M 91 110 C 91 106, 96 105, 101 106 C 102 110, 101 114, 96 115 C 92 115, 90 113, 91 110 Z"
+                    fill="#ffd8bc"
+                    stroke="#c9744d"
+                    stroke-width="0.9"
+                ></path>
+                <path d="M 111 99 C 113 102, 114 106, 113 109" stroke="#c9744d" stroke-width="1.1" stroke-linecap="round"></path>
+
+                // 双色白衬衫袖口 + 深灰西装袖管
+                <path d="M 179 69 L 191 70 L 188 99 L 175 98 Z" fill="#ffffff"></path>
+                <path d="M 175 98 L 188 99 L 186 117 L 173 116 Z" fill="#cbd5e1"></path>
+                <path d="M 179 69 L 191 70 L 186 117 L 173 116 Z" stroke="#334155" stroke-width="1.2" stroke-linejoin="round" fill="none"></path>
+                <path d="M 191 67 L 238 70 L 238 100 L 188 99 Z" fill="#364152"></path>
+                <path d="M 188 99 L 238 100 L 238 126 L 185 122 Z" fill="#232b38"></path>
+                <path d="M 238 70 L 191 67 L 185 122 L 238 126" stroke="#475569" stroke-width="1.2" stroke-linejoin="round" fill="none"></path>
             </g>
         </svg>
     }
@@ -339,67 +356,117 @@ impl Default for CoinStageState {
     }
 }
 
-/// 矢量弹硬币手势（拳心微握 + 可独立弹起的拇指 + 弹射火花）。
+/// 矢量弹硬币手势（扁平赛璐璐插画风：三指内收 + 食指回勾托台 + 掌根圆盘关节联动大拇指上弹）。
 fn coin_flick_hand_svg() -> impl IntoView {
     view! {
-        <svg class="flick-hand-svg" viewBox="0 0 220 130" fill="none" aria-hidden="true">
+        <svg class="flick-hand-svg" viewBox="0 0 240 150" fill="none" aria-hidden="true">
             <defs>
-                <linearGradient id="flickSkin" x1="40" y1="30" x2="180" y2="120" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#fcd3b6"></stop>
-                    <stop offset="60%" stop-color="#f2b28c"></stop>
-                    <stop offset="100%" stop-color="#d98b63"></stop>
-                </linearGradient>
-                <linearGradient id="flickShade" x1="60" y1="60" x2="150" y2="115" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#e7a67d"></stop>
-                    <stop offset="100%" stop-color="#c4754d"></stop>
+                <linearGradient id="palmFill" x1="90" y1="20" x2="165" y2="125" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#ffc599"></stop>
+                    <stop offset="60%" stop-color="#ffb27e"></stop>
+                    <stop offset="100%" stop-color="#f39c69"></stop>
                 </linearGradient>
             </defs>
 
-            // 拇指弹射瞬间的光弧火花
-            <g class="flick-sparks">
-                <path d="M98 24 L92 10" stroke="#fbbf24" stroke-width="2.8" stroke-linecap="round"></path>
-                <path d="M112 20 L114 5" stroke="#22d3ee" stroke-width="2.8" stroke-linecap="round"></path>
-                <path d="M126 25 L134 12" stroke="#a855f7" stroke-width="2.8" stroke-linecap="round"></path>
+            // 弹射瞬间的金色动感弧线
+            <g class="flick-sparks" stroke-linecap="round" fill="none">
+                <path d="M 46 42 C 42 26, 46 10, 54 0" stroke="#fde68a" stroke-width="2.4"></path>
+                <path d="M 55 46 C 52 32, 55 18, 62 8" stroke="#fbbf24" stroke-width="2"></path>
+                <path d="M 30 52 C 24 58, 24 67, 30 73" stroke="#fde68a" stroke-width="2"></path>
             </g>
 
-            // 拳部与手腕（从右下方伸入）
-            <g class="flick-palm">
-                // 袖口
+            // 掌根与手腕底板
+            <path
+                d="M 102 60
+                   L 146 69
+                   L 166 74
+                   L 161 124
+                   C 146 123, 134 124, 118 126
+                   C 98 128, 80 125, 72 120
+                   L 72 72
+                   Z"
+                fill="url(#palmFill)"
+                stroke="#6b341f"
+                stroke-width="1.3"
+                stroke-linejoin="round"
+            ></path>
+            <path
+                d="M 74 118 C 92 123, 116 122, 136 117 C 144 115, 150 108, 153 102 L 162 114 L 161 124 C 146 123, 134 124, 118 126 C 98 128, 80 125, 74 118 Z"
+                fill="#da7e55"
+            ></path>
+            <path
+                d="M 94 72 C 104 74, 108 82, 105 90 C 109 96, 108 104, 103 109 C 106 114, 103 120, 95 122 L 86 120 L 86 72 Z"
+                fill="#b85b37"
+            ></path>
+
+            // 三根自然内收的手指（小指 / 无名指 / 中指）
+            <g stroke="#6b341f" stroke-width="1.25" stroke-linejoin="round">
+                <path d="M 69 105 L 93 105 C 100 105, 103 110, 102 115 C 101 120, 95 122, 88 122 L 70 121 C 62 120, 60 110, 69 105 Z" fill="#f39e72"></path>
+                <path d="M 91 108 C 96 108, 99 110, 99 114 C 99 117, 96 119, 91 119 Z" fill="#ffd4b5" stroke="#c46d47" stroke-width="0.9"></path>
+                <path d="M 60 89 L 95 89 C 103 89, 106 94, 105 99 C 104 104, 98 106, 90 106 L 61 106 C 52 105, 51 92, 60 89 Z" fill="#f8a77b"></path>
+                <path d="M 93 92 C 98 92, 101 94, 101 98 C 101 101, 98 103, 93 103 Z" fill="#ffd4b5" stroke="#c46d47" stroke-width="0.9"></path>
+                <path d="M 56 73 L 93 73 C 101 73, 104 78, 103 83 C 102 88, 96 90, 88 90 L 57 90 C 48 89, 47 76, 56 73 Z" fill="#ffb183"></path>
+                <path d="M 91 76 C 96 76, 99 78, 99 82 C 99 85, 96 87, 91 87 Z" fill="#ffd4b5" stroke="#c46d47" stroke-width="0.9"></path>
+            </g>
+
+            // 微曲食指托台（硬币弹起支点）
+            <g>
                 <path
-                    d="M168 62 L218 76 L208 126 L156 112 Z"
-                    fill="#1e293b"
-                    stroke="#38bdf8"
-                    stroke-width="2"
-                ></path>
-                // 手腕
-                <path
-                    d="M132 58 L174 68 L162 114 L120 104 Z"
-                    fill="url(#flickSkin)"
-                ></path>
-                // 握起的食指托台（硬币弹起前的支撑面）
-                <path
-                    d="M72 56 C72 44 128 42 142 56 C152 66 150 96 132 104 L82 102 C66 100 62 72 72 56 Z"
-                    fill="url(#flickSkin)"
-                    stroke="#c97b54"
+                    d="M 105 60
+                       C 92 60, 78 59, 68 56
+                       C 62 52, 50 51, 41 54
+                       C 34 57, 33 66, 40 70
+                       C 48 74, 68 74, 98 74
+                       Z"
+                    fill="url(#palmFill)"
+                    stroke="#6b341f"
                     stroke-width="1.3"
+                    stroke-linejoin="round"
                 ></path>
-                // 卷曲的中指 / 无名指 / 小指轮廓
-                <rect x="68" y="64" width="44" height="13" rx="6.5" fill="url(#flickShade)" stroke="#b86b46" stroke-width="1.1"></rect>
-                <rect x="70" y="78" width="42" height="12.5" rx="6.2" fill="url(#flickShade)" stroke="#b86b46" stroke-width="1.1"></rect>
-                <rect x="76" y="91" width="36" height="11.5" rx="5.7" fill="url(#flickShade)" stroke="#b86b46" stroke-width="1.1"></rect>
+                <path d="M 39 68 C 48 72, 70 72, 99 72 L 99 74 C 68 74, 48 74, 40 70 Z" fill="#d97c54"></path>
+                <path d="M 52 53 C 64 52, 71 56, 70 63 C 69 69, 60 70, 50 67" fill="#ffc299" stroke="#9e5031" stroke-width="1.2" stroke-linecap="round"></path>
+                <path d="M 57 55 C 63 55, 67 57, 67 61 C 67 65, 63 66, 57 65 Z" fill="#ffd9be" stroke="#c46d47" stroke-width="0.9"></path>
             </g>
 
-            // 独立可旋转的大拇指（执行“弹”的动作）
+            // 可动大拇指（以 (128, 78) 为圆盘关节枢轴，蓄力收指与上弹全程无接缝）
             <g class="flick-thumb">
                 <path
-                    d="M94 64 C90 48 102 32 114 34 C126 36 128 54 118 68 C110 76 96 74 94 64 Z"
-                    fill="url(#flickSkin)"
-                    stroke="#c97b54"
-                    stroke-width="1.4"
+                    d="M 146 69
+                       C 138 57, 130 47, 119 39
+                       C 111 33, 107 23, 103 14
+                       C 100 10, 94 11, 91 17
+                       C 88 25, 89 36, 95 45
+                       C 101 54, 103 63, 103 72
+                       A 22 22 0 0 0 146 69 Z"
+                    fill="url(#palmFill)"
                 ></path>
-                // 指甲高光
-                <ellipse cx="110" cy="43" rx="5" ry="6.5" transform="rotate(14 110 43)" fill="rgba(255,255,255,0.5)"></ellipse>
+                <path
+                    d="M 146 69
+                       C 138 57, 130 47, 119 39
+                       C 111 33, 107 23, 103 14
+                       C 100 10, 94 11, 91 17
+                       C 88 25, 89 36, 95 45
+                       C 101 54, 103 63, 103 71"
+                    stroke="#6b341f"
+                    stroke-width="1.3"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    fill="none"
+                ></path>
+                <path d="M 143 68 C 135 56, 127 47, 117 39 C 109 33, 105 24, 101 15" stroke="#ffe2c8" stroke-width="2" stroke-linecap="round" fill="none"></path>
+                <path d="M 91 20 C 89 28, 91 37, 97 45 C 102 52, 104 60, 104 68 L 101 68 C 101 60, 98 52, 93 45 C 88 37, 88 27, 91 20 Z" fill="#e0865e"></path>
             </g>
+
+            // 虎口鱼际折线（压在圆盘关节上方，进一步遮蔽旋转接缝）
+            <path d="M 103 61 C 104 76, 110 89, 122 96" stroke="#b85d3b" stroke-width="1.5" stroke-linecap="round" fill="none"></path>
+
+            // 双色白衬衫袖口 + 深灰西装袖管
+            <path d="M 165 70 L 179 72 L 175 106 L 161 104 Z" fill="#ffffff"></path>
+            <path d="M 161 104 L 175 106 L 172 131 L 158 129 Z" fill="#cbd5e1"></path>
+            <path d="M 165 70 L 179 72 L 172 131 L 158 129 Z" stroke="#334155" stroke-width="1.2" stroke-linejoin="round" fill="none"></path>
+            <path d="M 179 69 L 236 73 L 236 109 L 175 106 Z" fill="#364152"></path>
+            <path d="M 175 106 L 236 109 L 236 142 L 171 136 Z" fill="#232b38"></path>
+            <path d="M 236 73 L 179 69 L 171 136 L 236 142" stroke="#475569" stroke-width="1.2" stroke-linejoin="round" fill="none"></path>
         </svg>
     }
 }
