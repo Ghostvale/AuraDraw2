@@ -14,9 +14,26 @@
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link
-            href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700;900&family=Space+Grotesk:wght@500;700&display=swap"
+            href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700;900&family=Noto+Serif+SC:wght@500;700;900&family=Space+Grotesk:wght@500;700&display=swap"
             rel="stylesheet"
         />
+        <script>
+            (function () {
+                try {
+                    var t = localStorage.getItem("auradraw-theme");
+                    if (t === "light" || t === "dark" || t === "ink") {
+                        document.documentElement.setAttribute("data-theme", t);
+                        var m = document.querySelector('meta[name="theme-color"]');
+                        if (m) {
+                            m.setAttribute(
+                                "content",
+                                t === "light" ? "#f1f4fc" : t === "ink" ? "#f4efe6" : "#05060d"
+                            );
+                        }
+                    }
+                } catch (_) {}
+            })();
+        </script>
         <link data-trunk rel="rust" data-bin="aura_draw2" />
         <link data-trunk rel="css" href="styles/main.css" />
     </head>

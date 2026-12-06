@@ -56,16 +56,16 @@ fn dice_cup_hand_svg() -> impl IntoView {
         <svg class="cup-hand-svg" viewBox="0 0 240 175" fill="none" aria-hidden="true">
             <defs>
                 <linearGradient id="cupBody" x1="52" y1="80" x2="136" y2="152" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#3a2d6e"></stop>
-                    <stop offset="52%" stop-color="#291f52"></stop>
-                    <stop offset="82%" stop-color="#473884"></stop>
-                    <stop offset="100%" stop-color="#1e163d"></stop>
+                    <stop offset="0%" class="cup-body-1"></stop>
+                    <stop offset="52%" class="cup-body-2"></stop>
+                    <stop offset="82%" class="cup-body-3"></stop>
+                    <stop offset="100%" class="cup-body-4"></stop>
                 </linearGradient>
                 <linearGradient id="cupGold" x1="50" y1="140" x2="136" y2="150" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#d97706"></stop>
-                    <stop offset="35%" stop-color="#fde047"></stop>
-                    <stop offset="70%" stop-color="#fbbf24"></stop>
-                    <stop offset="100%" stop-color="#b45309"></stop>
+                    <stop offset="0%" class="cup-gold-1"></stop>
+                    <stop offset="35%" class="cup-gold-2"></stop>
+                    <stop offset="70%" class="cup-gold-3"></stop>
+                    <stop offset="100%" class="cup-gold-4"></stop>
                 </linearGradient>
                 <linearGradient id="cupSkin" x1="65" y1="58" x2="170" y2="125" gradientUnits="userSpaceOnUse">
                     <stop offset="0%" stop-color="#ffc396"></stop>
@@ -76,9 +76,9 @@ fn dice_cup_hand_svg() -> impl IntoView {
 
             // 摇晃时的动感速度弧线（仅在 is-shaking 阶段由 CSS 显示）
             <g class="shake-waves" stroke-linecap="round" fill="none">
-                <path d="M 80 44 C 46 54, 24 82, 24 122" stroke="#e2e8f0" stroke-width="2.4" opacity="0.9"></path>
-                <path d="M 24 78 C 16 94, 16 112, 21 128" stroke="#22d3ee" stroke-width="2.2" opacity="0.85"></path>
-                <path d="M 145 132 C 150 142, 148 153, 138 160" stroke="#e2e8f0" stroke-width="2.2" opacity="0.85"></path>
+                <path class="wave-primary" d="M 80 44 C 46 54, 24 82, 24 122" stroke-width="2.4" opacity="0.9"></path>
+                <path class="wave-accent" d="M 24 78 C 16 94, 16 112, 21 128" stroke-width="2.2" opacity="0.85"></path>
+                <path class="wave-primary" d="M 145 132 C 150 142, 148 153, 138 160" stroke-width="2.2" opacity="0.85"></path>
             </g>
 
             // 远端扣住骰盅左壁的三根指尖（中指 / 无名指 / 小指依次递减）
@@ -89,24 +89,24 @@ fn dice_cup_hand_svg() -> impl IntoView {
                 <path d="M 58 90 C 45 92, 41 101, 45 108 C 49 112, 57 110, 60 105 Z" fill="#f39d73"></path>
             </g>
 
-            // 骰盅主体（深紫杯体 + 顶部金圈 + 底部立体金边与内凹暗底）
+            // 骰盅主体（随主题自适应：极光紫金 / 水墨漆金）
             <g class="cup-body">
-                <ellipse cx="92" cy="81" rx="31" ry="6" fill="#231a45" stroke="url(#cupGold)" stroke-width="2.4"></ellipse>
+                <ellipse class="cup-rim-top" cx="92" cy="81" rx="31" ry="6" stroke="url(#cupGold)" stroke-width="2.4"></ellipse>
                 <path
+                    class="cup-shell"
                     d="M 61 81 C 61 77, 123 77, 123 81 L 135 144 C 135 152, 51 152, 51 144 Z"
                     fill="url(#cupBody)"
-                    stroke="#17112e"
                     stroke-width="1.3"
                 ></path>
-                <path d="M 67 82 L 59 138 L 69 137 L 75 81 Z" fill="rgba(139, 92, 246, 0.22)"></path>
+                <path class="cup-gloss" d="M 67 82 L 59 138 L 69 137 L 75 81 Z"></path>
                 <path
+                    class="cup-band"
                     d="M 50 142 C 50 132, 136 132, 136 142 L 136 149 C 136 159, 50 159, 50 149 Z"
                     fill="url(#cupGold)"
-                    stroke="#78350f"
                     stroke-width="1.1"
                 ></path>
-                <ellipse cx="93" cy="150" rx="37" ry="7.2" fill="#17112b" stroke="#92400e" stroke-width="1"></ellipse>
-                <path d="M 88 106 C 85 115, 92 122, 108 120 L 129 113 L 125 96 Z" fill="rgba(10, 8, 24, 0.35)"></path>
+                <ellipse class="cup-bottom" cx="93" cy="150" rx="37" ry="7.2" stroke-width="1"></ellipse>
+                <path class="cup-shadow" d="M 88 106 C 85 115, 92 122, 108 120 L 129 113 L 125 96 Z"></path>
             </g>
 
             // 前景右手（食指横跨盅顶 + 大拇指斜按盅前 + 双色白衬衫与西装袖口）
@@ -154,13 +154,13 @@ fn dice_cup_hand_svg() -> impl IntoView {
                 ></path>
                 <path d="M 111 99 C 113 102, 114 106, 113 109" stroke="#c9744d" stroke-width="1.1" stroke-linecap="round"></path>
 
-                // 双色白衬衫袖口 + 深灰西装袖管
-                <path d="M 179 69 L 191 70 L 188 99 L 175 98 Z" fill="#ffffff"></path>
-                <path d="M 175 98 L 188 99 L 186 117 L 173 116 Z" fill="#cbd5e1"></path>
-                <path d="M 179 69 L 191 70 L 186 117 L 173 116 Z" stroke="#334155" stroke-width="1.2" stroke-linejoin="round" fill="none"></path>
-                <path d="M 191 67 L 238 70 L 238 100 L 188 99 Z" fill="#364152"></path>
-                <path d="M 188 99 L 238 100 L 238 126 L 185 122 Z" fill="#232b38"></path>
-                <path d="M 238 70 L 191 67 L 185 122 L 238 126" stroke="#475569" stroke-width="1.2" stroke-linejoin="round" fill="none"></path>
+                // 双色袖口 + 外衣袖管（由 CSS 变量随主题适配）
+                <path class="sleeve-cuff-light" d="M 179 69 L 191 70 L 188 99 L 175 98 Z"></path>
+                <path class="sleeve-cuff-shade" d="M 175 98 L 188 99 L 186 117 L 173 116 Z"></path>
+                <path class="sleeve-cuff-outline" d="M 179 69 L 191 70 L 186 117 L 173 116 Z" stroke-width="1.2" stroke-linejoin="round" fill="none"></path>
+                <path class="sleeve-coat-light" d="M 191 67 L 238 70 L 238 100 L 188 99 Z"></path>
+                <path class="sleeve-coat-shade" d="M 188 99 L 238 100 L 238 126 L 185 122 Z"></path>
+                <path class="sleeve-coat-outline" d="M 238 70 L 191 67 L 185 122 L 238 126" stroke-width="1.2" stroke-linejoin="round" fill="none"></path>
             </g>
         </svg>
     }
@@ -368,11 +368,11 @@ fn coin_flick_hand_svg() -> impl IntoView {
                 </linearGradient>
             </defs>
 
-            // 弹射瞬间的金色动感弧线
+            // 弹射瞬间的动感弧线
             <g class="flick-sparks" stroke-linecap="round" fill="none">
-                <path d="M 46 42 C 42 26, 46 10, 54 0" stroke="#fde68a" stroke-width="2.4"></path>
-                <path d="M 55 46 C 52 32, 55 18, 62 8" stroke="#fbbf24" stroke-width="2"></path>
-                <path d="M 30 52 C 24 58, 24 67, 30 73" stroke="#fde68a" stroke-width="2"></path>
+                <path class="spark-1" d="M 46 42 C 42 26, 46 10, 54 0" stroke-width="2.4"></path>
+                <path class="spark-2" d="M 55 46 C 52 32, 55 18, 62 8" stroke-width="2"></path>
+                <path class="spark-1" d="M 30 52 C 24 58, 24 67, 30 73" stroke-width="2"></path>
             </g>
 
             // 掌根与手腕底板
@@ -460,13 +460,13 @@ fn coin_flick_hand_svg() -> impl IntoView {
             // 虎口鱼际折线（压在圆盘关节上方，进一步遮蔽旋转接缝）
             <path d="M 103 61 C 104 76, 110 89, 122 96" stroke="#b85d3b" stroke-width="1.5" stroke-linecap="round" fill="none"></path>
 
-            // 双色白衬衫袖口 + 深灰西装袖管
-            <path d="M 165 70 L 179 72 L 175 106 L 161 104 Z" fill="#ffffff"></path>
-            <path d="M 161 104 L 175 106 L 172 131 L 158 129 Z" fill="#cbd5e1"></path>
-            <path d="M 165 70 L 179 72 L 172 131 L 158 129 Z" stroke="#334155" stroke-width="1.2" stroke-linejoin="round" fill="none"></path>
-            <path d="M 179 69 L 236 73 L 236 109 L 175 106 Z" fill="#364152"></path>
-            <path d="M 175 106 L 236 109 L 236 142 L 171 136 Z" fill="#232b38"></path>
-            <path d="M 236 73 L 179 69 L 171 136 L 236 142" stroke="#475569" stroke-width="1.2" stroke-linejoin="round" fill="none"></path>
+            // 双色袖口 + 外衣袖管（由 CSS 变量随主题适配）
+            <path class="sleeve-cuff-light" d="M 165 70 L 179 72 L 175 106 L 161 104 Z"></path>
+            <path class="sleeve-cuff-shade" d="M 161 104 L 175 106 L 172 131 L 158 129 Z"></path>
+            <path class="sleeve-cuff-outline" d="M 165 70 L 179 72 L 172 131 L 158 129 Z" stroke-width="1.2" stroke-linejoin="round" fill="none"></path>
+            <path class="sleeve-coat-light" d="M 179 69 L 236 73 L 236 109 L 175 106 Z"></path>
+            <path class="sleeve-coat-shade" d="M 175 106 L 236 109 L 236 142 L 171 136 Z"></path>
+            <path class="sleeve-coat-outline" d="M 236 73 L 179 69 L 171 136 L 236 142" stroke-width="1.2" stroke-linejoin="round" fill="none"></path>
         </svg>
     }
 }

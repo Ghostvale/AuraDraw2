@@ -1,7 +1,6 @@
 /* ============================================================
-   AuraDraw2 · 全局样式（v4 极光奢华玻璃风 + 大乐透摇奖舞台）
-   设计语言：深邃极光光晕 + 细微点阵背景 + 顶部高光玻璃卡片 + 3D 光泽号码球。
-   字体：Noto Sans SC + Space Grotesk 由 index.html Google Fonts 按需加载。
+   AuraDraw2 · 全局样式（三主题自适应：暗夜极光 / 晴空浅色 / 水墨丹青）
+   字体：Noto Sans SC + Noto Serif SC（水墨展示字）+ Space Grotesk。
    ============================================================ */
 
 /* ---------- 设计令牌 ---------- */
@@ -21,7 +20,7 @@
     --bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* ---------- 主题变量 ---------- */
+/* ---------- 主题变量：暗夜极光 ---------- */
 :root,
 [data-theme="dark"] {
     --bg: #05060d;
@@ -38,21 +37,115 @@
     --text-1: #f4f6ff;
     --text-2: #a5aec9;
     --text-3: #6c7592;
+    --text-on-accent: #ffffff;
     --accent-a: #a78bfa;
     --accent-b: #22d3ee;
     --accent-gold: #fbbf24;
+    --accent-warm: #f97316;
+    --accent-emerald: #10b981;
     --grad: linear-gradient(135deg, #8b5cf6 0%, #6366f1 42%, #22d3ee 100%);
     --grad-warm: linear-gradient(135deg, #f59e0b 0%, #f97316 50%, #ec4899 100%);
+    --grad-emerald: linear-gradient(135deg, #10b981 0%, #06b6d4 100%);
+    --hero-title-grad: linear-gradient(125deg, #c4b5fd 0%, #8b5cf6 32%, #38bdf8 72%, #34d399 100%);
+    --hero-title-shadow: drop-shadow(0 8px 28px rgba(139, 92, 246, 0.35));
+    --accent-shadow: 0 6px 20px rgba(99, 102, 241, 0.40);
+    --accent-shadow-hover: 0 10px 30px rgba(99, 102, 241, 0.50);
+    --logo-shadow: drop-shadow(0 3px 10px rgba(99, 102, 241, 0.42));
+    --hero-logo-shadow: drop-shadow(0 10px 26px rgba(99, 102, 241, 0.42));
     --success: #34d399;
     --danger: #fb7185;
     --danger-bg: rgba(251, 113, 133, 0.13);
     --shadow-1: 0 2px 10px rgba(0, 0, 0, 0.32);
     --shadow-2: 0 16px 40px rgba(0, 0, 0, 0.48), var(--specular);
     --glow: 0 0 0 1px rgba(139, 92, 246, 0.32), 0 14px 40px rgba(99, 102, 241, 0.28);
+    --modal-backdrop: rgba(4, 6, 16, 0.72);
+    --modal-bg: color-mix(in srgb, var(--surface-2) 92%, var(--bg));
+    --modal-shadow: 0 28px 72px rgba(0, 0, 0, 0.56), var(--specular);
     --drum-bg: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.16), rgba(15, 23, 42, 0.65) 65%, rgba(5, 8, 22, 0.92));
+    --reactor-ring-grad: conic-gradient(from 0deg, transparent 0%, var(--accent-a) 30%, var(--accent-b) 62%, #34d399 84%, transparent 100%);
+    --drum-back-ring: conic-gradient(from 120deg, transparent 0%, #f59e0b 32%, #ec4899 65%, transparent 90%);
+    --mini-ball-front: radial-gradient(circle at 32% 28%, #c4b5fd, #6366f1 48%, #312e81 100%);
+    --mini-ball-back: radial-gradient(circle at 32% 28%, #fde68a, #f97316 48%, #b91c1c 100%);
+    --ball-front-bg: radial-gradient(circle at 32% 28%, #a78bfa 0%, #6366f1 46%, #2563eb 100%);
+    --ball-front-shadow: inset 0 -5px 10px rgba(15, 23, 42, 0.38), 0 6px 16px rgba(99, 102, 241, 0.40);
+    --ball-back-bg: radial-gradient(circle at 32% 28%, #fcd34d 0%, #f97316 48%, #dc2626 100%);
+    --ball-back-shadow: inset 0 -5px 10px rgba(124, 45, 18, 0.42), 0 6px 16px rgba(249, 115, 22, 0.42);
+    --die-bg: linear-gradient(145deg, #ffffff 0%, #e8edf9 100%);
+    --die-border: rgba(255, 255, 255, 0.85);
+    --die-shadow: 0 10px 24px rgba(15, 23, 42, 0.32), inset 0 2px 4px rgba(255, 255, 255, 0.9);
+    --die-3d-bg: linear-gradient(145deg, #ffffff 0%, #edf2fc 62%, #d8e1f3 100%);
+    --die-3d-border: rgba(148, 163, 184, 0.55);
+    --die-pip: #1e293b;
+    --die-pip-accent: #e11d48;
+    --coin-heads-bg: linear-gradient(145deg, #fbbf24 0%, #f59e0b 48%, #d97706 100%);
+    --coin-tails-bg: linear-gradient(145deg, #8b5cf6 0%, #4f46e5 52%, #06b6d4 100%);
+    --coin-idle-bg: linear-gradient(145deg, rgba(148, 163, 184, 0.45), rgba(71, 85, 105, 0.65));
+    --coin-edge-bg: linear-gradient(90deg, #b45309 0%, #fde68a 35%, #92400e 65%, #f59e0b 100%);
+    --coin-ring-border: rgba(255, 255, 255, 0.48);
+    --arena-dice-bg: radial-gradient(circle at 50% 68%, rgba(124, 58, 237, 0.16), rgba(15, 23, 42, 0.38) 72%);
+    --arena-coin-bg: radial-gradient(circle at 50% 72%, rgba(245, 158, 11, 0.14), rgba(15, 23, 42, 0.38) 72%);
+    --tray-bg: radial-gradient(ellipse at center, rgba(34, 211, 238, 0.22) 0%, rgba(15, 23, 42, 0.55) 72%);
+    --tray-border: rgba(168, 85, 247, 0.42);
+    --coin-pad-bg: radial-gradient(ellipse at center, rgba(251, 191, 36, 0.24) 0%, rgba(15, 23, 42, 0.50) 72%);
+    --coin-pad-border: rgba(251, 191, 36, 0.38);
+    --wheel-0: #7c3aed;
+    --wheel-1: #0891b2;
+    --wheel-2: #f59e0b;
+    --wheel-3: #ec4899;
+    --wheel-4: #10b981;
+    --wheel-5: #4f46e5;
+    --wheel-6: #f97316;
+    --wheel-7: #06b6d4;
+    --wheel-stroke: rgba(255, 255, 255, 0.28);
+    --wheel-text: #ffffff;
+    --wheel-hub-bg: #0f172a;
+    --wheel-hub-stroke: rgba(255, 255, 255, 0.65);
+    --wheel-hub-dot: #22d3ee;
+    --wheel-ring-bg: linear-gradient(135deg, rgba(139, 92, 246, 0.45), rgba(34, 211, 238, 0.45));
+    --wheel-pointer: #fbbf24;
+    --logo-bg-1: #8b5cf6;
+    --logo-bg-2: #4f46e5;
+    --logo-bg-3: #06b6d4;
+    --logo-ring-1: #e9d5ff;
+    --logo-ring-2: #ffffff;
+    --logo-ring-3: #67e8f9;
+    --logo-wave-1: #67e8f9;
+    --logo-wave-2: #ffffff;
+    --logo-wave-3: #fde68a;
+    --logo-frame: rgba(255, 255, 255, 0.22);
+    --logo-a: #ffffff;
+    --logo-dot-1: #ffffff;
+    --logo-dot-2: #67e8f9;
+    --logo-dot-3: #e9d5ff;
+    --cup-body-1: #3a2d6e;
+    --cup-body-2: #291f52;
+    --cup-body-3: #473884;
+    --cup-body-4: #1e163d;
+    --cup-gold-1: #d97706;
+    --cup-gold-2: #fde047;
+    --cup-gold-3: #fbbf24;
+    --cup-gold-4: #b45309;
+    --cup-rim-fill: #231a45;
+    --cup-stroke: #17112e;
+    --cup-gloss: rgba(139, 92, 246, 0.22);
+    --cup-band-stroke: #78350f;
+    --cup-bottom-fill: #17112b;
+    --cup-bottom-stroke: #92400e;
+    --cup-shadow: rgba(10, 8, 24, 0.35);
+    --wave-primary: #e2e8f0;
+    --wave-accent: #22d3ee;
+    --spark-1: #fde68a;
+    --spark-2: #fbbf24;
+    --sleeve-cuff-1: #ffffff;
+    --sleeve-cuff-2: #cbd5e1;
+    --sleeve-cuff-stroke: #334155;
+    --sleeve-coat-1: #364152;
+    --sleeve-coat-2: #232b38;
+    --sleeve-coat-stroke: #475569;
     color-scheme: dark;
 }
 
+/* ---------- 主题变量：晴空浅色 ---------- */
 [data-theme="light"] {
     --bg: #f1f4fc;
     --bg-grid: rgba(71, 85, 105, 0.11);
@@ -68,18 +161,236 @@
     --text-1: #141827;
     --text-2: #475069;
     --text-3: #7f88a3;
+    --text-on-accent: #ffffff;
     --accent-a: #7c3aed;
     --accent-b: #0891b2;
     --accent-gold: #d97706;
+    --accent-warm: #ea580c;
+    --accent-emerald: #059669;
     --grad: linear-gradient(135deg, #7c3aed 0%, #4f46e5 45%, #0891b2 100%);
     --grad-warm: linear-gradient(135deg, #f59e0b 0%, #ea580c 52%, #db2777 100%);
+    --grad-emerald: linear-gradient(135deg, #059669 0%, #0891b2 100%);
+    --hero-title-grad: linear-gradient(125deg, #6d28d9 0%, #4f46e5 40%, #0284c7 80%, #059669 100%);
+    --hero-title-shadow: drop-shadow(0 6px 20px rgba(79, 70, 229, 0.18));
+    --accent-shadow: 0 6px 18px rgba(79, 70, 229, 0.28);
+    --accent-shadow-hover: 0 10px 26px rgba(79, 70, 229, 0.38);
+    --logo-shadow: drop-shadow(0 3px 8px rgba(79, 70, 229, 0.28));
+    --hero-logo-shadow: drop-shadow(0 10px 22px rgba(79, 70, 229, 0.26));
     --success: #059669;
     --danger: #e11d48;
     --danger-bg: rgba(225, 29, 72, 0.08);
     --shadow-1: 0 2px 10px rgba(30, 41, 59, 0.08);
     --shadow-2: 0 14px 36px rgba(30, 41, 59, 0.10), var(--specular);
     --glow: 0 0 0 1px rgba(124, 58, 237, 0.22), 0 14px 36px rgba(124, 58, 237, 0.16);
+    --modal-backdrop: rgba(15, 23, 42, 0.42);
+    --modal-bg: rgba(255, 255, 255, 0.94);
+    --modal-shadow: 0 24px 64px rgba(15, 23, 42, 0.22), var(--specular);
     --drum-bg: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.96), rgba(226, 232, 252, 0.72) 68%, rgba(199, 210, 254, 0.58));
+    --reactor-ring-grad: conic-gradient(from 0deg, transparent 0%, #7c3aed 30%, #0891b2 62%, #059669 84%, transparent 100%);
+    --drum-back-ring: conic-gradient(from 120deg, transparent 0%, #f59e0b 32%, #db2777 65%, transparent 90%);
+    --mini-ball-front: radial-gradient(circle at 32% 28%, #c4b5fd, #6366f1 48%, #3730a3 100%);
+    --mini-ball-back: radial-gradient(circle at 32% 28%, #fde68a, #f97316 48%, #c2410c 100%);
+    --ball-front-bg: radial-gradient(circle at 32% 28%, #a78bfa 0%, #6366f1 46%, #2563eb 100%);
+    --ball-front-shadow: inset 0 -5px 10px rgba(30, 41, 59, 0.28), 0 6px 14px rgba(79, 70, 229, 0.28);
+    --ball-back-bg: radial-gradient(circle at 32% 28%, #fcd34d 0%, #f97316 48%, #dc2626 100%);
+    --ball-back-shadow: inset 0 -5px 10px rgba(124, 45, 18, 0.30), 0 6px 14px rgba(234, 88, 12, 0.28);
+    --die-bg: linear-gradient(145deg, #ffffff 0%, #eef2fb 100%);
+    --die-border: rgba(148, 163, 184, 0.35);
+    --die-shadow: 0 8px 20px rgba(30, 41, 59, 0.16), inset 0 2px 4px rgba(255, 255, 255, 0.95);
+    --die-3d-bg: linear-gradient(145deg, #ffffff 0%, #f1f5fd 62%, #dde6f7 100%);
+    --die-3d-border: rgba(148, 163, 184, 0.55);
+    --die-pip: #1e293b;
+    --die-pip-accent: #e11d48;
+    --coin-heads-bg: linear-gradient(145deg, #fbbf24 0%, #f59e0b 48%, #d97706 100%);
+    --coin-tails-bg: linear-gradient(145deg, #8b5cf6 0%, #4f46e5 52%, #0891b2 100%);
+    --coin-idle-bg: linear-gradient(145deg, #cbd5e1, #94a3b8);
+    --coin-edge-bg: linear-gradient(90deg, #b45309 0%, #fde68a 35%, #92400e 65%, #f59e0b 100%);
+    --coin-ring-border: rgba(255, 255, 255, 0.55);
+    --arena-dice-bg: radial-gradient(circle at 50% 68%, rgba(124, 58, 237, 0.11), rgba(241, 245, 249, 0.88) 75%);
+    --arena-coin-bg: radial-gradient(circle at 50% 72%, rgba(245, 158, 11, 0.12), rgba(241, 245, 249, 0.88) 75%);
+    --tray-bg: radial-gradient(ellipse at center, rgba(124, 58, 237, 0.14) 0%, rgba(203, 213, 225, 0.72) 74%);
+    --tray-border: rgba(124, 58, 237, 0.34);
+    --coin-pad-bg: radial-gradient(ellipse at center, rgba(245, 158, 11, 0.18) 0%, rgba(203, 213, 225, 0.68) 74%);
+    --coin-pad-border: rgba(217, 119, 6, 0.38);
+    --wheel-0: #7c3aed;
+    --wheel-1: #0891b2;
+    --wheel-2: #f59e0b;
+    --wheel-3: #ec4899;
+    --wheel-4: #10b981;
+    --wheel-5: #4f46e5;
+    --wheel-6: #f97316;
+    --wheel-7: #06b6d4;
+    --wheel-stroke: rgba(255, 255, 255, 0.45);
+    --wheel-text: #ffffff;
+    --wheel-hub-bg: #1e293b;
+    --wheel-hub-stroke: rgba(255, 255, 255, 0.85);
+    --wheel-hub-dot: #38bdf8;
+    --wheel-ring-bg: linear-gradient(135deg, rgba(124, 58, 237, 0.34), rgba(8, 145, 178, 0.34));
+    --wheel-pointer: #ea580c;
+    --logo-bg-1: #7c3aed;
+    --logo-bg-2: #4f46e5;
+    --logo-bg-3: #0891b2;
+    --logo-ring-1: #ede9fe;
+    --logo-ring-2: #ffffff;
+    --logo-ring-3: #a5f3fc;
+    --logo-wave-1: #a5f3fc;
+    --logo-wave-2: #ffffff;
+    --logo-wave-3: #fde68a;
+    --logo-frame: rgba(255, 255, 255, 0.30);
+    --logo-a: #ffffff;
+    --logo-dot-1: #ffffff;
+    --logo-dot-2: #a5f3fc;
+    --logo-dot-3: #ede9fe;
+    --cup-body-1: #4c3b8e;
+    --cup-body-2: #36286b;
+    --cup-body-3: #5b48a3;
+    --cup-body-4: #271c52;
+    --cup-gold-1: #d97706;
+    --cup-gold-2: #fde047;
+    --cup-gold-3: #fbbf24;
+    --cup-gold-4: #b45309;
+    --cup-rim-fill: #2e225c;
+    --cup-stroke: #1e1640;
+    --cup-gloss: rgba(167, 139, 250, 0.28);
+    --cup-band-stroke: #78350f;
+    --cup-bottom-fill: #1f1740;
+    --cup-bottom-stroke: #92400e;
+    --cup-shadow: rgba(15, 23, 42, 0.25);
+    --wave-primary: #475569;
+    --wave-accent: #0891b2;
+    --spark-1: #ea580c;
+    --spark-2: #d97706;
+    --sleeve-cuff-1: #ffffff;
+    --sleeve-cuff-2: #e2e8f0;
+    --sleeve-cuff-stroke: #475569;
+    --sleeve-coat-1: #475569;
+    --sleeve-coat-2: #334155;
+    --sleeve-coat-stroke: #1e293b;
+    color-scheme: light;
+}
+
+/* ---------- 主题变量：水墨丹青 ---------- */
+[data-theme="ink"] {
+    --font-display: "Noto Serif SC", "Songti SC", "STSong", "Kaiti SC", Georgia, serif;
+    --bg: #f4efe6;
+    --bg-grid: rgba(44, 48, 50, 0.08);
+    --orb-1: rgba(42, 49, 52, 0.14);
+    --orb-2: rgba(56, 90, 104, 0.13);
+    --orb-3: rgba(181, 56, 42, 0.09);
+    --surface: rgba(251, 248, 242, 0.86);
+    --surface-2: rgba(246, 240, 230, 0.96);
+    --surface-3: rgba(31, 35, 38, 0.08);
+    --border: rgba(31, 35, 38, 0.15);
+    --border-strong: rgba(31, 35, 38, 0.36);
+    --specular: inset 0 1px 0 rgba(255, 253, 248, 0.85);
+    --text-1: #1f2326;
+    --text-2: #4b5256;
+    --text-3: #7d8386;
+    --text-on-accent: #fbf8f2;
+    --accent-a: #2c3135;
+    --accent-b: #385a68;
+    --accent-gold: #a67c37;
+    --accent-warm: #b5382a;
+    --accent-emerald: #446552;
+    --grad: linear-gradient(135deg, #2b3033 0%, #1d2124 55%, #384a52 100%);
+    --grad-warm: linear-gradient(135deg, #c44636 0%, #a83226 55%, #84251c 100%);
+    --grad-emerald: linear-gradient(135deg, #4b6e58 0%, #34524a 100%);
+    --hero-title-grad: linear-gradient(130deg, #171a1c 0%, #2d3438 52%, #4a5a60 82%, #b5382a 100%);
+    --hero-title-shadow: drop-shadow(0 4px 12px rgba(31, 35, 38, 0.14));
+    --accent-shadow: 0 6px 16px rgba(31, 35, 38, 0.22);
+    --accent-shadow-hover: 0 10px 24px rgba(31, 35, 38, 0.30);
+    --logo-shadow: drop-shadow(0 3px 8px rgba(31, 35, 38, 0.22));
+    --hero-logo-shadow: drop-shadow(0 8px 18px rgba(31, 35, 38, 0.20));
+    --success: #3e6b53;
+    --danger: #b5382a;
+    --danger-bg: rgba(181, 56, 42, 0.09);
+    --shadow-1: 0 2px 10px rgba(31, 35, 38, 0.08);
+    --shadow-2: 0 12px 30px rgba(31, 35, 38, 0.09), var(--specular);
+    --glow: 0 0 0 1px rgba(181, 56, 42, 0.28), 0 12px 28px rgba(31, 35, 38, 0.12);
+    --modal-backdrop: rgba(24, 27, 29, 0.52);
+    --modal-bg: #faf6ee;
+    --modal-shadow: 0 24px 60px rgba(24, 27, 29, 0.26), var(--specular);
+    --drum-bg: radial-gradient(circle at 32% 28%, rgba(255, 253, 248, 0.96), rgba(235, 228, 216, 0.85) 68%, rgba(214, 206, 194, 0.72));
+    --reactor-ring-grad: conic-gradient(from 0deg, transparent 0%, #2c3135 28%, #385a68 58%, #b5382a 82%, transparent 100%);
+    --drum-back-ring: conic-gradient(from 120deg, transparent 0%, #c44636 32%, #8e281d 68%, transparent 92%);
+    --mini-ball-front: radial-gradient(circle at 32% 28%, #646c70, #2c3135 50%, #141719 100%);
+    --mini-ball-back: radial-gradient(circle at 32% 28%, #df7a6b, #b5382a 50%, #741f16 100%);
+    --ball-front-bg: radial-gradient(circle at 32% 28%, #5e666a 0%, #2b3033 48%, #141719 100%);
+    --ball-front-shadow: inset 0 -5px 10px rgba(0, 0, 0, 0.42), 0 5px 14px rgba(31, 35, 38, 0.26);
+    --ball-back-bg: radial-gradient(circle at 32% 28%, #e27a6a 0%, #b5382a 48%, #7a2117 100%);
+    --ball-back-shadow: inset 0 -5px 10px rgba(84, 18, 12, 0.40), 0 5px 14px rgba(181, 56, 42, 0.28);
+    --die-bg: linear-gradient(145deg, #fdfbf6 0%, #ece4d6 100%);
+    --die-border: rgba(44, 48, 50, 0.24);
+    --die-shadow: 0 8px 18px rgba(31, 35, 38, 0.16), inset 0 2px 4px rgba(255, 253, 248, 0.95);
+    --die-3d-bg: linear-gradient(145deg, #fdfbf6 0%, #f1eadc 62%, #ded5c4 100%);
+    --die-3d-border: rgba(44, 48, 50, 0.34);
+    --die-pip: #1f2326;
+    --die-pip-accent: #b5382a;
+    --coin-heads-bg: linear-gradient(145deg, #c9a15a 0%, #9f7736 52%, #755320 100%);
+    --coin-tails-bg: linear-gradient(145deg, #4b5d66 0%, #2e3c42 52%, #1d262b 100%);
+    --coin-idle-bg: linear-gradient(145deg, #c7bfb2, #9b9284);
+    --coin-edge-bg: linear-gradient(90deg, #6e5022 0%, #d9bc82 35%, #5c431b 65%, #a67c37 100%);
+    --coin-ring-border: rgba(251, 248, 242, 0.56);
+    --arena-dice-bg: radial-gradient(circle at 50% 68%, rgba(56, 90, 104, 0.10), rgba(235, 228, 215, 0.90) 76%);
+    --arena-coin-bg: radial-gradient(circle at 50% 72%, rgba(166, 124, 55, 0.12), rgba(235, 228, 215, 0.90) 76%);
+    --tray-bg: radial-gradient(ellipse at center, rgba(44, 49, 53, 0.12) 0%, rgba(206, 198, 185, 0.72) 74%);
+    --tray-border: rgba(44, 49, 53, 0.30);
+    --coin-pad-bg: radial-gradient(ellipse at center, rgba(166, 124, 55, 0.18) 0%, rgba(206, 198, 185, 0.72) 74%);
+    --coin-pad-border: rgba(166, 124, 55, 0.42);
+    --wheel-0: #2b3033;
+    --wheel-1: #b5382a;
+    --wheel-2: #3b5a68;
+    --wheel-3: #9c6644;
+    --wheel-4: #4b6e58;
+    --wheel-5: #a67c37;
+    --wheel-6: #6d4c5c;
+    --wheel-7: #586366;
+    --wheel-stroke: rgba(251, 248, 242, 0.62);
+    --wheel-text: #fbf8f2;
+    --wheel-hub-bg: #1f2326;
+    --wheel-hub-stroke: #f4efe6;
+    --wheel-hub-dot: #c94636;
+    --wheel-ring-bg: linear-gradient(135deg, rgba(43, 48, 51, 0.45), rgba(181, 56, 42, 0.35));
+    --wheel-pointer: #b5382a;
+    --logo-bg-1: #343b3f;
+    --logo-bg-2: #1f2326;
+    --logo-bg-3: #2f4750;
+    --logo-ring-1: #e8e1d5;
+    --logo-ring-2: #fbf8f2;
+    --logo-ring-3: #d99b91;
+    --logo-wave-1: #e5d4b7;
+    --logo-wave-2: #fbf8f2;
+    --logo-wave-3: #d95d4c;
+    --logo-frame: rgba(251, 248, 242, 0.28);
+    --logo-a: #fbf8f2;
+    --logo-dot-1: #fbf8f2;
+    --logo-dot-2: #d95d4c;
+    --logo-dot-3: #d8cfc0;
+    --cup-body-1: #393f42;
+    --cup-body-2: #24282b;
+    --cup-body-3: #495154;
+    --cup-body-4: #181b1d;
+    --cup-gold-1: #9a7435;
+    --cup-gold-2: #e0c58e;
+    --cup-gold-3: #b8914c;
+    --cup-gold-4: #6b4e1f;
+    --cup-rim-fill: #1f2326;
+    --cup-stroke: #131618;
+    --cup-gloss: rgba(251, 248, 242, 0.16);
+    --cup-band-stroke: #5c4119;
+    --cup-bottom-fill: #15181a;
+    --cup-bottom-stroke: #6e4e1e;
+    --cup-shadow: rgba(20, 23, 25, 0.28);
+    --wave-primary: #2c3135;
+    --wave-accent: #b5382a;
+    --spark-1: #b5382a;
+    --spark-2: #a67c37;
+    --sleeve-cuff-1: #f7f2e8;
+    --sleeve-cuff-2: #ddd4c4;
+    --sleeve-cuff-stroke: #495054;
+    --sleeve-coat-1: #3b5058;
+    --sleeve-coat-2: #28383f;
+    --sleeve-coat-stroke: #1f2b30;
     color-scheme: light;
 }
 
@@ -103,6 +414,7 @@ body {
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
 ::selection {
@@ -314,8 +626,8 @@ a {
     height: 30px;
     flex-shrink: 0;
     border-radius: 9px;
-    filter: drop-shadow(0 3px 10px rgba(99, 102, 241, 0.42));
-    transition: transform var(--dur) var(--ease);
+    filter: var(--logo-shadow);
+    transition: transform var(--dur) var(--ease), filter var(--dur) var(--ease);
 }
 
 .nav-brand:hover .brand-logo {
@@ -326,8 +638,24 @@ a {
     width: 64px;
     height: 64px;
     border-radius: 18px;
-    filter: drop-shadow(0 10px 26px rgba(99, 102, 241, 0.42));
+    filter: var(--hero-logo-shadow);
 }
+
+/* 品牌 Logo SVG 主题色映射 */
+.logo-bg-1 { stop-color: var(--logo-bg-1); }
+.logo-bg-2 { stop-color: var(--logo-bg-2); }
+.logo-bg-3 { stop-color: var(--logo-bg-3); }
+.logo-ring-1 { stop-color: var(--logo-ring-1); }
+.logo-ring-2 { stop-color: var(--logo-ring-2); }
+.logo-ring-3 { stop-color: var(--logo-ring-3); }
+.logo-wave-1 { stop-color: var(--logo-wave-1); }
+.logo-wave-2 { stop-color: var(--logo-wave-2); }
+.logo-wave-3 { stop-color: var(--logo-wave-3); }
+.logo-frame { stroke: var(--logo-frame); }
+.logo-a { stroke: var(--logo-a); }
+.logo-dot-1 { fill: var(--logo-dot-1); }
+.logo-dot-2 { fill: var(--logo-dot-2); }
+.logo-dot-3 { fill: var(--logo-dot-3); }
 
 .nav-links {
     display: flex;
@@ -336,8 +664,7 @@ a {
     justify-content: center;
 }
 
-.nav-links button,
-.nav-theme {
+.nav-links button {
     background: none;
     border: none;
     cursor: pointer;
@@ -354,29 +681,62 @@ a {
         box-shadow var(--dur) var(--ease);
 }
 
-.nav-links button:hover,
-.nav-theme:hover {
+.nav-links button:hover {
     color: var(--text-1);
     background: var(--surface);
 }
 
 .nav-links button.active {
-    color: #fff;
+    color: var(--text-on-accent);
     background: var(--grad);
-    box-shadow: 0 4px 16px rgba(99, 102, 241, 0.42);
+    box-shadow: var(--accent-shadow);
 }
 
-.nav-theme {
-    width: 38px;
-    height: 38px;
-    padding: 0;
-    border-radius: 50%;
+/* 三主题切换胶囊（暗夜 / 浅色 / 水墨） */
+.theme-switcher {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    background: var(--surface);
     border: 1px solid var(--border);
+    border-radius: var(--r-pill);
+    flex-shrink: 0;
+}
+
+.theme-opt {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+    height: 30px;
+    padding: 0 9px;
+    border-radius: var(--r-pill);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
+        box-shadow var(--dur) var(--ease);
+}
+
+.theme-opt:hover {
+    color: var(--text-1);
+    background: var(--surface-3);
+}
+
+.theme-opt.active {
+    color: var(--text-on-accent);
+    background: var(--grad);
+    box-shadow: var(--accent-shadow);
 }
 
 .nav .icon {
-    width: 18px;
-    height: 18px;
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
 }
 
 /* ---------- 玻璃卡片 ---------- */
@@ -523,9 +883,9 @@ a {
 }
 
 .btn-primary {
-    color: #fff;
+    color: var(--text-on-accent);
     background: var(--grad);
-    box-shadow: 0 8px 24px rgba(99, 102, 241, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    box-shadow: var(--accent-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .btn-primary::after {
@@ -540,7 +900,7 @@ a {
 .btn-primary:hover:not(:disabled) {
     filter: brightness(1.07);
     transform: translateY(-1px);
-    box-shadow: 0 10px 30px rgba(99, 102, 241, 0.50), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    box-shadow: var(--accent-shadow-hover), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .btn-primary:hover:not(:disabled)::after {
@@ -642,17 +1002,11 @@ a {
     font-weight: 700;
     letter-spacing: -1px;
     line-height: 1.04;
-    background: linear-gradient(125deg, #c4b5fd 0%, #8b5cf6 32%, #38bdf8 72%, #34d399 100%);
+    background: var(--hero-title-grad);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
-    filter: drop-shadow(0 8px 28px rgba(139, 92, 246, 0.35));
-}
-
-[data-theme="light"] .hero .title {
-    background: linear-gradient(125deg, #6d28d9 0%, #4f46e5 40%, #0284c7 80%, #059669 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
+    filter: var(--hero-title-shadow);
 }
 
 .hero .subtitle {
@@ -697,15 +1051,15 @@ a {
 }
 
 .entry-random::before {
-    background: radial-gradient(circle at 20% 10%, rgba(139, 92, 246, 0.22), transparent 65%);
+    background: radial-gradient(circle at 20% 10%, color-mix(in srgb, var(--accent-a) 22%, transparent), transparent 65%);
 }
 
 .entry-lottery::before {
-    background: radial-gradient(circle at 20% 10%, rgba(249, 115, 22, 0.22), transparent 65%);
+    background: radial-gradient(circle at 20% 10%, color-mix(in srgb, var(--accent-warm) 22%, transparent), transparent 65%);
 }
 
 .entry-games::before {
-    background: radial-gradient(circle at 20% 10%, rgba(16, 185, 129, 0.22), transparent 65%);
+    background: radial-gradient(circle at 20% 10%, color-mix(in srgb, var(--accent-emerald) 22%, transparent), transparent 65%);
 }
 
 .entry:hover {
@@ -715,13 +1069,15 @@ a {
 }
 
 .entry-lottery:hover {
-    border-color: rgba(249, 115, 22, 0.45);
-    box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.28), 0 14px 40px rgba(249, 115, 22, 0.22);
+    border-color: color-mix(in srgb, var(--accent-warm) 45%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-warm) 28%, transparent),
+        0 14px 40px color-mix(in srgb, var(--accent-warm) 20%, transparent);
 }
 
 .entry-games:hover {
-    border-color: rgba(16, 185, 129, 0.45);
-    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.28), 0 14px 40px rgba(16, 185, 129, 0.22);
+    border-color: color-mix(in srgb, var(--accent-emerald) 45%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-emerald) 28%, transparent),
+        0 14px 40px color-mix(in srgb, var(--accent-emerald) 20%, transparent);
 }
 
 .entry:hover::before {
@@ -744,18 +1100,18 @@ a {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: #fff;
-    box-shadow: 0 6px 18px rgba(99, 102, 241, 0.40);
+    color: var(--text-on-accent);
+    box-shadow: var(--accent-shadow);
 }
 
 .entry-lottery .entry-icon {
     background: var(--grad-warm);
-    box-shadow: 0 6px 18px rgba(249, 115, 22, 0.40);
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--accent-warm) 36%, transparent);
 }
 
 .entry-games .entry-icon {
-    background: linear-gradient(135deg, #10b981 0%, #06b6d4 100%);
-    box-shadow: 0 6px 18px rgba(16, 185, 129, 0.38);
+    background: var(--grad-emerald);
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--accent-emerald) 34%, transparent);
 }
 
 .entry-icon .icon {
@@ -774,15 +1130,15 @@ a {
 }
 
 .entry-lottery .entry-pill {
-    color: #f97316;
-    background: rgba(249, 115, 22, 0.13);
-    border-color: rgba(249, 115, 22, 0.34);
+    color: var(--accent-warm);
+    background: color-mix(in srgb, var(--accent-warm) 13%, transparent);
+    border-color: color-mix(in srgb, var(--accent-warm) 34%, transparent);
 }
 
 .entry-games .entry-pill {
-    color: #10b981;
-    background: rgba(16, 185, 129, 0.13);
-    border-color: rgba(16, 185, 129, 0.34);
+    color: var(--accent-emerald);
+    background: color-mix(in srgb, var(--accent-emerald) 13%, transparent);
+    border-color: color-mix(in srgb, var(--accent-emerald) 34%, transparent);
 }
 
 .entry-title {
@@ -819,11 +1175,11 @@ a {
 }
 
 .entry-lottery:hover .entry-arrow {
-    color: #f97316;
+    color: var(--accent-warm);
 }
 
 .entry-games:hover .entry-arrow {
-    color: #10b981;
+    color: var(--accent-emerald);
 }
 
 .intro h2 {
@@ -904,14 +1260,10 @@ a {
     align-items: center;
     justify-content: center;
     padding: 16px;
-    background: rgba(4, 6, 16, 0.72);
+    background: var(--modal-backdrop);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     animation: modal-fade 0.22s var(--ease) both;
-}
-
-[data-theme="light"] .modal-backdrop {
-    background: rgba(15, 23, 42, 0.42);
 }
 
 .modal-dialog {
@@ -919,14 +1271,9 @@ a {
     max-width: 560px;
     max-height: calc(100dvh - 32px);
     overflow-y: auto;
-    background: color-mix(in srgb, var(--surface-2) 92%, var(--bg));
-    box-shadow: 0 28px 72px rgba(0, 0, 0, 0.56), var(--specular);
+    background: var(--modal-bg);
+    box-shadow: var(--modal-shadow);
     animation: modal-pop 0.3s var(--ease) both;
-}
-
-[data-theme="light"] .modal-dialog {
-    background: rgba(255, 255, 255, 0.94);
-    box-shadow: 0 24px 64px rgba(15, 23, 42, 0.22), var(--specular);
 }
 
 .modal-foot {
@@ -1033,7 +1380,7 @@ a {
     width: 186px;
     height: 186px;
     padding: 2.5px;
-    background: conic-gradient(from 0deg, transparent 0%, var(--accent-a) 30%, var(--accent-b) 62%, #34d399 84%, transparent 100%);
+    background: var(--reactor-ring-grad);
     mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     mask-composite: exclude;
@@ -1160,9 +1507,9 @@ a {
     font-family: var(--font-num);
     font-size: 32px;
     font-weight: 800;
-    color: #fff;
+    color: var(--text-on-accent);
     background: var(--grad);
-    box-shadow: 0 8px 22px rgba(99, 102, 241, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    box-shadow: var(--accent-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.28);
     animation: ball-pop 0.42s var(--bounce) both;
 }
 
@@ -1201,7 +1548,7 @@ a {
 .lotto-stage.is-spinning {
     border-color: color-mix(in srgb, var(--accent-b) 48%, transparent);
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-b) 25%, transparent),
-        0 18px 46px rgba(34, 211, 238, 0.16), var(--specular);
+        0 18px 46px color-mix(in srgb, var(--accent-b) 16%, transparent), var(--specular);
 }
 
 .lotto-stage.is-done {
@@ -1313,7 +1660,7 @@ a {
 }
 
 .drum-back .drum-ring {
-    background: conic-gradient(from 120deg, transparent 0%, #f59e0b 32%, #ec4899 65%, transparent 90%);
+    background: var(--drum-back-ring);
 }
 
 .lotto-stage.is-spinning .drum-ring {
@@ -1373,11 +1720,11 @@ a {
 }
 
 .drum-front .mini-ball {
-    background: radial-gradient(circle at 32% 28%, #c4b5fd, #6366f1 48%, #312e81 100%);
+    background: var(--mini-ball-front);
 }
 
 .drum-back .mini-ball {
-    background: radial-gradient(circle at 32% 28%, #fde68a, #f97316 48%, #b91c1c 100%);
+    background: var(--mini-ball-back);
 }
 
 /* 待机静态球位（按舱体百分比定位，桌面与移动端均不裁切） */
@@ -1626,9 +1973,9 @@ a {
 }
 
 .card-tag.qixing {
-    color: #f97316;
-    background: rgba(249, 115, 22, 0.13);
-    border-color: rgba(249, 115, 22, 0.34);
+    color: var(--accent-warm);
+    background: color-mix(in srgb, var(--accent-warm) 13%, transparent);
+    border-color: color-mix(in srgb, var(--accent-warm) 34%, transparent);
 }
 
 .card-index {
@@ -1710,15 +2057,13 @@ a {
 }
 
 .ball-front {
-    background: radial-gradient(circle at 32% 28%, #a78bfa 0%, #6366f1 46%, #2563eb 100%);
-    box-shadow: inset 0 -5px 10px rgba(15, 23, 42, 0.38),
-        0 6px 16px rgba(99, 102, 241, 0.40);
+    background: var(--ball-front-bg);
+    box-shadow: var(--ball-front-shadow);
 }
 
 .ball-back {
-    background: radial-gradient(circle at 32% 28%, #fcd34d 0%, #f97316 48%, #dc2626 100%);
-    box-shadow: inset 0 -5px 10px rgba(124, 45, 18, 0.42),
-        0 6px 16px rgba(249, 115, 22, 0.42);
+    background: var(--ball-back-bg);
+    box-shadow: var(--ball-back-shadow);
 }
 
 /* 签名 */
@@ -1786,9 +2131,9 @@ a {
 }
 
 .game-tab.active {
-    color: #fff;
+    color: var(--text-on-accent);
     background: var(--grad);
-    box-shadow: 0 4px 14px rgba(99, 102, 241, 0.38);
+    box-shadow: var(--accent-shadow);
 }
 
 .game-tab:disabled {
@@ -1843,10 +2188,10 @@ a {
 }
 
 .pill-btn.active {
-    color: #fff;
+    color: var(--text-on-accent);
     background: var(--grad);
     border-color: transparent;
-    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
+    box-shadow: var(--accent-shadow);
 }
 
 .pill-btn:disabled {
@@ -1866,9 +2211,9 @@ a {
     width: 72px;
     height: 72px;
     border-radius: 18px;
-    background: linear-gradient(145deg, #ffffff 0%, #e8edf9 100%);
-    border: 1px solid rgba(255, 255, 255, 0.85);
-    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.32), inset 0 2px 4px rgba(255, 255, 255, 0.9);
+    background: var(--die-bg);
+    border: 1px solid var(--die-border);
+    box-shadow: var(--die-shadow);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1881,11 +2226,11 @@ a {
 }
 
 .die-pip {
-    fill: #1e293b;
+    fill: var(--die-pip);
 }
 
 .die-pip-accent {
-    fill: #e11d48;
+    fill: var(--die-pip-accent);
 }
 
 .die.is-rolling {
@@ -1938,20 +2283,20 @@ a {
     position: absolute;
     inset: 5px;
     border-radius: 50%;
-    border: 1.5px dashed rgba(255, 255, 255, 0.48);
+    border: 1.5px dashed var(--coin-ring-border);
     pointer-events: none;
 }
 
 .coin-heads {
-    background: linear-gradient(145deg, #fbbf24 0%, #f59e0b 48%, #d97706 100%);
+    background: var(--coin-heads-bg);
 }
 
 .coin-tails {
-    background: linear-gradient(145deg, #8b5cf6 0%, #4f46e5 52%, #06b6d4 100%);
+    background: var(--coin-tails-bg);
 }
 
 .coin-idle {
-    background: linear-gradient(145deg, rgba(148, 163, 184, 0.45), rgba(71, 85, 105, 0.65));
+    background: var(--coin-idle-bg);
 }
 
 .coin-glyph {
@@ -2035,8 +2380,8 @@ a {
     position: absolute;
     inset: 0;
     border-radius: calc(var(--die-size) * 0.2);
-    background: linear-gradient(145deg, #ffffff 0%, #edf2fc 62%, #d8e1f3 100%);
-    border: 1.5px solid rgba(148, 163, 184, 0.55);
+    background: var(--die-3d-bg);
+    border: 1.5px solid var(--die-3d-border);
     box-shadow: inset 0 2px 5px rgba(255, 255, 255, 0.95), inset 0 -3px 6px rgba(100, 116, 139, 0.22);
     backface-visibility: hidden;
     display: flex;
@@ -2156,7 +2501,7 @@ a {
     position: absolute;
     inset: 0;
     border-radius: 50%;
-    background: linear-gradient(90deg, #b45309 0%, #fde68a 35%, #92400e 65%, #f59e0b 100%);
+    background: var(--coin-edge-bg);
     pointer-events: none;
 }
 
@@ -2204,7 +2549,7 @@ a {
     text-align: center;
     font-size: 14px;
     font-weight: 600;
-    color: var(--text);
+    color: var(--text-1);
 }
 
 /* 1) 手握骰盅舞台 */
@@ -2213,7 +2558,7 @@ a {
     height: 256px;
     margin: 8px 0 6px;
     border-radius: 20px;
-    background: radial-gradient(circle at 50% 68%, rgba(124, 58, 237, 0.16), rgba(15, 23, 42, 0.38) 72%);
+    background: var(--arena-dice-bg);
     border: 1px solid var(--border);
     overflow: hidden;
     display: flex;
@@ -2222,22 +2567,43 @@ a {
     padding-bottom: 34px;
 }
 
-[data-theme="light"] .dice-arena,
-[data-theme="light"] .coin-arena {
-    background: radial-gradient(circle at 50% 68%, rgba(124, 58, 237, 0.11), rgba(241, 245, 249, 0.85) 75%);
-}
-
 .arena-tray {
     position: absolute;
     bottom: 18px;
     width: 280px;
     height: 62px;
     border-radius: 50%;
-    background: radial-gradient(ellipse at center, rgba(34, 211, 238, 0.22) 0%, rgba(15, 23, 42, 0.55) 72%);
-    border: 1.5px solid rgba(168, 85, 247, 0.42);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35), inset 0 2px 10px rgba(255, 255, 255, 0.12);
+    background: var(--tray-bg);
+    border: 1.5px solid var(--tray-border);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22), inset 0 2px 10px rgba(255, 255, 255, 0.12);
     transition: transform 0.25s ease, box-shadow 0.25s ease;
 }
+
+/* 骰盅与手势 SVG 主题色映射 */
+.cup-body-1 { stop-color: var(--cup-body-1); }
+.cup-body-2 { stop-color: var(--cup-body-2); }
+.cup-body-3 { stop-color: var(--cup-body-3); }
+.cup-body-4 { stop-color: var(--cup-body-4); }
+.cup-gold-1 { stop-color: var(--cup-gold-1); }
+.cup-gold-2 { stop-color: var(--cup-gold-2); }
+.cup-gold-3 { stop-color: var(--cup-gold-3); }
+.cup-gold-4 { stop-color: var(--cup-gold-4); }
+.cup-rim-top { fill: var(--cup-rim-fill); }
+.cup-shell { stroke: var(--cup-stroke); }
+.cup-gloss { fill: var(--cup-gloss); }
+.cup-band { stroke: var(--cup-band-stroke); }
+.cup-bottom { fill: var(--cup-bottom-fill); stroke: var(--cup-bottom-stroke); }
+.cup-shadow { fill: var(--cup-shadow); }
+.wave-primary { stroke: var(--wave-primary); }
+.wave-accent { stroke: var(--wave-accent); }
+.spark-1 { stroke: var(--spark-1); }
+.spark-2 { stroke: var(--spark-2); }
+.sleeve-cuff-light { fill: var(--sleeve-cuff-1); }
+.sleeve-cuff-shade { fill: var(--sleeve-cuff-2); }
+.sleeve-cuff-outline { stroke: var(--sleeve-cuff-stroke); }
+.sleeve-coat-light { fill: var(--sleeve-coat-1); }
+.sleeve-coat-shade { fill: var(--sleeve-coat-2); }
+.sleeve-coat-outline { stroke: var(--sleeve-coat-stroke); }
 
 .arena-dice-layer {
     position: relative;
@@ -2409,7 +2775,7 @@ a {
     height: 266px;
     margin: 8px 0 6px;
     border-radius: 20px;
-    background: radial-gradient(circle at 50% 72%, rgba(245, 158, 11, 0.14), rgba(15, 23, 42, 0.38) 72%);
+    background: var(--arena-coin-bg);
     border: 1px solid var(--border);
     overflow: hidden;
     display: flex;
@@ -2424,9 +2790,9 @@ a {
     width: 280px;
     height: 54px;
     border-radius: 50%;
-    background: radial-gradient(ellipse at center, rgba(251, 191, 36, 0.24) 0%, rgba(15, 23, 42, 0.5) 72%);
-    border: 1.5px solid rgba(251, 191, 36, 0.38);
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+    background: var(--coin-pad-bg);
+    border: 1.5px solid var(--coin-pad-border);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22);
 }
 
 .arena-coins-layer {
@@ -2602,8 +2968,8 @@ a {
     height: 0;
     border-left: 11px solid transparent;
     border-right: 11px solid transparent;
-    border-top: 20px solid #fbbf24;
-    filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.45));
+    border-top: 20px solid var(--wheel-pointer);
+    filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
 }
 
 .wheel-ring {
@@ -2611,15 +2977,29 @@ a {
     height: 248px;
     border-radius: 50%;
     padding: 6px;
-    background: linear-gradient(135deg, rgba(139, 92, 246, 0.45), rgba(34, 211, 238, 0.45));
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
+    background: var(--wheel-ring-bg);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
     transition: box-shadow 0.3s var(--ease);
 }
 
 .wheel-ring.is-waiting {
-    box-shadow: 0 0 0 4px rgba(34, 211, 238, 0.35), 0 14px 40px rgba(99, 102, 241, 0.5);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-b) 35%, transparent),
+        0 14px 40px color-mix(in srgb, var(--accent-a) 40%, transparent);
     animation: wheel-pulse 0.9s ease-in-out infinite;
 }
+
+.wheel-slice { stroke: var(--wheel-stroke); }
+.wheel-slice-0 { fill: var(--wheel-0); }
+.wheel-slice-1 { fill: var(--wheel-1); }
+.wheel-slice-2 { fill: var(--wheel-2); }
+.wheel-slice-3 { fill: var(--wheel-3); }
+.wheel-slice-4 { fill: var(--wheel-4); }
+.wheel-slice-5 { fill: var(--wheel-5); }
+.wheel-slice-6 { fill: var(--wheel-6); }
+.wheel-slice-7 { fill: var(--wheel-7); }
+.wheel-label { fill: var(--wheel-text); }
+.wheel-hub { fill: var(--wheel-hub-bg); stroke: var(--wheel-hub-stroke); }
+.wheel-hub-dot { fill: var(--wheel-hub-dot); }
 
 @keyframes wheel-pulse {
     0%,
@@ -2678,6 +3058,15 @@ a {
         flex: 1;
         padding: 10px 6px;
         font-size: 13px;
+    }
+
+    .theme-opt {
+        width: 30px;
+        padding: 0;
+    }
+
+    .theme-opt-label {
+        display: none;
     }
 
     .page {
@@ -2806,6 +3195,80 @@ a {
         width: 224px;
         height: 224px;
     }
+}
+
+/* ---------- 水墨丹青主题专属视觉精雕 ---------- */
+[data-theme="ink"] .ambient-orb {
+    filter: blur(110px);
+    opacity: 0.78;
+}
+
+/* 宣纸素笺淡格纹理 */
+[data-theme="ink"] .ambient-grid {
+    background-image:
+        linear-gradient(90deg, rgba(44, 48, 50, 0.045) 1px, transparent 1px),
+        radial-gradient(rgba(44, 48, 50, 0.055) 0.75px, transparent 0.75px);
+    background-size: 48px 48px, 18px 18px;
+    mask-image: radial-gradient(ellipse 88% 72% at 50% 30%, #000 40%, transparent 100%);
+    -webkit-mask-image: radial-gradient(ellipse 88% 72% at 50% 30%, #000 40%, transparent 100%);
+}
+
+[data-theme="ink"] .page-title,
+[data-theme="ink"] .entry-title,
+[data-theme="ink"] .stage-title,
+[data-theme="ink"] .intro h2 {
+    font-family: var(--font-display);
+    letter-spacing: 0.04em;
+}
+
+[data-theme="ink"] .hero .title {
+    letter-spacing: 0.02em;
+}
+
+/* 朱砂落款印章感徽章与最新结果高亮 */
+[data-theme="ink"] .hero-badge {
+    color: var(--accent-warm);
+    border-color: color-mix(in srgb, var(--accent-warm) 42%, transparent);
+    background: color-mix(in srgb, var(--accent-warm) 8%, transparent);
+    box-shadow: none;
+}
+
+[data-theme="ink"] .badge-dot {
+    background: var(--accent-warm);
+}
+
+[data-theme="ink"] .card,
+[data-theme="ink"] .entry,
+[data-theme="ink"] .strip-item {
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+
+[data-theme="ink"] .card.result.is-latest {
+    border-color: color-mix(in srgb, var(--accent-warm) 42%, transparent);
+}
+
+[data-theme="ink"] .nav-inner {
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+[data-theme="ink"] .nav-brand.active {
+    background: color-mix(in srgb, var(--accent-warm) 10%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-warm) 35%, transparent);
+}
+
+[data-theme="ink"] .spec-bar {
+    box-shadow: none;
+}
+
+[data-theme="ink"] .ball::before,
+[data-theme="ink"] .slot-ball::before {
+    background: rgba(255, 252, 245, 0.28);
+}
+
+[data-theme="ink"] .wheel-label {
+    font-family: var(--font-display);
 }
 
 /* ---------- 无障碍：减弱动效 ---------- */

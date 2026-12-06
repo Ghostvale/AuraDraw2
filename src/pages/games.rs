@@ -61,10 +61,8 @@ async fn wait_or_skip(ms: u32, skip_anim: RwSignal<bool>) {
     }
 }
 
-/// 转盘扇区调色板（极光 + 暖色高对比度）。
-const WHEEL_COLORS: [&str; 8] = [
-    "#7c3aed", "#0891b2", "#f59e0b", "#ec4899", "#10b981", "#4f46e5", "#f97316", "#06b6d4",
-];
+/// 转盘扇区循环色阶数（具体配色由 `styles/main.css` 的 `--wheel-0..7` 按主题控制）。
+const WHEEL_COLOR_SLOTS: usize = 8;
 
 /// 按字符数截断转盘扇区文字，防止过长撑出扇区。
 fn truncate_label(s: &str, max_chars: usize) -> String {
@@ -126,21 +124,21 @@ fn render_wheel(
                                 let ty = cy + label_r * mid_rad.sin();
                                 let text_rot =
                                     format!("rotate({:.1} {tx:.1} {ty:.1})", mid_deg + 90.0);
-                                let color = WHEEL_COLORS[i % WHEEL_COLORS.len()];
+                                let slice_class =
+                                    format!("wheel-slice wheel-slice-{}", i % WHEEL_COLOR_SLOTS);
                                 let text = truncate_label(label, 6);
 
                                 view! {
                                     <g>
                                         <path
+                                            class=slice_class
                                             d=path_d
-                                            fill=color
-                                            stroke="rgba(255,255,255,0.28)"
                                             stroke-width="1.5"
                                         ></path>
                                         <text
+                                            class="wheel-label"
                                             x=format!("{tx:.1}")
                                             y=format!("{ty:.1}")
-                                            fill="#ffffff"
                                             font-size="12"
                                             font-weight="700"
                                             text-anchor="middle"
@@ -155,14 +153,13 @@ fn render_wheel(
                             .collect_view()
                     }}
                     <circle
+                        class="wheel-hub"
                         cx="130"
                         cy="130"
                         r="20"
-                        fill="#0f172a"
-                        stroke="rgba(255,255,255,0.65)"
                         stroke-width="2.5"
                     ></circle>
-                    <circle cx="130" cy="130" r="6" fill="#22d3ee"></circle>
+                    <circle class="wheel-hub-dot" cx="130" cy="130" r="6"></circle>
                 </svg>
             </div>
         </div>

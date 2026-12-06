@@ -1,12 +1,12 @@
 //! 导航栏：悬浮玻璃胶囊（PC 顶部 / 移动端底部，位置由 CSS 媒体查询控制），
-//! 含品牌 Logo 与主题切换按钮（SVG 太阳/月亮图标）。
+//! 含品牌 Logo 与三主题切换器（暗夜 / 浅色 / 水墨）。
 
 use leptos::prelude::*;
 
 use crate::app::{Route, navigate};
 use crate::theme::ThemeMode;
 
-/// 太阳图标（点击切换主题的当前状态提示）。
+/// 太阳图标（浅色主题）。
 fn sun_icon() -> impl IntoView {
     view! {
         <svg
@@ -25,7 +25,7 @@ fn sun_icon() -> impl IntoView {
     }
 }
 
-/// 月亮图标。
+/// 月亮图标（暗夜主题）。
 fn moon_icon() -> impl IntoView {
     view! {
         <svg
@@ -43,7 +43,35 @@ fn moon_icon() -> impl IntoView {
     }
 }
 
+/// 墨滴/画笔图标（水墨主题）。
+fn ink_icon() -> impl IntoView {
+    view! {
+        <svg
+            class="icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+        >
+            <path d="M12 3C9.6 6.8 6 10.6 6 14.5a6 6 0 0 0 12 0C18 10.6 14.4 6.8 12 3z"></path>
+            <path d="M9.6 15.2a2.6 2.6 0 0 0 2.4 2.3"></path>
+        </svg>
+    }
+}
+
+fn theme_icon(theme: ThemeMode) -> AnyView {
+    match theme {
+        ThemeMode::Dark => moon_icon().into_any(),
+        ThemeMode::Light => sun_icon().into_any(),
+        ThemeMode::Ink => ink_icon().into_any(),
+    }
+}
+
 /// 网站品牌 Logo（大气随机数：极光轨道环 + 抽象 A 棱柱 + 大气噪声波形 + 熵粒子）。
+/// 配色由 CSS 变量（`.logo-*`）驱动，自动随明/暗/水墨主题切换。
 /// 通过 `id_suffix` 区分渐变 ID，避免同页多处渲染时 SVG defs 冲突。
 pub fn brand_logo(class: &'static str, id_suffix: &'static str) -> impl IntoView {
     let bg_id = format!("aura-bg-{id_suffix}");
@@ -62,30 +90,29 @@ pub fn brand_logo(class: &'static str, id_suffix: &'static str) -> impl IntoView
         >
             <defs>
                 <linearGradient id=bg_id x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#8b5cf6"></stop>
-                    <stop offset="48%" stop-color="#4f46e5"></stop>
-                    <stop offset="100%" stop-color="#06b6d4"></stop>
+                    <stop offset="0%" class="logo-bg-1"></stop>
+                    <stop offset="48%" class="logo-bg-2"></stop>
+                    <stop offset="100%" class="logo-bg-3"></stop>
                 </linearGradient>
                 <linearGradient id=ring_id x1="12" y1="12" x2="54" y2="52" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#e9d5ff" stop-opacity="0.95"></stop>
-                    <stop offset="50%" stop-color="#ffffff" stop-opacity="0.7"></stop>
-                    <stop offset="100%" stop-color="#67e8f9" stop-opacity="0.95"></stop>
+                    <stop offset="0%" class="logo-ring-1" stop-opacity="0.95"></stop>
+                    <stop offset="50%" class="logo-ring-2" stop-opacity="0.7"></stop>
+                    <stop offset="100%" class="logo-ring-3" stop-opacity="0.95"></stop>
                 </linearGradient>
                 <linearGradient id=wave_id x1="12" y1="36" x2="52" y2="36" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#67e8f9"></stop>
-                    <stop offset="50%" stop-color="#ffffff"></stop>
-                    <stop offset="100%" stop-color="#fde68a"></stop>
+                    <stop offset="0%" class="logo-wave-1"></stop>
+                    <stop offset="50%" class="logo-wave-2"></stop>
+                    <stop offset="100%" class="logo-wave-3"></stop>
                 </linearGradient>
             </defs>
             <rect x="2" y="2" width="60" height="60" rx="16" fill=bg_fill></rect>
             <rect
+                class="logo-frame"
                 x="2.75"
                 y="2.75"
                 width="58.5"
                 height="58.5"
                 rx="15.25"
-                stroke="#ffffff"
-                stroke-opacity="0.22"
                 stroke-width="1.5"
             ></rect>
             <ellipse
@@ -96,11 +123,11 @@ pub fn brand_logo(class: &'static str, id_suffix: &'static str) -> impl IntoView
                 transform="rotate(-18 32 34)"
                 stroke=ring_stroke
                 stroke-width="2"
-                stroke-opacity="0.55"
+                stroke-opacity="0.58"
             ></ellipse>
             <path
+                class="logo-a"
                 d="M19 47L32 15L45 47"
-                stroke="#ffffff"
                 stroke-width="4.2"
                 stroke-linecap="round"
                 stroke-linejoin="round"
@@ -112,9 +139,9 @@ pub fn brand_logo(class: &'static str, id_suffix: &'static str) -> impl IntoView
                 stroke-linecap="round"
                 stroke-linejoin="round"
             ></path>
-            <circle cx="32" cy="14.5" r="3.4" fill="#ffffff"></circle>
-            <circle cx="50" cy="21" r="2.3" fill="#67e8f9"></circle>
-            <circle cx="15" cy="24" r="1.8" fill="#e9d5ff"></circle>
+            <circle class="logo-dot-1" cx="32" cy="14.5" r="3.4"></circle>
+            <circle class="logo-dot-2" cx="50" cy="21" r="2.3"></circle>
+            <circle class="logo-dot-3" cx="15" cy="24" r="1.8"></circle>
         </svg>
     }
 }
@@ -155,24 +182,28 @@ pub fn nav_bar(route: RwSignal<Route>, mode: RwSignal<ThemeMode>) -> impl IntoVi
                     </button>
                 </div>
 
-                <button
-                    class="nav-theme"
-                    title=move || format!("切换到{}", mode.get().label())
-                    on:click=move |_| {
-                        let next = if mode.get() == ThemeMode::Dark {
-                            ThemeMode::Light
-                        } else {
-                            ThemeMode::Dark
-                        };
-                        mode.set(next);
-                    }
-                >
-                    {move || if mode.get() == ThemeMode::Dark {
-                        sun_icon().into_any()
-                    } else {
-                        moon_icon().into_any()
-                    }}
-                </button>
+                <div class="theme-switcher" role="group" aria-label="切换主题">
+                    {ThemeMode::ALL
+                        .into_iter()
+                        .map(|t| {
+                            let label = format!("{}主题", t.name());
+                            view! {
+                                <button
+                                    type="button"
+                                    class="theme-opt"
+                                    class:active=move || mode.get() == t
+                                    title=label.clone()
+                                    aria-label=label
+                                    aria-pressed=move || if mode.get() == t { "true" } else { "false" }
+                                    on:click=move |_| mode.set(t)
+                                >
+                                    {theme_icon(t)}
+                                    <span class="theme-opt-label">{t.name()}</span>
+                                </button>
+                            }
+                        })
+                        .collect_view()}
+                </div>
             </div>
         </nav>
     }
