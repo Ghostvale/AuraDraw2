@@ -34,10 +34,13 @@ pub enum CardVisual {
     Text,
     /// 彩票号码球（前区 / 后区）。
     Lotto(LottoBalls),
-    /// 投掷骰子（直接展示每颗骰子点数图形）。
+    /// 投掷骰子（直接展示每颗骰子点数图形与合计）。
     Dice(Vec<i64>),
-    /// 投掷硬币（直接展示每枚硬币正反面图形，1 = 正面，0 = 反面）。
-    Coins(Vec<i64>),
+    /// 投掷硬币（直接展示每枚硬币正反面图形、所选样式与正反标记，1 = 正面，0 = 反面）。
+    Coins {
+        flips: Vec<i64>,
+        coin_style: CoinStyle,
+    },
 }
 
 /// 单张结果卡片的数据（存于页面信号，展开/复制状态也在这里）。
@@ -67,6 +70,55 @@ pub enum VisualStyle {
     Flat2D,
     #[default]
     Cube3D,
+}
+
+/// 硬币外观样式（经典 / 各国流通货币 / 银元 / 中国古铜币 / 筹码）。
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum CoinStyle {
+    #[default]
+    Classic,
+    Cny,
+    Usd,
+    Eur,
+    SilverDollar,
+    BronzeCash,
+    CasinoChip,
+}
+
+impl CoinStyle {
+    pub const ALL: [CoinStyle; 7] = [
+        CoinStyle::Classic,
+        CoinStyle::Cny,
+        CoinStyle::Usd,
+        CoinStyle::Eur,
+        CoinStyle::SilverDollar,
+        CoinStyle::BronzeCash,
+        CoinStyle::CasinoChip,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            CoinStyle::Classic => "经典",
+            CoinStyle::Cny => "人民币",
+            CoinStyle::Usd => "美元",
+            CoinStyle::Eur => "欧元",
+            CoinStyle::SilverDollar => "银元",
+            CoinStyle::BronzeCash => "古铜币",
+            CoinStyle::CasinoChip => "筹码",
+        }
+    }
+
+    pub fn css_class(self) -> &'static str {
+        match self {
+            CoinStyle::Classic => "coin-style-classic",
+            CoinStyle::Cny => "coin-style-cny",
+            CoinStyle::Usd => "coin-style-usd",
+            CoinStyle::Eur => "coin-style-eur",
+            CoinStyle::SilverDollar => "coin-style-silver",
+            CoinStyle::BronzeCash => "coin-style-bronze",
+            CoinStyle::CasinoChip => "coin-style-chip",
+        }
+    }
 }
 
 /// 渲染单颗六面骰的点数 SVG（标准点数排布，1 点红心高亮）。
@@ -163,34 +215,229 @@ pub fn render_die(value: i64, rolling: bool, compact: bool, style: VisualStyle) 
     }
 }
 
-/// 渲染单枚硬币（1 = 正面金色，0 = 反面极光紫青，None = 待投掷；支持 2D 与 3D 厚度立体样式）。
+/// 渲染单面结果骰子（顶部正视单面，避免侧面点数误解；3D 模式附加浮雕厚度与光影效果）。
+pub fn render_die_result(value: i64, compact: bool, style: VisualStyle) -> impl IntoView {
+    let clamped = value.clamp(1, 6);
+    let is_3d = style == VisualStyle::Cube3D;
+    view! {
+        <div
+            class="die"
+            class:die-sm=compact
+            class:die-face-3d=is_3d
+            aria-label=format!("{clamped} 点")
+            title=format!("{clamped} 点")
+        >
+            {die_face_svg(clamped)}
+        </div>
+    }
+}
+
+/// 渲染硬币反面（或特色）矢量纹章。
+fn coin_motif_svg(coin_style: CoinStyle) -> impl IntoView {
+    match coin_style {
+        // 人民币 1 元：菊花花瓣纹
+        CoinStyle::Cny => view! {
+            <svg viewBox="0 0 48 48" class="coin-motif" aria-hidden="true">
+                <g fill="currentColor" opacity="0.92">
+                    <ellipse cx="24" cy="11" rx="3" ry="7"></ellipse>
+                    <ellipse cx="24" cy="37" rx="3" ry="7"></ellipse>
+                    <ellipse cx="11" cy="24" rx="7" ry="3"></ellipse>
+                    <ellipse cx="37" cy="24" rx="7" ry="3"></ellipse>
+                    <ellipse cx="14.8" cy="14.8" rx="3" ry="7" transform="rotate(-45 14.8 14.8)"></ellipse>
+                    <ellipse cx="33.2" cy="33.2" rx="3" ry="7" transform="rotate(-45 33.2 33.2)"></ellipse>
+                    <ellipse cx="33.2" cy="14.8" rx="3" ry="7" transform="rotate(45 33.2 14.8)"></ellipse>
+                    <ellipse cx="14.8" cy="33.2" rx="3" ry="7" transform="rotate(45 14.8 33.2)"></ellipse>
+                </g>
+                <circle cx="24" cy="24" r="5" fill="currentColor"></circle>
+            </svg>
+        }
+        .into_any(),
+        // 美元 Quarter：展翅白头鹰纹
+        CoinStyle::Usd => view! {
+            <svg viewBox="0 0 48 48" class="coin-motif" aria-hidden="true">
+                <path
+                    fill="currentColor"
+                    d="M24 11c2 0 3.5 1.4 3.5 3.2 0 1-.4 1.9-1.1 2.5L39 14c-1.5 4.2-4.6 7.4-9.5 8.8l3.5 2.4-4.2 1.2 1.6 7.6-6.4-4-6.4 4 1.6-7.6-4.2-1.2 3.5-2.4C13.6 21.4 10.5 18.2 9 14l12.6 2.7c-.7-.6-1.1-1.5-1.1-2.5 0-1.8 1.5-3.2 3.5-3.2z"
+                ></path>
+            </svg>
+        }
+        .into_any(),
+        // 欧元：十二星环与经纬球纹
+        CoinStyle::Eur => view! {
+            <svg viewBox="0 0 48 48" class="coin-motif" aria-hidden="true">
+                <circle cx="24" cy="24" r="12" fill="none" stroke="currentColor" stroke-width="2"></circle>
+                <ellipse cx="24" cy="24" rx="5.5" ry="12" fill="none" stroke="currentColor" stroke-width="1.6"></ellipse>
+                <line x1="12" y1="24" x2="36" y2="24" stroke="currentColor" stroke-width="1.6"></line>
+                <line x1="14" y1="18" x2="34" y2="18" stroke="currentColor" stroke-width="1.3"></line>
+                <line x1="14" y1="30" x2="34" y2="30" stroke="currentColor" stroke-width="1.3"></line>
+                <circle cx="24" cy="7" r="1.6" fill="currentColor"></circle>
+                <circle cx="24" cy="41" r="1.6" fill="currentColor"></circle>
+                <circle cx="7" cy="24" r="1.6" fill="currentColor"></circle>
+                <circle cx="41" cy="24" r="1.6" fill="currentColor"></circle>
+                <circle cx="12" cy="12" r="1.5" fill="currentColor"></circle>
+                <circle cx="36" cy="12" r="1.5" fill="currentColor"></circle>
+                <circle cx="12" cy="36" r="1.5" fill="currentColor"></circle>
+                <circle cx="36" cy="36" r="1.5" fill="currentColor"></circle>
+            </svg>
+        }
+        .into_any(),
+        // 银元：嘉禾双穗纹
+        CoinStyle::SilverDollar => view! {
+            <svg viewBox="0 0 48 48" class="coin-motif" aria-hidden="true">
+                <path
+                    d="M24 38 C14 35, 10 26, 13 14 C16 20, 18 27, 24 34 C30 27, 32 20, 35 14 C38 26, 34 35, 24 38 Z"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    stroke-linejoin="round"
+                ></path>
+                <path d="M18 39 L30 39" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
+                <circle cx="24" cy="19" r="3.5" fill="currentColor"></circle>
+            </svg>
+        }
+        .into_any(),
+        // 古铜币反面：仰月纹
+        CoinStyle::BronzeCash => view! {
+            <svg viewBox="0 0 48 48" class="coin-motif coin-motif-cash" aria-hidden="true">
+                <path
+                    d="M17 11 C20 15.5, 28 15.5, 31 11"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.6"
+                    stroke-linecap="round"
+                ></path>
+                <circle cx="24" cy="37" r="2.2" fill="currentColor"></circle>
+            </svg>
+        }
+        .into_any(),
+        // 筹码反面：棱钻皇冠纹
+        CoinStyle::CasinoChip => view! {
+            <svg viewBox="0 0 48 48" class="coin-motif" aria-hidden="true">
+                <polygon points="24,10 35,24 24,38 13,24" fill="currentColor" opacity="0.92"></polygon>
+                <polygon points="24,16 30,24 24,32 18,24" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="1.6"></polygon>
+            </svg>
+        }
+        .into_any(),
+        CoinStyle::Classic => ().into_any(),
+    }
+}
+
+/// 渲染单枚硬币某一面的内部图案（`side`: `Some(1)` 正面 / `Some(0)` 反面 / `None` 待投掷）。
+fn coin_face_inner(side: Option<i64>, compact: bool, coin_style: CoinStyle) -> impl IntoView {
+    match coin_style {
+        CoinStyle::Classic => {
+            let (glyph, sub) = match side {
+                Some(1) => ("正", "正面"),
+                Some(0) => ("反", "反面"),
+                _ => ("?", "待投掷"),
+            };
+            view! {
+                <span class="coin-ring"></span>
+                <span class="coin-glyph">{glyph}</span>
+                {(!compact).then(|| view! { <span class="coin-sub">{sub}</span> })}
+            }
+            .into_any()
+        }
+        CoinStyle::BronzeCash => {
+            let is_heads = side == Some(1);
+            let is_tails = side == Some(0);
+            view! {
+                <span class="coin-ring"></span>
+                <span class="coin-hole" aria-hidden="true"></span>
+                {if is_heads {
+                    view! {
+                        <span class="coin-cash-char cash-top">"开"</span>
+                        <span class="coin-cash-char cash-bottom">"元"</span>
+                        <span class="coin-cash-char cash-right">"通"</span>
+                        <span class="coin-cash-char cash-left">"宝"</span>
+                    }
+                    .into_any()
+                } else if is_tails {
+                    coin_motif_svg(CoinStyle::BronzeCash).into_any()
+                } else {
+                    view! {
+                        <span class="coin-cash-char cash-top">"?"</span>
+                        {(!compact).then(|| view! { <span class="coin-cash-char cash-bottom">"钱"</span> })}
+                    }
+                    .into_any()
+                }}
+            }
+            .into_any()
+        }
+        _ => match side {
+            Some(1) => {
+                let (glyph, sub, glyph_cls) = match coin_style {
+                    CoinStyle::Cny => ("1元", "RMB", "coin-glyph coin-glyph-num"),
+                    CoinStyle::Usd => ("25¢", "LIBERTY", "coin-glyph coin-glyph-num"),
+                    CoinStyle::Eur => ("1€", "EURO", "coin-glyph coin-glyph-num"),
+                    CoinStyle::SilverDollar => ("壹圓", "银元", "coin-glyph coin-glyph-serif"),
+                    CoinStyle::CasinoChip => ("100", "♠", "coin-glyph coin-glyph-num"),
+                    _ => ("正", "正面", "coin-glyph"),
+                };
+                view! {
+                    <span class="coin-ring"></span>
+                    <span class=glyph_cls>{glyph}</span>
+                    {(!compact).then(|| view! { <span class="coin-sub">{sub}</span> })}
+                }
+                .into_any()
+            }
+            Some(0) => view! {
+                <span class="coin-ring"></span>
+                {coin_motif_svg(coin_style)}
+            }
+            .into_any(),
+            _ => {
+                let (glyph, glyph_cls) = match coin_style {
+                    CoinStyle::Cny => ("¥", "coin-glyph"),
+                    CoinStyle::Usd => ("$", "coin-glyph"),
+                    CoinStyle::Eur => ("€", "coin-glyph"),
+                    CoinStyle::SilverDollar => ("銀", "coin-glyph coin-glyph-serif"),
+                    CoinStyle::CasinoChip => ("♠", "coin-glyph"),
+                    _ => ("?", "coin-glyph"),
+                };
+                view! {
+                    <span class="coin-ring"></span>
+                    <span class=glyph_cls>{glyph}</span>
+                    {(!compact).then(|| view! { <span class="coin-sub">"待投掷"</span> })}
+                }
+                .into_any()
+            }
+        },
+    }
+}
+
+/// 渲染单枚硬币（1 = 正面，0 = 反面，None = 待投掷；支持 2D / 3D 与多种硬币外观样式）。
 pub fn render_coin(
     side: Option<i64>,
     flipping: bool,
     compact: bool,
     style: VisualStyle,
+    coin_style: CoinStyle,
 ) -> impl IntoView {
-    let (face_class, glyph, label) = match side {
-        Some(1) => ("coin coin-heads", "正", "正面"),
-        Some(0) => ("coin coin-tails", "反", "反面"),
-        _ => ("coin coin-idle", "?", "待投掷"),
+    let style_cls = coin_style.css_class();
+    let (face_cls, label) = match side {
+        Some(1) => ("coin-heads", "正面"),
+        Some(0) => ("coin-tails", "反面"),
+        _ => ("coin-idle", "待投掷"),
     };
+    let title = format!("{} · {label}", coin_style.label());
 
     match style {
-        VisualStyle::Flat2D => view! {
-            <div
-                class=face_class
-                class:coin-sm=compact
-                class:is-flipping=flipping
-                aria-label=label
-                title=label
-            >
-                <span class="coin-ring"></span>
-                <span class="coin-glyph">{glyph}</span>
-                {(!compact).then(|| view! { <span class="coin-sub">{label}</span> })}
-            </div>
+        VisualStyle::Flat2D => {
+            let cls = format!("coin {face_cls} {style_cls}");
+            view! {
+                <div
+                    class=cls
+                    class:coin-sm=compact
+                    class:is-flipping=flipping
+                    aria-label=title.clone()
+                    title=title
+                >
+                    {coin_face_inner(side, compact, coin_style)}
+                </div>
+            }
+            .into_any()
         }
-        .into_any(),
         VisualStyle::Cube3D => {
             let state_class = match side {
                 Some(1) => "coin-3d-body show-heads",
@@ -198,28 +445,26 @@ pub fn render_coin(
                 _ => "coin-3d-body show-idle",
             };
             let is_idle = side.is_none();
+            let wrap_cls = format!("coin-3d {style_cls}");
+            let front_side = if is_idle { None } else { Some(1) };
             view! {
                 <div
-                    class="coin-3d"
+                    class=wrap_cls
                     class:coin-3d-sm=compact
                     class:is-flipping=flipping
-                    aria-label=label
-                    title=label
+                    aria-label=title.clone()
+                    title=title
                 >
                     <div class=state_class>
                         <div class=if is_idle { "coin-3d-face coin-3d-front coin-idle" } else { "coin-3d-face coin-3d-front coin-heads" }>
-                            <span class="coin-ring"></span>
-                            <span class="coin-glyph">{if is_idle { "?" } else { "正" }}</span>
-                            {(!compact).then(|| view! { <span class="coin-sub">{if is_idle { "待投掷" } else { "正面" }}</span> })}
+                            {coin_face_inner(front_side, compact, coin_style)}
                         </div>
                         <span class="coin-3d-edge e1" aria-hidden="true"></span>
                         <span class="coin-3d-edge e2" aria-hidden="true"></span>
                         <span class="coin-3d-edge e3" aria-hidden="true"></span>
                         <span class="coin-3d-edge e4" aria-hidden="true"></span>
                         <div class="coin-3d-face coin-3d-back coin-tails">
-                            <span class="coin-ring"></span>
-                            <span class="coin-glyph">"反"</span>
-                            {(!compact).then(|| view! { <span class="coin-sub">"反面"</span> })}
+                            {coin_face_inner(Some(0), compact, coin_style)}
                         </div>
                     </div>
                 </div>
@@ -333,23 +578,44 @@ pub fn result_card_styled(
                     .into_any(),
                     CardVisual::Dice(rolls) => {
                         let style = visual_style.map(|s| s.get()).unwrap_or(VisualStyle::Flat2D);
+                        let total: i64 = rolls.iter().sum();
                         view! {
                             <div class="card-visual card-dice">
-                                {rolls
-                                    .into_iter()
-                                    .map(|v| render_die(v, false, true, style))
-                                    .collect_view()}
+                                <div class="card-dice-list">
+                                    {rolls
+                                        .into_iter()
+                                        .map(|v| render_die_result(v, true, style))
+                                        .collect_view()}
+                                </div>
+                                <span class="card-dice-sum">
+                                    <span class="card-dice-sum-label">"合计"</span>
+                                    <strong class="card-dice-sum-val">{format!("{total} 点")}</strong>
+                                </span>
                             </div>
                         }
                         .into_any()
                     }
-                    CardVisual::Coins(flips) => {
+                    CardVisual::Coins { flips, coin_style } => {
                         let style = visual_style.map(|s| s.get()).unwrap_or(VisualStyle::Flat2D);
                         view! {
                             <div class="card-visual card-coins">
                                 {flips
                                     .into_iter()
-                                    .map(|v| render_coin(Some(v), false, true, style))
+                                    .map(|v| {
+                                        let is_heads = v == 1;
+                                        view! {
+                                            <div class="card-coin-item">
+                                                {render_coin(Some(v), false, true, style, coin_style)}
+                                                <span
+                                                    class="coin-side-badge"
+                                                    class:is-heads=is_heads
+                                                    class:is-tails=!is_heads
+                                                >
+                                                    {if is_heads { "正面" } else { "反面" }}
+                                                </span>
+                                            </div>
+                                        }
+                                    })
                                     .collect_view()}
                             </div>
                         }

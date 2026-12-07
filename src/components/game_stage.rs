@@ -7,7 +7,9 @@
 
 use leptos::prelude::*;
 
-use crate::components::result_card::{VisualStyle, render_coin, render_die};
+use crate::components::result_card::{
+    CoinStyle, VisualStyle, render_coin, render_die, render_die_result,
+};
 use crate::util::random_signed::{format_coin_result, format_dice_result};
 
 // ==========================================
@@ -44,7 +46,7 @@ impl Default for DiceStageState {
             open: false,
             phase: DiceStagePhase::Idle,
             count: 1,
-            values: vec![6],
+            values: vec![1],
             serial_number: None,
         }
     }
@@ -254,15 +256,25 @@ pub fn dice_stage_modal(
                             // 桌面托盘
                             <div class="arena-tray" aria-hidden="true"></div>
 
-                            // 桌面上的骰子（与用户所选数量一致）
+                            // 桌面上的骰子（与用户所选数量一致；开盅揭晓时采用顶视单面避免误解）
                             <div class="arena-dice-layer">
                                 {move || {
                                     let s = stage.get();
                                     let style = visual_style.get();
                                     let compact = s.count >= 5;
+                                    let revealed = matches!(
+                                        s.phase,
+                                        DiceStagePhase::Lifting | DiceStagePhase::Done
+                                    );
                                     s.values
                                         .into_iter()
-                                        .map(|v| render_die(v, false, compact, style))
+                                        .map(|v| {
+                                            if revealed {
+                                                render_die_result(v, compact, style).into_any()
+                                            } else {
+                                                render_die(v, false, compact, style).into_any()
+                                            }
+                                        })
                                         .collect_view()
                                 }}
                             </div>
@@ -477,6 +489,7 @@ pub fn coin_stage_modal(
     set_stage: WriteSignal<CoinStageState>,
     skip_anim: RwSignal<bool>,
     visual_style: ReadSignal<VisualStyle>,
+    coin_style: ReadSignal<CoinStyle>,
 ) -> impl IntoView {
     let close_if_done = move |_| {
         if stage.get_untracked().phase == CoinStagePhase::Done {
@@ -564,6 +577,7 @@ pub fn coin_stage_modal(
                                 {move || {
                                     let s = stage.get();
                                     let style = visual_style.get();
+                                    let c_style = coin_style.get();
                                     let compact = s.count >= 5;
                                     let tossing = s.phase == CoinStagePhase::Tossing;
                                     s.values
@@ -571,7 +585,7 @@ pub fn coin_stage_modal(
                                         .enumerate()
                                         .map(|(idx, val)| {
                                             let delay = format!("--coin-i: {idx};");
-                                            // 高抛阶段显示金色初始面以便 3D 翻转清晰可见
+                                            // 高抛阶段显示正面以便 3D 翻转清晰可见
                                             let display_side = if tossing && val.is_none() {
                                                 Some(1)
                                             } else {
@@ -579,7 +593,7 @@ pub fn coin_stage_modal(
                                             };
                                             view! {
                                                 <div class="toss-coin-slot" style=delay>
-                                                    {render_coin(display_side, tossing, compact, style)}
+                                                    {render_coin(display_side, tossing, compact, style, c_style)}
                                                 </div>
                                             }
                                         })

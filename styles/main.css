@@ -2329,6 +2329,112 @@ a {
     box-shadow: 0 5px 12px rgba(15, 23, 42, 0.24), inset 0 1px 3px rgba(255, 255, 255, 0.9);
 }
 
+/* 单面顶视 3D 骰子（结果卡片与开盅揭晓：仅展示顶面点数 + 立体浮雕厚度与阴影） */
+.die.die-face-3d {
+    background: var(--die-3d-bg);
+    border: 1.5px solid var(--die-3d-border);
+    box-shadow:
+        0 4px 0 rgba(148, 163, 184, 0.55),
+        0 9px 18px rgba(15, 23, 42, 0.34),
+        inset 0 2px 4px rgba(255, 255, 255, 0.96),
+        inset 0 -3px 6px rgba(100, 116, 139, 0.24);
+    transform: translateY(-1px);
+}
+
+.die.die-sm.die-face-3d {
+    box-shadow:
+        0 3px 0 rgba(148, 163, 184, 0.52),
+        0 7px 14px rgba(15, 23, 42, 0.28),
+        inset 0 1.5px 3px rgba(255, 255, 255, 0.96),
+        inset 0 -2px 4px rgba(100, 116, 139, 0.24);
+}
+
+[data-theme="ink"] .die.die-face-3d {
+    box-shadow:
+        0 4px 0 rgba(116, 108, 96, 0.48),
+        0 8px 16px rgba(31, 35, 38, 0.22),
+        inset 0 2px 4px rgba(255, 253, 248, 0.96),
+        inset 0 -3px 6px rgba(90, 82, 70, 0.22);
+}
+
+[data-theme="ink"] .die.die-sm.die-face-3d {
+    box-shadow:
+        0 3px 0 rgba(116, 108, 96, 0.46),
+        0 6px 12px rgba(31, 35, 38, 0.18),
+        inset 0 1.5px 3px rgba(255, 253, 248, 0.96),
+        inset 0 -2px 4px rgba(90, 82, 70, 0.2);
+}
+
+.die.die-face-3d .die-pip {
+    filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.72));
+}
+
+.card-dice {
+    justify-content: space-between;
+    gap: 12px 16px;
+}
+
+.card-dice-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.card-dice-sum {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    white-space: nowrap;
+}
+
+.card-dice-sum-label {
+    font-size: 12px;
+    color: var(--text-3);
+}
+
+.card-dice-sum-val {
+    font-family: var(--font-num);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-1);
+}
+
+.card-coins {
+    gap: 12px 14px;
+}
+
+.card-coin-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+
+.coin-side-badge {
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-2);
+}
+
+.coin-side-badge.is-heads {
+    color: var(--text-1);
+    border-color: var(--border-strong);
+}
+
+.coin-side-badge.is-tails {
+    color: var(--text-3);
+}
+
 .coin.coin-sm {
     width: 46px;
     height: 46px;
@@ -2524,6 +2630,191 @@ a {
 
 .coin-3d.coin-3d-sm .coin-glyph {
     font-size: 18px;
+}
+
+/* ---------- 多样式硬币（各国流通货币 / 银元 / 中国古铜币 / 筹码） ---------- */
+.coin-glyph-num {
+    font-family: var(--font-num);
+    font-size: 22px;
+    letter-spacing: -0.03em;
+}
+
+.coin-glyph-serif {
+    font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+    font-size: 22px;
+    letter-spacing: 0.04em;
+}
+
+.coin.coin-sm .coin-glyph-num,
+.coin-3d.coin-3d-sm .coin-glyph-num {
+    font-size: 14px;
+}
+
+.coin.coin-sm .coin-glyph-serif,
+.coin-3d.coin-3d-sm .coin-glyph-serif {
+    font-size: 13px;
+}
+
+.coin-motif {
+    width: 56%;
+    height: 56%;
+    display: block;
+    pointer-events: none;
+}
+
+/* 人民币 1 元：拉丝银镍币 */
+.coin-style-cny {
+    --coin-heads-bg: linear-gradient(145deg, #f8fafc 0%, #cbd5e1 52%, #94a3b8 100%);
+    --coin-tails-bg: linear-gradient(145deg, #e2e8f0 0%, #94a3b8 54%, #64748b 100%);
+    --coin-idle-bg: linear-gradient(145deg, #e2e8f0 0%, #94a3b8 100%);
+    --coin-edge-bg: linear-gradient(90deg, #64748b 0%, #f1f5f9 35%, #475569 65%, #cbd5e1 100%);
+    --coin-ring-border: rgba(30, 41, 59, 0.32);
+}
+.coin.coin-style-cny,
+.coin-3d.coin-style-cny .coin-3d-face {
+    color: #1e293b;
+}
+
+/* 美元 25¢：镍银面 + 铜芯边 */
+.coin-style-usd {
+    --coin-heads-bg: linear-gradient(145deg, #f8fafc 0%, #d4dce6 48%, #7b889a 100%);
+    --coin-tails-bg: linear-gradient(145deg, #e2e8f0 0%, #8c99ac 52%, #525f73 100%);
+    --coin-idle-bg: linear-gradient(145deg, #e2e8f0 0%, #8c99ac 100%);
+    --coin-edge-bg: linear-gradient(90deg, #9a3412 0%, #e2e8f0 32%, #b45309 64%, #cbd5e1 100%);
+    --coin-ring-border: rgba(15, 23, 42, 0.34);
+}
+.coin.coin-style-usd,
+.coin-3d.coin-style-usd .coin-3d-face {
+    color: #0f172a;
+}
+
+/* 欧元 1€：外金内银双金属环 */
+.coin-style-eur {
+    --coin-heads-bg: radial-gradient(circle, #f8fafc 0%, #cbd5e1 53%, #94a3b8 56%, #f59e0b 58%, #fbbf24 78%, #b45309 100%);
+    --coin-tails-bg: radial-gradient(circle, #fef3c7 0%, #f59e0b 52%, #b45309 56%, #cbd5e1 58%, #94a3b8 78%, #64748b 100%);
+    --coin-idle-bg: radial-gradient(circle, #e2e8f0 0%, #94a3b8 55%, #d97706 58%, #b45309 100%);
+    --coin-edge-bg: linear-gradient(90deg, #92400e 0%, #fde68a 35%, #78350f 65%, #f59e0b 100%);
+    --coin-ring-border: rgba(30, 41, 59, 0.3);
+}
+.coin.coin-style-eur,
+.coin-3d.coin-style-eur .coin-3d-face {
+    color: #1e293b;
+}
+.coin-style-eur .coin-ring {
+    inset: 14px;
+    border-style: solid;
+    border-width: 1px;
+}
+.coin.coin-sm.coin-style-eur .coin-ring,
+.coin-3d.coin-3d-sm.coin-style-eur .coin-ring {
+    inset: 8px;
+}
+
+/* 银元：复古包浆 + 珠圈边 + 楷体 */
+.coin-style-silver {
+    --coin-heads-bg: radial-gradient(circle at 32% 28%, #f2ede3 0%, #c8c0b2 52%, #8a8275 100%);
+    --coin-tails-bg: radial-gradient(circle at 32% 28%, #e2dbd0 0%, #aba396 52%, #6e675c 100%);
+    --coin-idle-bg: radial-gradient(circle at 32% 28%, #e5dfd5 0%, #9e9689 100%);
+    --coin-edge-bg: linear-gradient(90deg, #57534e 0%, #e7e5e4 35%, #44403c 65%, #a8a29e 100%);
+    --coin-ring-border: rgba(39, 36, 31, 0.48);
+}
+.coin.coin-style-silver,
+.coin-3d.coin-style-silver .coin-3d-face {
+    color: #27241f;
+}
+.coin-style-silver .coin-ring {
+    border-style: dotted;
+    border-width: 2px;
+}
+
+/* 中国古铜币：青铜包浆 + 标志性外圆内方孔 */
+.coin-style-bronze {
+    --coin-heads-bg: radial-gradient(circle at 30% 26%, #b5925b 0%, #7d6138 52%, #48351c 100%);
+    --coin-tails-bg: radial-gradient(circle at 30% 26%, #8e7b56 0%, #58523a 52%, #332e1f 100%);
+    --coin-idle-bg: radial-gradient(circle at 30% 26%, #9d8254 0%, #5c482a 100%);
+    --coin-edge-bg: linear-gradient(90deg, #3b2a14 0%, #a68550 35%, #2f2211 65%, #735a34 100%);
+    --coin-ring-border: rgba(243, 227, 189, 0.42);
+}
+.coin.coin-style-bronze,
+.coin-3d.coin-style-bronze .coin-3d-face {
+    color: #f3e3bd;
+}
+.coin-style-bronze .coin-ring {
+    border-style: solid;
+    border-width: 2px;
+}
+.coin-hole {
+    position: absolute;
+    width: 24%;
+    height: 24%;
+    background: var(--bg-stage, rgba(15, 23, 42, 0.78));
+    border: 2px solid rgba(243, 227, 189, 0.45);
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65);
+    border-radius: 2px;
+    pointer-events: none;
+}
+.coin-cash-char {
+    position: absolute;
+    font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1;
+    pointer-events: none;
+}
+.coin-cash-char.cash-top {
+    top: 12%;
+    left: 50%;
+    transform: translateX(-50%);
+}
+.coin-cash-char.cash-bottom {
+    bottom: 12%;
+    left: 50%;
+    transform: translateX(-50%);
+}
+.coin-cash-char.cash-right {
+    right: 13%;
+    top: 50%;
+    transform: translateY(-50%);
+}
+.coin-cash-char.cash-left {
+    left: 13%;
+    top: 50%;
+    transform: translateY(-50%);
+}
+.coin.coin-sm .coin-cash-char,
+.coin-3d.coin-3d-sm .coin-cash-char {
+    font-size: 8.5px;
+}
+.coin-motif-cash {
+    width: 82%;
+    height: 82%;
+}
+
+/* 扑克筹码：红/蓝双色 + 白色放射条纹边 */
+.coin-style-chip {
+    --coin-heads-bg: radial-gradient(circle, #dc2626 0%, #b91c1c 64%, #7f1d1d 100%);
+    --coin-tails-bg: radial-gradient(circle, #2563eb 0%, #1d4ed8 64%, #1e3a8a 100%);
+    --coin-idle-bg: radial-gradient(circle, #475569 0%, #334155 64%, #1e293b 100%);
+    --coin-edge-bg: repeating-linear-gradient(90deg, #991b1b 0 18%, #f8fafc 18% 30%, #1e3a8a 30% 48%, #f8fafc 48% 60%);
+    --coin-ring-border: rgba(255, 255, 255, 0.85);
+}
+.coin.coin-style-chip,
+.coin-3d.coin-style-chip .coin-3d-face {
+    color: #ffffff;
+    border: 4px dashed rgba(255, 255, 255, 0.88);
+}
+.coin.coin-sm.coin-style-chip,
+.coin-3d.coin-3d-sm.coin-style-chip .coin-3d-face {
+    border-width: 2.5px;
+}
+.coin-style-chip .coin-ring {
+    inset: 7px;
+    border-style: solid;
+    border-width: 1.5px;
+}
+.coin.coin-sm.coin-style-chip .coin-ring,
+.coin-3d.coin-3d-sm.coin-style-chip .coin-ring {
+    inset: 4px;
 }
 
 .coin-3d.is-flipping .coin-3d-body {

@@ -11,7 +11,8 @@ use crate::components::game_stage::{
     dice_stage_modal,
 };
 use crate::components::result_card::{
-    CardData, CardVisual, SignatureItem, VisualStyle, render_coin, render_die, result_card_styled,
+    CardData, CardVisual, CoinStyle, SignatureItem, VisualStyle, render_coin, render_die,
+    result_card_styled,
 };
 use crate::util::random_signed::{
     extract_i64s, format_coin_result, format_completion_time, format_dice_result,
@@ -50,6 +51,11 @@ const COIN_LAND_MS: u32 = 540;
 
 /// 转盘 CSS 减速动画时长（毫秒，需与 `styles/main.css` 中 `.wheel-svg` transition 一致）。
 const WHEEL_SPIN_MS: u32 = 3250;
+
+/// 未投掷时按骰子位置生成默认点数（1 号位 = 1 点，2 号位 = 2 点，依此类推）。
+fn default_dice_values(count: usize) -> Vec<i64> {
+    (0..count).map(|i| (i % 6) as i64 + 1).collect()
+}
 
 /// 可随时被「跳过动画」打断的分段等待。
 async fn wait_or_skip(ms: u32, skip_anim: RwSignal<bool>) {
@@ -184,10 +190,11 @@ pub fn GamesPage() -> impl IntoView {
 
     // 1. 投掷骰子状态
     let (dice_count, set_dice_count) = signal(1usize);
-    let (dice_values, set_dice_values) = signal(vec![6i64]);
+    let (dice_values, set_dice_values) = signal(default_dice_values(1));
 
     // 2. 投掷硬币状态
     let (coin_count, set_coin_count) = signal(1usize);
+    let (coin_style, set_coin_style) = signal(CoinStyle::Classic);
     let (coin_values, set_coin_values) = signal(vec![None::<i64>]);
 
     // 3. 幸运转盘状态
@@ -203,7 +210,9 @@ pub fn GamesPage() -> impl IntoView {
         let count = dice_count.get();
         let initial_vals = {
             let mut v = dice_values.get();
-            v.resize(count, 6);
+            if v.len() != count {
+                v = default_dice_values(count);
+            }
             v
         };
         set_loading.set(true);
@@ -303,6 +312,7 @@ pub fn GamesPage() -> impl IntoView {
             return;
         }
         let count = coin_count.get();
+        let chosen_coin_style = coin_style.get();
         set_loading.set(true);
         set_error.set(None);
         skip_anim.set(false);
@@ -367,7 +377,8 @@ pub fn GamesPage() -> impl IntoView {
                                 index: cs.len() + 1,
                                 headline,
                                 meta: format!(
-                                    "{count} 枚硬币 · 完成 {} · 序列号 {}",
+                                    "{count} 枚{} · 完成 {} · 序列号 {}",
+                                    chosen_coin_style.label(),
                                     format_completion_time(&resp.completion_time),
                                     resp.serial_number
                                 ),
@@ -375,7 +386,10 @@ pub fn GamesPage() -> impl IntoView {
                                     label: None,
                                     value: resp.signature,
                                 }],
-                                visual: CardVisual::Coins(flips),
+                                visual: CardVisual::Coins {
+                                    flips,
+                                    coin_style: chosen_coin_style,
+                                },
                                 badge: String::from("投掷硬币"),
                                 expanded: false,
                                 copied: false,
@@ -490,7 +504,7 @@ pub fn GamesPage() -> impl IntoView {
                         set_error.set(None);
                     }
                 >
-                    "投掷骰子"
+                    "骰子"
                 </button>
                 <button
                     class="game-tab"
@@ -501,7 +515,7 @@ pub fn GamesPage() -> impl IntoView {
                         set_error.set(None);
                     }
                 >
-                    "投掷硬币"
+                    "硬币"
                 </button>
                 <button
                     class="game-tab"
@@ -512,7 +526,7 @@ pub fn GamesPage() -> impl IntoView {
                         set_error.set(None);
                     }
                 >
-                    "幸运转盘"
+                    "转盘"
                 </button>
             </div>
 
@@ -551,7 +565,7 @@ pub fn GamesPage() -> impl IntoView {
                                                 disabled=move || loading.get()
                                                 on:click=move |_| {
                                                     set_dice_count.set(n);
-                                                    set_dice_values.set(vec![6; n]);
+                                                    set_dice_values.set(default_dice_values(n));
                                                 }
                                             >
                                                 {format!("{n} 颗")}
@@ -615,10 +629,11 @@ pub fn GamesPage() -> impl IntoView {
                             <div class="coin-grid">
                                 {move || {
                                     let style = visual_style.get();
+                                    let c_style = coin_style.get();
                                     coin_values
                                         .get()
                                         .into_iter()
-                                        .map(|v| render_coin(v, false, false, style))
+                                        .map(|v| render_coin(v, false, false, style, c_style))
                                         .collect_view()
                                 }}
                             </div>
@@ -677,6 +692,24 @@ pub fn GamesPage() -> impl IntoView {
                                         "3D 立体"
                                     </button>
                                 </div>
+                            </div>
+                        </div>
+
+                        <div class="field">
+                            <label>"硬币样式"</label>
+                            <div class="pill-group">
+                                {CoinStyle::ALL.into_iter().map(|cs| {
+                                    view! {
+                                        <button
+                                            class="pill-btn"
+                                            class:active=move || coin_style.get() == cs
+                                            disabled=move || loading.get()
+                                            on:click=move |_| set_coin_style.set(cs)
+                                        >
+                                            {cs.label()}
+                                        </button>
+                                    }
+                                }).collect_view()}
                             </div>
                         </div>
 
@@ -771,7 +804,7 @@ pub fn GamesPage() -> impl IntoView {
             </div>
 
             {dice_stage_modal(dice_stage, set_dice_stage, skip_anim, visual_style)}
-            {coin_stage_modal(coin_stage, set_coin_stage, skip_anim, visual_style)}
+            {coin_stage_modal(coin_stage, set_coin_stage, skip_anim, visual_style, coin_style)}
 
             {move || {
                 let (cur_cards, cur_set_cards, title, empty_hint) = match active_game.get() {
