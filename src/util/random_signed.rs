@@ -805,6 +805,28 @@ pub fn wheel_target_angle_for_slice(prev_angle: f64, slice: &WheelSlice) -> f64 
     prev_angle + 5.0 * 360.0 + delta
 }
 
+/// 按 RANDOM.ORG 返回的无放回随机下标序列重排抽卡选项（越界/缺失时安全兜底）。
+pub fn apply_card_order(options: &[String], indices: &[i64]) -> Vec<String> {
+    let n = options.len();
+    let mut used = vec![false; n];
+    let mut result = Vec::with_capacity(n);
+    for &raw in indices {
+        if raw >= 0 && (raw as usize) < n {
+            let idx = raw as usize;
+            if !used[idx] {
+                used[idx] = true;
+                result.push(options[idx].clone());
+            }
+        }
+    }
+    for (idx, opt) in options.iter().enumerate() {
+        if !used[idx] {
+            result.push(opt.clone());
+        }
+    }
+    result
+}
+
 /// 解析转盘选项（每行一项，忽略空行，限制 2–12 项）。
 pub fn parse_wheel_options(raw: &str) -> Result<Vec<String>> {
     let items: Vec<String> = raw
@@ -1194,6 +1216,12 @@ mod tests {
         // 瞄准第 0 扇区（0..90°，中心 45°）应落在 mod 360 = 315°
         let wa = wheel_target_angle_for_slice(0.0, &slices[0]);
         assert!((wa.rem_euclid(360.0) - 315.0).abs() < 1e-6);
+
+        // 抽卡洗牌排列映射
+        let cards = vec!["A".to_string(), "B".to_string(), "C".to_string()];
+        assert_eq!(apply_card_order(&cards, &[2, 0, 1]), vec!["C", "A", "B"]);
+        // 含重复/越界下标时安全补齐剩余项
+        assert_eq!(apply_card_order(&cards, &[1, 1, 9]), vec!["B", "A", "C"]);
     }
 
     /// 验证 completionTime 规范化与去 Z 兜底格式化。
