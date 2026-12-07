@@ -15,8 +15,10 @@ use crate::components::result_card::{
     result_card_styled,
 };
 use crate::util::random_signed::{
-    extract_i64s, format_coin_result, format_completion_time, format_dice_result,
-    generate_signed_integer, generate_signed_integers, parse_wheel_options, wheel_target_angle,
+    WheelOption, build_wheel_slices, extract_i64s, format_coin_result, format_completion_time,
+    format_dice_result, format_weight_percent, generate_signed_integer, generate_signed_integers,
+    pick_weighted_option, validate_wheel_options, wheel_repeat_factor,
+    wheel_target_angle_for_slice,
 };
 use crate::util::sleep_ms;
 
@@ -28,8 +30,68 @@ enum GameKind {
     Wheel,
 }
 
-/// 转盘默认选项。
-const DEFAULT_WHEEL_TEXT: &str = "火锅\n烧烤\n日料\n拉面\n轻食\n家常菜";
+/// 转盘外观样式。
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum WheelStyle {
+    #[default]
+    Aurora,
+    Carnival,
+    Neon,
+    Pastel,
+    Guofeng,
+}
+
+impl WheelStyle {
+    const ALL: [WheelStyle; 5] = [
+        WheelStyle::Aurora,
+        WheelStyle::Carnival,
+        WheelStyle::Neon,
+        WheelStyle::Pastel,
+        WheelStyle::Guofeng,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            WheelStyle::Aurora => "极光",
+            WheelStyle::Carnival => "嘉年华",
+            WheelStyle::Neon => "霓虹",
+            WheelStyle::Pastel => "马卡龙",
+            WheelStyle::Guofeng => "国风",
+        }
+    }
+
+    fn css_class(self) -> &'static str {
+        match self {
+            WheelStyle::Aurora => "wheel-style-aurora",
+            WheelStyle::Carnival => "wheel-style-carnival",
+            WheelStyle::Neon => "wheel-style-neon",
+            WheelStyle::Pastel => "wheel-style-pastel",
+            WheelStyle::Guofeng => "wheel-style-guofeng",
+        }
+    }
+}
+
+/// 弹窗编辑用的稳定行结构（通过 `id` 复用 DOM，避免输入时输入框失焦）。
+#[derive(Clone, PartialEq, Eq)]
+struct WheelRow {
+    id: usize,
+    opt: WheelOption,
+}
+
+/// 转盘默认选项（每项默认权重为 1）。
+fn default_wheel_rows(start_id: usize) -> Vec<WheelRow> {
+    ["火锅", "烧烤", "日料", "拉面", "轻食", "家常菜"]
+        .into_iter()
+        .enumerate()
+        .map(|(i, s)| WheelRow {
+            id: start_id + i,
+            opt: WheelOption {
+                label: s.to_string(),
+                weight: 1,
+            },
+        })
+        .collect()
+}
 
 /// 骰盅扣下时长（毫秒）。
 const DICE_COVER_MS: u32 = 520;
@@ -81,12 +143,13 @@ fn truncate_label(s: &str, max_chars: usize) -> String {
     }
 }
 
-/// 渲染 SVG 幸运转盘（扇区 0 从顶部 12 点顺时针排布）。
+/// 渲染 SVG 幸运转盘（按权重比例分配扇区面积，并自动展开至至少 5 个交替分区）。
 /// 保持 `<svg>` 节点常驻挂载，仅响应式更新 `transform` 与扇区内容，确保 CSS 旋转减速过渡流畅生效。
 fn render_wheel(
-    wheel_text: ReadSignal<String>,
+    wheel_rows: ReadSignal<Vec<WheelRow>>,
     wheel_angle: ReadSignal<f64>,
     wheel_waiting: ReadSignal<bool>,
+    wheel_style: ReadSignal<WheelStyle>,
 ) -> impl IntoView {
     let cx = 130.0_f64;
     let cy = 130.0_f64;
@@ -94,7 +157,7 @@ fn render_wheel(
     let label_r = 76.0_f64;
 
     view! {
-        <div class="wheel-wrap">
+        <div class=move || format!("wheel-wrap {}", wheel_style.get().css_class())>
             <div class="wheel-pointer" aria-hidden="true"></div>
             <div class="wheel-ring" class:is-waiting=move || wheel_waiting.get()>
                 <svg
@@ -104,17 +167,30 @@ fn render_wheel(
                     aria-label="幸运转盘"
                 >
                     {move || {
-                        let options = parse_wheel_options(&wheel_text.get()).unwrap_or_else(|_| {
-                            vec!["选项 1".into(), "选项 2".into()]
+                        let raw: Vec<WheelOption> = wheel_rows
+                            .get()
+                            .into_iter()
+                            .map(|r| r.opt)
+                            .collect();
+                        let valid = validate_wheel_options(&raw).unwrap_or_else(|_| {
+                            vec![
+                                WheelOption {
+                                    label: "选项 1".into(),
+                                    weight: 1,
+                                },
+                                WheelOption {
+                                    label: "选项 2".into(),
+                                    weight: 1,
+                                },
+                            ]
                         });
-                        let n = options.len().max(2);
-                        let slice_deg = 360.0 / n as f64;
-                        options
+                        let slices = build_wheel_slices(&valid);
+                        slices
                             .iter()
-                            .enumerate()
-                            .map(|(i, label)| {
-                                let start_rad = (i as f64 * slice_deg - 90.0).to_radians();
-                                let end_rad = ((i + 1) as f64 * slice_deg - 90.0).to_radians();
+                            .map(|slice| {
+                                let slice_deg = slice.end_deg - slice.start_deg;
+                                let start_rad = (slice.start_deg - 90.0).to_radians();
+                                let end_rad = (slice.end_deg - 90.0).to_radians();
                                 let x1 = cx + r * start_rad.cos();
                                 let y1 = cy + r * start_rad.sin();
                                 let x2 = cx + r * end_rad.cos();
@@ -124,15 +200,19 @@ fn render_wheel(
                                     "M {cx:.2} {cy:.2} L {x1:.2} {y1:.2} A {r:.2} {r:.2} 0 {large_arc} 1 {x2:.2} {y2:.2} Z"
                                 );
 
-                                let mid_deg = (i as f64 + 0.5) * slice_deg - 90.0;
+                                let mid_deg = (slice.start_deg + slice.end_deg) * 0.5 - 90.0;
                                 let mid_rad = mid_deg.to_radians();
                                 let tx = cx + label_r * mid_rad.cos();
                                 let ty = cy + label_r * mid_rad.sin();
                                 let text_rot =
                                     format!("rotate({:.1} {tx:.1} {ty:.1})", mid_deg + 90.0);
-                                let slice_class =
-                                    format!("wheel-slice wheel-slice-{}", i % WHEEL_COLOR_SLOTS);
-                                let text = truncate_label(label, 6);
+                                let slice_class = format!(
+                                    "wheel-slice wheel-slice-{}",
+                                    slice.option_index % WHEEL_COLOR_SLOTS
+                                );
+                                let max_chars = if slice_deg < 24.0 { 3 } else { 6 };
+                                let font_size = if slice_deg < 24.0 { "10" } else { "12" };
+                                let text = truncate_label(&slice.label, max_chars);
 
                                 view! {
                                     <g>
@@ -145,7 +225,7 @@ fn render_wheel(
                                             class="wheel-label"
                                             x=format!("{tx:.1}")
                                             y=format!("{ty:.1}")
-                                            font-size="12"
+                                            font-size=font_size
                                             font-weight="700"
                                             text-anchor="middle"
                                             dominant-baseline="central"
@@ -169,6 +249,254 @@ fn render_wheel(
                 </svg>
             </div>
         </div>
+    }
+}
+
+/// 转盘选项与权重编辑弹窗（每项一行，权重 1–10，尾部实时显示概率）。
+fn wheel_options_modal(
+    open: ReadSignal<bool>,
+    set_open: WriteSignal<bool>,
+    wheel_rows: ReadSignal<Vec<WheelRow>>,
+    set_wheel_rows: WriteSignal<Vec<WheelRow>>,
+    next_row_id: RwSignal<usize>,
+    wheel_style: ReadSignal<WheelStyle>,
+    set_wheel_winner: WriteSignal<Option<String>>,
+) -> impl IntoView {
+    let row_ids = Memo::new(move |_| {
+        wheel_rows
+            .get()
+            .into_iter()
+            .map(|r| r.id)
+            .collect::<Vec<_>>()
+    });
+
+    view! {
+        {move || {
+            if !open.get() {
+                return ().into_any();
+            }
+
+            view! {
+                <div
+                    class="modal-backdrop"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="编辑转盘选项与权重"
+                    on:click=move |_| set_open.set(false)
+                >
+                    <div
+                        class=move || format!("card modal-dialog wheel-editor-modal {}", wheel_style.get().css_class())
+                        on:click=|ev| ev.stop_propagation()
+                    >
+                        <div class="stage-head">
+                            <div class="stage-title-wrap">
+                                <h2 class="stage-title">"编辑转盘选项与权重"</h2>
+                                <span class="stage-status">
+                                    "支持 2–12 项 · 权重 1–10 · 概率按权重实时计算"
+                                </span>
+                            </div>
+                            <button
+                                class="btn btn-ghost btn-sm"
+                                on:click=move |_| set_open.set(false)
+                            >
+                                "关闭"
+                            </button>
+                        </div>
+
+                        <div class="wheel-opt-head" aria-hidden="true">
+                            <span>"选项名称"</span>
+                            <span class="wheel-opt-head-w">"权重"</span>
+                            <span class="wheel-opt-head-p">"概率"</span>
+                        </div>
+
+                        <div class="wheel-opt-list">
+                            <For
+                                each=move || row_ids.get()
+                                key=|id| *id
+                                children=move |id| {
+                                    let initial_label = wheel_rows
+                                        .get_untracked()
+                                        .iter()
+                                        .find(|r| r.id == id)
+                                        .map(|r| r.opt.label.clone())
+                                        .unwrap_or_default();
+
+                                    view! {
+                                        <div class="wheel-opt-row">
+                                            <span
+                                                class=move || {
+                                                    let pos = wheel_rows
+                                                        .get()
+                                                        .iter()
+                                                        .position(|r| r.id == id)
+                                                        .unwrap_or(0);
+                                                    format!("wheel-opt-dot wheel-dot-{}", pos % WHEEL_COLOR_SLOTS)
+                                                }
+                                                aria-hidden="true"
+                                            ></span>
+                                            <input
+                                                type="text"
+                                                class="input wheel-opt-input"
+                                                placeholder="输入选项名称"
+                                                prop:value=initial_label
+                                                on:input=move |ev| {
+                                                    let val = event_target_value(&ev);
+                                                    set_wheel_rows.update(|list| {
+                                                        if let Some(item) = list.iter_mut().find(|r| r.id == id) {
+                                                            item.opt.label = val;
+                                                        }
+                                                    });
+                                                    set_wheel_winner.set(None);
+                                                }
+                                            />
+                                            <div class="weight-stepper" aria-label="权重">
+                                                <button
+                                                    type="button"
+                                                    class="weight-btn"
+                                                    disabled=move || {
+                                                        wheel_rows
+                                                            .get()
+                                                            .iter()
+                                                            .find(|r| r.id == id)
+                                                            .map(|r| r.opt.weight <= 1)
+                                                            .unwrap_or(true)
+                                                    }
+                                                    on:click=move |_| {
+                                                        set_wheel_rows.update(|list| {
+                                                            if let Some(item) = list.iter_mut().find(|r| r.id == id) {
+                                                                item.opt.weight = item.opt.weight.saturating_sub(1).max(1);
+                                                            }
+                                                        });
+                                                        set_wheel_winner.set(None);
+                                                    }
+                                                >
+                                                    "-"
+                                                </button>
+                                                <span class="weight-val">
+                                                    {move || {
+                                                        wheel_rows
+                                                            .get()
+                                                            .iter()
+                                                            .find(|r| r.id == id)
+                                                            .map(|r| r.opt.weight.to_string())
+                                                            .unwrap_or_else(|| "1".to_string())
+                                                    }}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    class="weight-btn"
+                                                    disabled=move || {
+                                                        wheel_rows
+                                                            .get()
+                                                            .iter()
+                                                            .find(|r| r.id == id)
+                                                            .map(|r| r.opt.weight >= 10)
+                                                            .unwrap_or(true)
+                                                    }
+                                                    on:click=move |_| {
+                                                        set_wheel_rows.update(|list| {
+                                                            if let Some(item) = list.iter_mut().find(|r| r.id == id) {
+                                                                item.opt.weight = (item.opt.weight + 1).min(10);
+                                                            }
+                                                        });
+                                                        set_wheel_winner.set(None);
+                                                    }
+                                                >
+                                                    "+"
+                                                </button>
+                                            </div>
+                                            <span class="wheel-opt-prob">
+                                                {move || {
+                                                    let rows = wheel_rows.get();
+                                                    let total_w: u64 = rows
+                                                        .iter()
+                                                        .filter(|r| !r.opt.label.trim().is_empty())
+                                                        .map(|r| r.opt.weight.clamp(1, 10) as u64)
+                                                        .sum();
+                                                    match rows.iter().find(|r| r.id == id) {
+                                                        Some(r) if !r.opt.label.trim().is_empty() => {
+                                                            format_weight_percent(r.opt.weight, total_w)
+                                                        }
+                                                        _ => "0%".to_string(),
+                                                    }
+                                                }}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                class="wheel-opt-del"
+                                                title="删除此项"
+                                                aria-label="删除此项"
+                                                disabled=move || wheel_rows.get().len() <= 2
+                                                on:click=move |_| {
+                                                    set_wheel_rows.update(|list| {
+                                                        if list.len() > 2 {
+                                                            list.retain(|r| r.id != id);
+                                                        }
+                                                    });
+                                                    set_wheel_winner.set(None);
+                                                }
+                                            >
+                                                "×"
+                                            </button>
+                                        </div>
+                                    }
+                                }
+                            />
+                        </div>
+
+                        <div class="modal-foot wheel-editor-foot">
+                            <div class="wheel-editor-actions">
+                                <button
+                                    type="button"
+                                    class="btn btn-ghost btn-sm"
+                                    disabled=move || wheel_rows.get().len() >= 12
+                                    on:click=move |_| {
+                                        let id = next_row_id.get_untracked();
+                                        next_row_id.set(id + 1);
+                                        set_wheel_rows.update(|list| {
+                                            if list.len() < 12 {
+                                                let n = list.len() + 1;
+                                                list.push(WheelRow {
+                                                    id,
+                                                    opt: WheelOption {
+                                                        label: format!("选项 {n}"),
+                                                        weight: 1,
+                                                    },
+                                                });
+                                            }
+                                        });
+                                        set_wheel_winner.set(None);
+                                    }
+                                >
+                                    "+ 添加选项"
+                                </button>
+                                <button
+                                    type="button"
+                                    class="btn btn-ghost btn-sm"
+                                    on:click=move |_| {
+                                        let base = next_row_id.get_untracked();
+                                        let defaults = default_wheel_rows(base);
+                                        next_row_id.set(base + defaults.len());
+                                        set_wheel_rows.set(defaults);
+                                        set_wheel_winner.set(None);
+                                    }
+                                >
+                                    "恢复默认"
+                                </button>
+                            </div>
+                            <button
+                                type="button"
+                                class="btn btn-primary btn-sm"
+                                on:click=move |_| set_open.set(false)
+                            >
+                                "完成"
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            }
+            .into_any()
+        }}
     }
 }
 
@@ -198,7 +526,11 @@ pub fn GamesPage() -> impl IntoView {
     let (coin_values, set_coin_values) = signal(vec![None::<i64>]);
 
     // 3. 幸运转盘状态
-    let (wheel_text, set_wheel_text) = signal(String::from(DEFAULT_WHEEL_TEXT));
+    let initial_rows = default_wheel_rows(0);
+    let next_row_id = RwSignal::new(initial_rows.len());
+    let (wheel_rows, set_wheel_rows) = signal(initial_rows);
+    let (wheel_editor_open, set_wheel_editor_open) = signal(false);
+    let (wheel_style, set_wheel_style) = signal(WheelStyle::Aurora);
     let (wheel_angle, set_wheel_angle) = signal(0.0_f64);
     let (wheel_waiting, set_wheel_waiting) = signal(false);
     let (wheel_winner, set_wheel_winner) = signal(None::<String>);
@@ -414,13 +746,17 @@ pub fn GamesPage() -> impl IntoView {
         if loading.get() {
             return;
         }
-        let options = match parse_wheel_options(&wheel_text.get()) {
+        let raw_options: Vec<WheelOption> = wheel_rows.get().into_iter().map(|r| r.opt).collect();
+        let options = match validate_wheel_options(&raw_options) {
             Ok(list) => list,
             Err(e) => {
                 set_error.set(Some(e.to_string()));
                 return;
             }
         };
+        let total_weight: u64 = options.iter().map(|o| o.weight as u64).sum();
+        let slices = build_wheel_slices(&options);
+        let repeat = wheel_repeat_factor(options.len()).max(1);
 
         set_loading.set(true);
         set_error.set(None);
@@ -430,18 +766,26 @@ pub fn GamesPage() -> impl IntoView {
         spawn_local(async move {
             let started_at = js_sys::Date::now();
             let mut cooldown_ms = 0u32;
-            match generate_signed_integer(0, (options.len() - 1) as i64).await {
+            match generate_signed_integer(0, (total_weight - 1) as i64).await {
                 Ok(resp) => {
                     cooldown_ms = resp.advisory_delay.min(1500) as u32;
-                    let idx = extract_i64s(&resp)
+                    let ticket = extract_i64s(&resp)
                         .first()
                         .copied()
                         .unwrap_or(0)
-                        .clamp(0, (options.len() - 1) as i64)
-                        as usize;
-                    let winner = options[idx].clone();
+                        .clamp(0, (total_weight - 1) as i64)
+                        as u64;
+                    let idx = pick_weighted_option(&options, ticket);
+                    let winner_opt = &options[idx];
+                    let winner = winner_opt.label.clone();
+                    let prob = format_weight_percent(winner_opt.weight, total_weight);
+
+                    // 重复展开时用签发票号确定性选择对应副本扇区，零本地伪随机
+                    let copy_idx = (ticket as usize) % repeat;
+                    let slice_pos = copy_idx * options.len() + idx;
+                    let target_slice = &slices[slice_pos.min(slices.len() - 1)];
                     let next_angle =
-                        wheel_target_angle(wheel_angle.get_untracked(), idx, options.len());
+                        wheel_target_angle_for_slice(wheel_angle.get_untracked(), target_slice);
 
                     set_wheel_waiting.set(false);
                     set_wheel_angle.set(next_angle);
@@ -456,9 +800,9 @@ pub fn GamesPage() -> impl IntoView {
                                 index: cs.len() + 1,
                                 headline: winner,
                                 meta: format!(
-                                    "选项 #{}/{} · 完成 {} · 序列号 {}",
-                                    idx + 1,
-                                    options.len(),
+                                    "权重 {}/{} ({prob}) · 完成 {} · 序列号 {}",
+                                    winner_opt.weight,
+                                    total_weight,
                                     format_completion_time(&resp.completion_time),
                                     resp.serial_number
                                 ),
@@ -743,7 +1087,7 @@ pub fn GamesPage() -> impl IntoView {
 
                     GameKind::Wheel => view! {
                         <div class="game-stage">
-                            {render_wheel(wheel_text, wheel_angle, wheel_waiting)}
+                            {render_wheel(wheel_rows, wheel_angle, wheel_waiting, wheel_style)}
                             <p class="game-readout">
                                 {move || if wheel_waiting.get() {
                                     "正在从大气噪声采样中奖项…".to_string()
@@ -752,23 +1096,56 @@ pub fn GamesPage() -> impl IntoView {
                                 } else if let Some(w) = wheel_winner.get() {
                                     format!("命中结果：{w}")
                                 } else {
-                                    "自定义下方选项后，点击「开始转动」".to_string()
+                                    "点击下方「编辑选项」配置内容与权重，再开始转动".to_string()
                                 }}
                             </p>
                         </div>
 
-                        <div class="field">
-                            <label>"转盘选项（每行一项，支持 2–12 项）"</label>
-                            <textarea
-                                class="input wheel-textarea"
-                                rows="4"
-                                disabled=move || loading.get()
-                                prop:value=move || wheel_text.get()
-                                on:input=move |ev| {
-                                    set_wheel_text.set(event_target_value(&ev));
-                                    set_wheel_winner.set(None);
-                                }
-                            ></textarea>
+                        <div class="game-controls-grid">
+                            <div class="field">
+                                <label>"转盘选项"</label>
+                                <div class="wheel-opt-trigger">
+                                    <button
+                                        type="button"
+                                        class="pill-btn"
+                                        disabled=move || loading.get()
+                                        on:click=move |_| set_wheel_editor_open.set(true)
+                                    >
+                                        "编辑选项与权重"
+                                    </button>
+                                    <span class="wheel-opt-summary">
+                                        {move || {
+                                            let rows = wheel_rows.get();
+                                            let valid: Vec<_> = rows
+                                                .iter()
+                                                .filter(|r| !r.opt.label.trim().is_empty())
+                                                .collect();
+                                            let total_w: u64 =
+                                                valid.iter().map(|r| r.opt.weight as u64).sum();
+                                            format!("{} 项 · 总权重 {total_w}", valid.len())
+                                        }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="field">
+                                <label>"转盘样式"</label>
+                                <div class="pill-group">
+                                    {WheelStyle::ALL.into_iter().map(|ws| {
+                                        view! {
+                                            <button
+                                                type="button"
+                                                class="pill-btn"
+                                                class:active=move || wheel_style.get() == ws
+                                                disabled=move || loading.get()
+                                                on:click=move |_| set_wheel_style.set(ws)
+                                            >
+                                                {ws.label()}
+                                            </button>
+                                        }
+                                    }).collect_view()}
+                                </div>
+                            </div>
                         </div>
 
                         <div class="row">
@@ -805,6 +1182,15 @@ pub fn GamesPage() -> impl IntoView {
 
             {dice_stage_modal(dice_stage, set_dice_stage, skip_anim, visual_style)}
             {coin_stage_modal(coin_stage, set_coin_stage, skip_anim, visual_style, coin_style)}
+            {wheel_options_modal(
+                wheel_editor_open,
+                set_wheel_editor_open,
+                wheel_rows,
+                set_wheel_rows,
+                next_row_id,
+                wheel_style,
+                set_wheel_winner,
+            )}
 
             {move || {
                 let (cur_cards, cur_set_cards, title, empty_hint) = match active_game.get() {

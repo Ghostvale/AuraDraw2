@@ -683,6 +683,128 @@ pub fn format_coin_result(flips: &[i64]) -> String {
     }
 }
 
+/// 转盘单个选项（名称 + 权重 1..=10）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WheelOption {
+    pub label: String,
+    pub weight: u32,
+}
+
+/// 转盘面板上的单个渲染扇区（按权重分配角度，并包含最小分区数展开后的起止角）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct WheelSlice {
+    pub option_index: usize,
+    pub label: String,
+    pub start_deg: f64,
+    pub end_deg: f64,
+}
+
+/// 校验并清洗转盘加权选项（过滤空名称、限制 2–12 项、权重约束在 1..=10）。
+pub fn validate_wheel_options(options: &[WheelOption]) -> Result<Vec<WheelOption>> {
+    let items: Vec<WheelOption> = options
+        .iter()
+        .filter_map(|o| {
+            let label = o.label.trim();
+            if label.is_empty() {
+                None
+            } else {
+                Some(WheelOption {
+                    label: label.to_owned(),
+                    weight: o.weight.clamp(1, 10),
+                })
+            }
+        })
+        .collect();
+    if items.len() < 2 {
+        return Err(anyhow!("转盘至少需要 2 个非空选项。"));
+    }
+    if items.len() > 12 {
+        return Err(anyhow!(
+            "转盘最多支持 12 个选项，当前有 {} 项。",
+            items.len()
+        ));
+    }
+    Ok(items)
+}
+
+/// 转盘最小分区展开倍率（保证至少展示 5 个分区：2 项×3=6，3 项×2=6，4 项×2=8，≥5 项×1）。
+pub fn wheel_repeat_factor(option_count: usize) -> usize {
+    if option_count == 0 {
+        0
+    } else if option_count >= 5 {
+        1
+    } else {
+        5usize.div_ceil(option_count)
+    }
+}
+
+/// 按权重比例与最小分区数（≥5，重复交替排布）生成转盘各扇区角度。
+pub fn build_wheel_slices(options: &[WheelOption]) -> Vec<WheelSlice> {
+    let repeat = wheel_repeat_factor(options.len());
+    if repeat == 0 {
+        return Vec::new();
+    }
+    let cycle_weight: u64 = options.iter().map(|o| o.weight.clamp(1, 10) as u64).sum();
+    if cycle_weight == 0 {
+        return Vec::new();
+    }
+    let total_weight = (cycle_weight * repeat as u64) as f64;
+    let mut slices = Vec::with_capacity(options.len() * repeat);
+    let mut cursor = 0.0_f64;
+
+    for _ in 0..repeat {
+        for (option_index, opt) in options.iter().enumerate() {
+            let w = opt.weight.clamp(1, 10) as f64;
+            let span = 360.0 * w / total_weight;
+            slices.push(WheelSlice {
+                option_index,
+                label: opt.label.clone(),
+                start_deg: cursor,
+                end_deg: cursor + span,
+            });
+            cursor += span;
+        }
+    }
+    slices
+}
+
+/// 根据 RANDOM.ORG 返回的加权随机票号 `ticket ∈ [0, total_weight)` 确定性映射到中奖选项索引。
+pub fn pick_weighted_option(options: &[WheelOption], ticket: u64) -> usize {
+    if options.is_empty() {
+        return 0;
+    }
+    let mut acc = 0u64;
+    for (idx, opt) in options.iter().enumerate() {
+        acc += opt.weight.clamp(1, 10) as u64;
+        if ticket < acc {
+            return idx;
+        }
+    }
+    options.len() - 1
+}
+
+/// 格式化单项权重占比（整数百分比去 `.0`，其余保留 1 位小数，如 `50%` / `33.3%`）。
+pub fn format_weight_percent(weight: u32, total_weight: u64) -> String {
+    if total_weight == 0 || weight == 0 {
+        return "0%".to_string();
+    }
+    let pct = (weight as f64) * 100.0 / (total_weight as f64);
+    if (pct - pct.round()).abs() < 0.05 {
+        format!("{}%", pct.round() as i64)
+    } else {
+        format!("{pct:.1}%")
+    }
+}
+
+/// 计算转盘目标累计角度（度），确保指定扇区 `slice` 中心精准停在顶部 12 点指针处。
+pub fn wheel_target_angle_for_slice(prev_angle: f64, slice: &WheelSlice) -> f64 {
+    let center_deg = (slice.start_deg + slice.end_deg) * 0.5;
+    let target_mod = (360.0 - center_deg).rem_euclid(360.0);
+    let current_mod = prev_angle.rem_euclid(360.0);
+    let delta = (target_mod - current_mod).rem_euclid(360.0);
+    prev_angle + 5.0 * 360.0 + delta
+}
+
 /// 解析转盘选项（每行一项，忽略空行，限制 2–12 项）。
 pub fn parse_wheel_options(raw: &str) -> Result<Vec<String>> {
     let items: Vec<String> = raw
@@ -1026,6 +1148,52 @@ mod tests {
         let a1 = wheel_target_angle(a0, 2, 4);
         assert!(a1 >= a0 + 1800.0);
         assert!((a1.rem_euclid(360.0) - 135.0).abs() < 1e-6);
+
+        // 最小分区数展开倍率：2->3(6), 3->2(6), 4->2(8), 5->1(5)
+        assert_eq!(wheel_repeat_factor(2), 3);
+        assert_eq!(wheel_repeat_factor(3), 2);
+        assert_eq!(wheel_repeat_factor(4), 2);
+        assert_eq!(wheel_repeat_factor(5), 1);
+
+        // 概率格式化：3 项默认 33.3%；A=2, B=1, C=1 -> 50%, 25%, 25%
+        assert_eq!(format_weight_percent(1, 3), "33.3%");
+        assert_eq!(format_weight_percent(2, 4), "50%");
+        assert_eq!(format_weight_percent(1, 4), "25%");
+
+        // 加权抽取与重复交替扇区验证
+        let weighted = validate_wheel_options(&[
+            WheelOption {
+                label: "A".into(),
+                weight: 2,
+            },
+            WheelOption {
+                label: "B".into(),
+                weight: 1,
+            },
+            WheelOption {
+                label: "C".into(),
+                weight: 1,
+            },
+        ])
+        .unwrap();
+        assert_eq!(pick_weighted_option(&weighted, 0), 0);
+        assert_eq!(pick_weighted_option(&weighted, 1), 0);
+        assert_eq!(pick_weighted_option(&weighted, 2), 1);
+        assert_eq!(pick_weighted_option(&weighted, 3), 2);
+
+        let slices = build_wheel_slices(&weighted);
+        // 3 项 × 2 = 6 个扇区，重复交替 [0, 1, 2, 0, 1, 2]
+        assert_eq!(slices.len(), 6);
+        let order: Vec<usize> = slices.iter().map(|s| s.option_index).collect();
+        assert_eq!(order, vec![0, 1, 2, 0, 1, 2]);
+        // A 占两份各 90°（合计 180° = 50%），B/C 各占两份各 45°（各 25%）
+        assert!(((slices[0].end_deg - slices[0].start_deg) - 90.0).abs() < 1e-6);
+        assert!(((slices[1].end_deg - slices[1].start_deg) - 45.0).abs() < 1e-6);
+        assert!((slices.last().unwrap().end_deg - 360.0).abs() < 1e-6);
+
+        // 瞄准第 0 扇区（0..90°，中心 45°）应落在 mod 360 = 315°
+        let wa = wheel_target_angle_for_slice(0.0, &slices[0]);
+        assert!((wa.rem_euclid(360.0) - 315.0).abs() < 1e-6);
     }
 
     /// 验证 completionTime 规范化与去 Z 兜底格式化。
