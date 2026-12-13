@@ -1,4 +1,4 @@
-//! 功能三：真随机游戏（投掷骰子 / 投掷硬币 / 幸运转盘）。
+//! 功能三：真随机游戏（投掷骰子 / 投掷硬币 / 幸运转盘 / 抽卡 / 手指游戏）。
 //!
 //! 所有随机结果 100% 通过 `/api/random` 调用 RANDOM.ORG Signed API 获取，
 //! 零本地伪随机数，每次结果均附带可验证的数字签名卡片。
@@ -7,8 +7,10 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::components::card_draw::{
-    CardBackStyle, card_options_modal, default_card_rows, render_draw_card,
+    CardBackStyle, CardPhase, card_options_modal, default_card_rows, measure_card_offsets,
+    render_draw_card,
 };
+use crate::components::finger_game::finger_arena_modal;
 use crate::components::game_stage::{
     CoinStagePhase, CoinStageState, DiceStagePhase, DiceStageState, coin_stage_modal,
     dice_stage_modal,
@@ -25,22 +27,34 @@ use crate::util::random_signed::{
 };
 use crate::util::sleep_ms;
 
-/// 支持的四款小游戏。
+/// 支持的五款小游戏。
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum GameKind {
     Dice,
     Coin,
     Wheel,
     Card,
+    Finger,
 }
 
-/// 抽卡游戏阶段。
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum CardPhase {
-    Idle,
-    Shuffling,
-    Picking,
-    Revealed { picked_idx: usize, reveal_all: bool },
+impl GameKind {
+    const ALL: [GameKind; 5] = [
+        GameKind::Dice,
+        GameKind::Coin,
+        GameKind::Wheel,
+        GameKind::Card,
+        GameKind::Finger,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            GameKind::Dice => "骰子",
+            GameKind::Coin => "硬币",
+            GameKind::Wheel => "转盘",
+            GameKind::Card => "抽卡",
+            GameKind::Finger => "手指",
+        }
+    }
 }
 
 /// 当局洗牌的 RANDOM.ORG 签名元数据（待用户翻牌后写入结果记录）。
@@ -136,8 +150,15 @@ const COIN_LAND_MS: u32 = 540;
 /// 转盘 CSS 减速动画时长（毫秒，需与 `styles/main.css` 中 `.wheel-svg` transition 一致）。
 const WHEEL_SPIN_MS: u32 = 3250;
 
-/// 抽卡洗牌最短展示时长（毫秒）。
-const CARD_SHUFFLE_MS: u32 = 1150;
+/// 抽卡收牌聚拢时长（毫秒）。
+const CARD_GATHER_MS: u32 = 420;
+
+/// 抽卡中央牌堆洗牌最短展示时长（毫秒，对应 2 轮 480ms 交错洗牌周期）。
+const CARD_SHUFFLE_MS: u32 = 960;
+
+/// 抽卡单张发牌飞行时长与相邻牌间隔（毫秒）。
+const CARD_DEAL_BASE_MS: u32 = 440;
+const CARD_DEAL_STEP_MS: u32 = 65;
 
 /// 未投掷时按骰子位置生成默认点数（1 号位 = 1 点，2 号位 = 2 点，依此类推）。
 fn default_dice_values(count: usize) -> Vec<i64> {
@@ -451,7 +472,7 @@ fn wheel_options_modal(
                                                 class="wheel-opt-del"
                                                 title="删除此项"
                                                 aria-label="删除此项"
-                                                disabled=move || wheel_rows.get().len() <= 2
+                                                disabled=move || { wheel_rows.get().len() <= 2 }
                                                 on:click=move |_| {
                                                     set_wheel_rows.update(|list| {
                                                         if list.len() > 2 {
@@ -474,7 +495,7 @@ fn wheel_options_modal(
                                 <button
                                     type="button"
                                     class="btn btn-ghost btn-sm"
-                                    disabled=move || wheel_rows.get().len() >= 12
+                                    disabled=move || { wheel_rows.get().len() >= 12 }
                                     on:click=move |_| {
                                         let id = next_row_id.get_untracked();
                                         next_row_id.set(id + 1);
@@ -531,11 +552,12 @@ pub fn GamesPage() -> impl IntoView {
     let (visual_style, set_visual_style) = signal(VisualStyle::Cube3D);
     let (loading, set_loading) = signal(false);
     let (error, set_error) = signal(None::<String>);
-    // 四款游戏各自独立保存结果记录
+    // 五款游戏各自独立保存结果记录
     let (dice_cards, set_dice_cards) = signal(Vec::<CardData>::new());
     let (coin_cards, set_coin_cards) = signal(Vec::<CardData>::new());
     let (wheel_cards, set_wheel_cards) = signal(Vec::<CardData>::new());
     let (draw_cards, set_draw_cards) = signal(Vec::<CardData>::new());
+    let (finger_cards, set_finger_cards) = signal(Vec::<CardData>::new());
 
     // 弹窗动画状态
     let (dice_stage, set_dice_stage) = signal(DiceStageState::default());
@@ -570,6 +592,23 @@ pub fn GamesPage() -> impl IntoView {
     let (card_phase, set_card_phase) = signal(CardPhase::Idle);
     let (card_deck, set_card_deck) = signal(Vec::<String>::new());
     let (card_round_meta, set_card_round_meta) = signal(None::<CardRoundMeta>);
+    let card_grid_ref = NodeRef::<leptos::html::Div>::new();
+    let (card_offsets, set_card_offsets) = signal(Vec::<(f64, f64)>::new());
+
+    let card_display_labels = Signal::derive(move || match card_phase.get() {
+        CardPhase::Idle => card_rows
+            .get()
+            .into_iter()
+            .map(|r| r.label.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>(),
+        _ => card_deck.get(),
+    });
+    let card_slot_indices =
+        Memo::new(move |_| (0..card_display_labels.get().len()).collect::<Vec<_>>());
+
+    // 5. 手指游戏状态
+    let (finger_arena_open, set_finger_arena_open) = signal(false);
 
     let roll_dice = move || {
         if loading.get() {
@@ -890,11 +929,21 @@ pub fn GamesPage() -> impl IntoView {
         }
         let n = options.len();
         let chosen_back = card_back_style.get();
+        let offsets = measure_card_offsets(&card_grid_ref);
         set_loading.set(true);
         set_error.set(None);
         set_card_round_meta.set(None);
+        set_card_offsets.set(offsets);
         set_card_deck.set(options.clone());
-        set_card_phase.set(CardPhase::Shuffling);
+        set_card_phase.set(CardPhase::Gathering);
+
+        // 阶段 1 -> 2：先收拢成中央一摞，再进入分切交错洗牌，与 API 请求并发进行
+        spawn_local(async move {
+            sleep_ms(CARD_GATHER_MS).await;
+            if card_phase.get_untracked() == CardPhase::Gathering {
+                set_card_phase.set(CardPhase::Shuffling);
+            }
+        });
 
         spawn_local(async move {
             let started_at = js_sys::Date::now();
@@ -902,10 +951,12 @@ pub fn GamesPage() -> impl IntoView {
                 Ok(resp) => {
                     let indices = extract_i64s(&resp);
                     let shuffled = apply_card_order(&options, &indices);
+                    let min_before_deal = CARD_GATHER_MS + CARD_SHUFFLE_MS;
                     let elapsed = (js_sys::Date::now() - started_at).max(0.0) as u32;
-                    if elapsed < CARD_SHUFFLE_MS {
-                        sleep_ms(CARD_SHUFFLE_MS - elapsed).await;
+                    if elapsed < min_before_deal {
+                        sleep_ms(min_before_deal - elapsed).await;
                     }
+                    // 阶段 3：牌堆在中央背面朝上时写入真随机牌序，随后逐张发牌回桌面各槽位
                     set_card_deck.set(shuffled);
                     set_card_round_meta.set(Some(CardRoundMeta {
                         signature: resp.signature,
@@ -913,7 +964,13 @@ pub fn GamesPage() -> impl IntoView {
                         serial_number: resp.serial_number,
                         back_style: chosen_back,
                     }));
-                    set_card_phase.set(CardPhase::Picking);
+                    set_card_phase.set(CardPhase::Dealing);
+                    let deal_ms =
+                        CARD_DEAL_BASE_MS + (n.saturating_sub(1) as u32) * CARD_DEAL_STEP_MS;
+                    sleep_ms(deal_ms).await;
+                    if card_phase.get_untracked() == CardPhase::Dealing {
+                        set_card_phase.set(CardPhase::Picking);
+                    }
                 }
                 Err(e) => {
                     set_card_phase.set(CardPhase::Idle);
@@ -970,54 +1027,33 @@ pub fn GamesPage() -> impl IntoView {
         <section class="page-inner">
             <div class="page-head">
                 <h1 class="page-title">"游戏"</h1>
-                <p class="page-sub">"骰子 · 硬币 · 转盘 · 抽卡 · 全部结果均由 RANDOM.ORG 大气随机数接口签名生成"</p>
+                <p class="page-sub">"骰子 · 硬币 · 转盘 · 抽卡 · 手指 · 全部结果均由 RANDOM.ORG 大气随机数接口签名生成"</p>
             </div>
 
             <div class="game-tabs" role="tablist" aria-label="选择游戏">
-                <button
-                    class="game-tab"
-                    class:active=move || active_game.get() == GameKind::Dice
-                    disabled=move || loading.get()
-                    on:click=move |_| {
-                        set_active_game.set(GameKind::Dice);
-                        set_error.set(None);
-                    }
-                >
-                    "骰子"
-                </button>
-                <button
-                    class="game-tab"
-                    class:active=move || active_game.get() == GameKind::Coin
-                    disabled=move || loading.get()
-                    on:click=move |_| {
-                        set_active_game.set(GameKind::Coin);
-                        set_error.set(None);
-                    }
-                >
-                    "硬币"
-                </button>
-                <button
-                    class="game-tab"
-                    class:active=move || active_game.get() == GameKind::Wheel
-                    disabled=move || loading.get()
-                    on:click=move |_| {
-                        set_active_game.set(GameKind::Wheel);
-                        set_error.set(None);
-                    }
-                >
-                    "转盘"
-                </button>
-                <button
-                    class="game-tab"
-                    class:active=move || active_game.get() == GameKind::Card
-                    disabled=move || loading.get()
-                    on:click=move |_| {
-                        set_active_game.set(GameKind::Card);
-                        set_error.set(None);
-                    }
-                >
-                    "抽卡"
-                </button>
+                {GameKind::ALL
+                    .into_iter()
+                    .map(|kind| {
+                        view! {
+                            <button
+                                type="button"
+                                role="tab"
+                                class="game-tab"
+                                class:active=move || active_game.get() == kind
+                                aria-selected=move || {
+                                    if active_game.get() == kind { "true" } else { "false" }
+                                }
+                                disabled=move || loading.get()
+                                on:click=move |_| {
+                                    set_active_game.set(kind);
+                                    set_error.set(None);
+                                }
+                            >
+                                {kind.label()}
+                            </button>
+                        }
+                    })
+                    .collect_view()}
             </div>
 
             <div class="card form">
@@ -1324,58 +1360,35 @@ pub fn GamesPage() -> impl IntoView {
 
                     GameKind::Card => view! {
                         <div class="game-stage">
-                            <div class="draw-card-grid">
-                                {move || {
-                                    let phase = card_phase.get();
-                                    let back = card_back_style.get();
-                                    let items: Vec<String> = match phase {
-                                        CardPhase::Idle => card_rows
-                                            .get()
-                                            .into_iter()
-                                            .map(|r| r.label.trim().to_string())
-                                            .filter(|s| !s.is_empty())
-                                            .collect(),
-                                        _ => card_deck.get(),
-                                    };
-                                    let shuffling = phase == CardPhase::Shuffling;
-                                    let pickable = phase == CardPhase::Picking;
-
-                                    items
-                                        .into_iter()
-                                        .enumerate()
-                                        .map(|(idx, label)| {
-                                            let (flipped, picked, dimmed) = match phase {
-                                                CardPhase::Revealed {
-                                                    picked_idx,
-                                                    reveal_all,
-                                                } => {
-                                                    let is_p = idx == picked_idx;
-                                                    (is_p || reveal_all, is_p, reveal_all && !is_p)
-                                                }
-                                                _ => (false, false, false),
-                                            };
-                                            render_draw_card(
-                                                idx,
-                                                label,
-                                                back,
-                                                shuffling,
-                                                pickable,
-                                                flipped,
-                                                picked,
-                                                dimmed,
-                                                pick_card,
-                                            )
-                                        })
-                                        .collect_view()
-                                }}
+                            <div class="draw-card-grid" node_ref=card_grid_ref>
+                                <For
+                                    each=move || card_slot_indices.get()
+                                    key=|idx| *idx
+                                    children=move |idx| {
+                                        render_draw_card(
+                                            idx,
+                                            card_display_labels,
+                                            card_back_style,
+                                            card_phase,
+                                            card_offsets,
+                                            pick_card,
+                                        )
+                                    }
+                                />
                             </div>
                             <p class="game-readout">
                                 {move || match card_phase.get() {
+                                    CardPhase::Gathering => {
+                                        "正在将卡牌收拢成叠…".to_string()
+                                    }
                                     CardPhase::Shuffling => {
                                         "正在洗牌并从 RANDOM.ORG 获取真随机牌序…".to_string()
                                     }
+                                    CardPhase::Dealing => {
+                                        "洗牌完成，正在依次发牌…".to_string()
+                                    }
                                     CardPhase::Picking => {
-                                        "洗牌完成！请点击选择一张卡牌翻开".to_string()
+                                        "发牌完成！请点击选择一张卡牌翻开".to_string()
                                     }
                                     CardPhase::Revealed { picked_idx, .. } => {
                                         let deck = card_deck.get();
@@ -1386,7 +1399,7 @@ pub fn GamesPage() -> impl IntoView {
                                         format!("翻开第 {} 张：{label}", picked_idx + 1)
                                     }
                                     CardPhase::Idle => {
-                                        "配置卡牌选项与卡背样式后，点击「开始抽卡」洗牌".to_string()
+                                        "配置卡牌选项与卡背样式后，点击「开始抽卡」收牌洗牌".to_string()
                                     }
                                 }}
                             </p>
@@ -1473,11 +1486,52 @@ pub fn GamesPage() -> impl IntoView {
                                 _ => ().into_any(),
                             }}
                             {move || if !draw_cards.get().is_empty() {
+                                    view! {
+                                        <button
+                                            class="btn btn-ghost"
+                                            disabled=move || loading.get()
+                                            on:click=move |_| set_draw_cards.set(Vec::new())
+                                        >
+                                            "清空记录"
+                                        </button>
+                                    }.into_any()
+                                } else {
+                                    ().into_any()
+                                }}
+                            </div>
+                        }.into_any(),
+
+                    GameKind::Finger => view! {
+                        <div class="game-stage finger-preview-stage">
+                            <div class="finger-preview-graphic" aria-hidden="true">
+                                <span class="fp-ring fp-ring-a"></span>
+                                <span class="fp-ring fp-ring-b"></span>
+                                <span class="fp-ring fp-ring-c"></span>
+                            </div>
+                            <p class="game-readout">
+                                "点击「开始」打开全屏空白区域 · 2 指及以上同时按压屏幕自动开启 3 秒倒计时"
+                            </p>
+                        </div>
+
+                        <div class="row">
+                            <button
+                                type="button"
+                                class="btn btn-primary"
+                                disabled=move || loading.get()
+                                on:click=move |_| {
+                                    set_error.set(None);
+                                    set_finger_arena_open.set(true);
+                                }
+                            >
+                                "开始"
+                            </button>
+                            {move || if !finger_cards.get().is_empty() {
                                 view! {
                                     <button
+                                        type="button"
                                         class="btn btn-ghost"
                                         disabled=move || loading.get()
-                                        on:click=move |_| set_draw_cards.set(Vec::new())
+                                        on:click=move |_| set_finger_cards.set(Vec::new())
                                     >
                                         "清空记录"
                                     </button>
@@ -1511,6 +1565,16 @@ pub fn GamesPage() -> impl IntoView {
                 card_next_id,
                 move || set_card_phase.set(CardPhase::Idle),
             )}
+            {finger_arena_modal(
+                finger_arena_open,
+                set_finger_arena_open,
+                move |mut card| {
+                    set_finger_cards.update(|cs| {
+                        card.index = cs.len() + 1;
+                        cs.insert(0, card);
+                    });
+                },
+            )}
 
             {move || {
                 let (cur_cards, cur_set_cards, title, empty_hint) = match active_game.get() {
@@ -1537,6 +1601,12 @@ pub fn GamesPage() -> impl IntoView {
                         set_draw_cards,
                         "抽卡记录",
                         "开始抽卡试试看！\n每次洗牌次序均经 RANDOM.ORG 大气随机数接口签名生成",
+                    ),
+                    GameKind::Finger => (
+                        finger_cards,
+                        set_finger_cards,
+                        "手指记录",
+                        "点击「开始」进入全屏触控区试试看！\n每次获胜手指均经 RANDOM.ORG 大气随机数接口签名生成",
                     ),
                 };
 

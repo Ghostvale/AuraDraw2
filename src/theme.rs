@@ -9,8 +9,14 @@ pub enum ThemeMode {
 }
 
 impl ThemeMode {
-    /// 全部可选主题（按导航栏切换顺序排列）。
-    pub const ALL: [ThemeMode; 3] = [ThemeMode::Dark, ThemeMode::Light, ThemeMode::Ink];
+    /// 循环切换至下一个主题（暗夜 -> 浅色 -> 水墨 -> 暗夜）。
+    pub fn next(self) -> ThemeMode {
+        match self {
+            ThemeMode::Dark => ThemeMode::Light,
+            ThemeMode::Light => ThemeMode::Ink,
+            ThemeMode::Ink => ThemeMode::Dark,
+        }
+    }
 
     /// 主题中文名称。
     pub fn name(self) -> &'static str {

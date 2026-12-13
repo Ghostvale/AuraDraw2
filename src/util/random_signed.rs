@@ -827,6 +827,39 @@ pub fn apply_card_order(options: &[String], indices: &[i64]) -> Vec<String> {
     result
 }
 
+/// 生成手指游戏减速跳跃序列 `(finger_idx, delay_ms)`：
+/// 从 `current_idx` 的下一位开始依次循环跳跃至少 8 步，最终精准落在 `winner_idx`。
+pub fn build_finger_jump_steps(
+    count: usize,
+    current_idx: usize,
+    winner_idx: usize,
+) -> Vec<(usize, u32)> {
+    if count == 0 {
+        return Vec::new();
+    }
+    let cur = current_idx % count;
+    let win = winner_idx % count;
+    if count == 1 {
+        return vec![(0, 180)];
+    }
+    let mut total_steps = (win + count - cur) % count;
+    if total_steps == 0 {
+        total_steps = count;
+    }
+    while total_steps < 8 {
+        total_steps += count;
+    }
+    let denom = (total_steps.saturating_sub(1)).max(1) as f64;
+    (1..=total_steps)
+        .map(|step| {
+            let idx = (cur + step) % count;
+            let t = (step - 1) as f64 / denom;
+            let delay = 95 + (225.0 * t * t).round() as u32;
+            (idx, delay)
+        })
+        .collect()
+}
+
 /// 解析转盘选项（每行一项，忽略空行，限制 2–12 项）。
 pub fn parse_wheel_options(raw: &str) -> Result<Vec<String>> {
     let items: Vec<String> = raw
@@ -1222,6 +1255,16 @@ mod tests {
         assert_eq!(apply_card_order(&cards, &[2, 0, 1]), vec!["C", "A", "B"]);
         // 含重复/越界下标时安全补齐剩余项
         assert_eq!(apply_card_order(&cards, &[1, 1, 9]), vec!["B", "A", "C"]);
+
+        // 手指游戏跳跃减速路径：步步相邻推进且末步必停在 winner_idx
+        let steps = build_finger_jump_steps(3, 1, 0);
+        assert!(steps.len() >= 8);
+        assert_eq!(steps.first().unwrap().0, 2);
+        assert_eq!(steps.last().unwrap().0, 0);
+        for w in steps.windows(2) {
+            assert_eq!((w[0].0 + 1) % 3, w[1].0);
+            assert!(w[1].1 >= w[0].1);
+        }
     }
 
     /// 验证 completionTime 规范化与去 Z 兜底格式化。

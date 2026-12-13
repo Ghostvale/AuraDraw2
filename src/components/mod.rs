@@ -1,4 +1,5 @@
 pub mod card_draw;
+pub mod finger_game;
 pub mod game_stage;
 pub mod lotto_stage;
 pub mod nav_bar;

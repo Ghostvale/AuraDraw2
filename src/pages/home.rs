@@ -153,10 +153,10 @@ pub fn HomePage() -> impl IntoView {
                     <span class="entry-arrow">{arrow_icon()}</span>
                     <div class="entry-head">
                         <span class="entry-icon">{gamepad_icon()}</span>
-                        <span class="entry-pill">"3 款游戏"</span>
+                        <span class="entry-pill">"5 款游戏"</span>
                     </div>
                     <span class="entry-title">"游戏"</span>
-                    <span class="entry-desc">"投掷骰子 / 投掷硬币 / 幸运转盘 · 全走大气随机数接口"</span>
+                    <span class="entry-desc">"骰子 / 硬币 / 转盘 / 抽卡 / 手指 · 全走大气随机数接口"</span>
                 </a>
             </div>
 

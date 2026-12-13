@@ -692,45 +692,33 @@ a {
     box-shadow: var(--accent-shadow);
 }
 
-/* 三主题切换胶囊（暗夜 / 浅色 / 水墨） */
-.theme-switcher {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    padding: 3px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--r-pill);
-    flex-shrink: 0;
-}
-
-.theme-opt {
-    background: none;
-    border: none;
-    cursor: pointer;
-    color: var(--text-2);
-    font-size: 12px;
-    font-weight: 600;
-    height: 30px;
-    padding: 0 9px;
-    border-radius: var(--r-pill);
+/* 单按钮循环主题切换器（暗夜 / 浅色 / 水墨） */
+.theme-toggle {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
-        box-shadow var(--dur) var(--ease);
-}
-
-.theme-opt:hover {
+    gap: 5px;
+    height: 34px;
+    padding: 0 11px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-pill);
     color: var(--text-1);
-    background: var(--surface-3);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease),
+        transform 0.14s var(--ease);
 }
 
-.theme-opt.active {
-    color: var(--text-on-accent);
-    background: var(--grad);
-    box-shadow: var(--accent-shadow);
+.theme-toggle:hover {
+    background: var(--surface-3);
+    border-color: var(--border-strong);
+}
+
+.theme-toggle:active {
+    transform: scale(0.94);
 }
 
 .nav .icon {
@@ -2100,26 +2088,40 @@ a {
     word-break: break-all;
 }
 
-/* ---------- 趣味游戏页（骰子 / 硬币 / 转盘） ---------- */
+/* ---------- 趣味游戏页（骰子 / 硬币 / 转盘 / 抽卡 / 手指） ---------- */
 .game-tabs {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    padding: 6px;
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 5px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--r-pill);
     box-shadow: var(--shadow-1), var(--specular);
 }
 
+.game-tabs::-webkit-scrollbar {
+    display: none;
+}
+
 .game-tab {
+    flex: 1 0 auto;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     background: none;
     border: none;
     cursor: pointer;
     color: var(--text-2);
     font-size: 14px;
     font-weight: 700;
-    padding: 10px 14px;
+    padding: 9px 14px;
     border-radius: var(--r-pill);
     transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
         box-shadow var(--dur) var(--ease);
@@ -3568,9 +3570,29 @@ a {
     padding: 0;
     border: none;
     background: transparent;
-    perspective: 720px;
     cursor: default;
+    transform: translate3d(0, 0, 0);
     transition: transform 0.24s var(--ease), opacity 0.25s var(--ease);
+    will-change: transform;
+}
+
+/* 收牌与洗牌阶段：卡牌聚拢叠放至舞台中央 */
+.draw-card.is-stacked {
+    z-index: calc(10 + var(--card-i, 0));
+    transform: translate3d(
+        calc(var(--gather-x, 0px) + var(--stack-off, 0px)),
+        calc(var(--gather-y, 0px) + var(--stack-off, 0px)),
+        0
+    );
+    transition: transform 0.42s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* 发牌阶段：从中央牌堆依次飞回各牌位 */
+.draw-card.is-dealing {
+    z-index: calc(30 - var(--card-i, 0));
+    transform: translate3d(0, 0, 0);
+    transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+    transition-delay: calc(var(--card-i, 0) * 65ms);
 }
 
 .draw-card.is-pickable {
@@ -3578,31 +3600,37 @@ a {
 }
 
 .draw-card.is-pickable:hover {
-    transform: translateY(-7px) scale(1.03);
+    transform: translate3d(0, -7px, 0) scale(1.03);
 }
 
 .draw-card.is-pickable:hover .draw-card-back {
     box-shadow: 0 12px 24px rgba(0, 0, 0, 0.36), 0 0 0 2px var(--accent-a);
 }
 
-.draw-card.is-shuffling {
-    animation: card-riffle 0.52s ease-in-out infinite;
-    animation-delay: calc(var(--card-i, 0) * 0.055s);
+.draw-card-motion {
+    display: block;
+    width: 100%;
+    height: 100%;
+    perspective: 720px;
 }
 
-@keyframes card-riffle {
+.draw-card.is-shuffling .draw-card-motion {
+    animation: card-deck-riffle 0.48s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+    animation-delay: calc(var(--card-i, 0) * 0.022s);
+}
+
+@keyframes card-deck-riffle {
     0%,
     100% {
-        transform: translate(0, 0) rotate(0deg);
+        transform: translate3d(0, 0, 0) rotate(0deg);
     }
-    25% {
-        transform: translate(10px, -8px) rotate(6deg) scale(0.96);
+    32% {
+        transform: translate3d(calc(var(--shuffle-dir, 1) * 48px), -8px, 0)
+            rotate(calc(var(--shuffle-dir, 1) * -9deg)) scale(0.98);
     }
-    55% {
-        transform: translate(-10px, 5px) rotate(-6deg) scale(1.03);
-    }
-    80% {
-        transform: translate(4px, -4px) rotate(2deg);
+    64% {
+        transform: translate3d(calc(var(--shuffle-dir, 1) * -6px), 4px, 0)
+            rotate(calc(var(--shuffle-dir, 1) * 3deg));
     }
 }
 
@@ -3657,6 +3685,11 @@ a {
     border-radius: 999px;
     background: rgba(0, 0, 0, 0.45);
     color: rgba(255, 255, 255, 0.9);
+    transition: opacity 0.18s var(--ease);
+}
+
+.draw-card.is-stacked .draw-card-num {
+    opacity: 0;
 }
 
 .draw-card-front {
@@ -3664,7 +3697,7 @@ a {
     padding: 10px 8px;
     text-align: center;
     gap: 6px;
-    background: var(--surface-1);
+    background: var(--modal-bg);
     border: 1.5px solid var(--border-strong);
     box-shadow: 0 10px 22px rgba(0, 0, 0, 0.24);
     color: var(--text-1);
@@ -3743,6 +3776,292 @@ a {
     text-align: center;
 }
 
+/* ---------- 手指游戏（入口预览 + 全屏空白多指触控舞台） ---------- */
+.finger-preview-graphic {
+    position: relative;
+    width: 196px;
+    height: 104px;
+}
+
+.fp-ring {
+    position: absolute;
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    border: 3.5px solid var(--fp-c, var(--accent-b));
+    box-shadow: 0 0 18px color-mix(in srgb, var(--fp-c, var(--accent-b)) 46%, transparent);
+}
+
+.fp-ring::after {
+    content: "";
+    position: absolute;
+    inset: 12px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--fp-c, var(--accent-b)) 42%, transparent);
+}
+
+.fp-ring-a {
+    --fp-c: #06b6d4;
+    left: 12px;
+    top: 26px;
+    animation: fp-float 2.6s ease-in-out infinite;
+}
+
+.fp-ring-b {
+    --fp-c: #f43f5e;
+    left: 71px;
+    top: 8px;
+    animation: fp-float 2.6s ease-in-out 0.4s infinite;
+}
+
+.fp-ring-c {
+    --fp-c: #f59e0b;
+    right: 12px;
+    top: 32px;
+    animation: fp-float 2.6s ease-in-out 0.8s infinite;
+}
+
+@keyframes fp-float {
+    0%,
+    100% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.07);
+    }
+}
+
+.finger-arena {
+    position: fixed;
+    inset: 0;
+    z-index: 160;
+    background: var(--bg);
+    overflow: hidden;
+    animation: modal-fade 0.18s var(--ease) both;
+}
+
+.finger-canvas {
+    position: absolute;
+    inset: 0;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.finger-center-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 24px;
+    pointer-events: none;
+    text-align: center;
+}
+
+.finger-watermark {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-3);
+    opacity: 0.78;
+}
+
+.finger-countdown {
+    position: relative;
+    width: 108px;
+    height: 108px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.finger-countdown-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+}
+
+.finger-countdown-track {
+    fill: none;
+    stroke: var(--border);
+    stroke-width: 5;
+}
+
+.finger-countdown-bar {
+    fill: none;
+    stroke: var(--accent-b);
+    stroke-width: 5;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.08s linear;
+}
+
+.finger-countdown-num {
+    font-family: var(--font-num);
+    font-size: 44px;
+    font-weight: 800;
+    color: var(--text-1);
+    line-height: 1;
+}
+
+.finger-done-badge {
+    margin: 0;
+    padding: 7px 16px;
+    border-radius: var(--r-pill);
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    color: var(--text-1);
+    font-size: 14px;
+    font-weight: 700;
+    box-shadow: var(--shadow-1);
+}
+
+.finger-error {
+    margin: 0;
+    max-width: 320px;
+    padding: 9px 14px;
+    border-radius: var(--r-sm);
+    background: var(--danger-bg);
+    border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+    color: var(--danger);
+    font-size: 13px;
+}
+
+.finger-ring {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 118px;
+    height: 118px;
+    margin-left: -59px;
+    margin-top: -59px;
+    pointer-events: none;
+    will-change: transform;
+}
+
+.finger-ring-halo,
+.finger-ring-outer,
+.finger-ring-core {
+    position: absolute;
+    border-radius: 50%;
+}
+
+.finger-ring-halo {
+    inset: 0;
+    border: 2.5px solid var(--finger-color, var(--accent-b));
+    opacity: 0;
+}
+
+.finger-ring-outer {
+    inset: 8px;
+    border: 5px solid var(--finger-color, var(--accent-b));
+    box-shadow: 0 0 22px color-mix(in srgb, var(--finger-color, var(--accent-b)) 56%, transparent),
+        inset 0 0 14px color-mix(in srgb, var(--finger-color, var(--accent-b)) 30%, transparent);
+    animation: finger-breathe 1.3s ease-in-out infinite;
+    transition: border-color 0.12s linear, box-shadow 0.12s linear, transform 0.14s var(--ease),
+        opacity 0.14s linear;
+}
+
+.finger-ring-core {
+    inset: 30px;
+    background: radial-gradient(
+        circle,
+        color-mix(in srgb, var(--finger-color, var(--accent-b)) 76%, #ffffff) 0%,
+        color-mix(in srgb, var(--finger-color, var(--accent-b)) 38%, transparent) 100%
+    );
+    transition: background 0.12s linear, transform 0.14s var(--ease), opacity 0.14s linear;
+}
+
+.finger-ring.is-jumping .finger-ring-outer {
+    animation: none;
+    transform: scale(1.13);
+    box-shadow: 0 0 32px color-mix(in srgb, var(--finger-color, var(--accent-b)) 82%, transparent),
+        inset 0 0 18px color-mix(in srgb, var(--finger-color, var(--accent-b)) 45%, transparent);
+}
+
+.finger-ring.is-jumping .finger-ring-core {
+    transform: scale(1.1);
+}
+
+.finger-ring.is-winner .finger-ring-outer {
+    animation: none;
+    transform: scale(1.16);
+    border-width: 6px;
+    box-shadow: 0 0 38px color-mix(in srgb, var(--finger-color, var(--accent-b)) 88%, transparent),
+        inset 0 0 20px color-mix(in srgb, var(--finger-color, var(--accent-b)) 48%, transparent);
+}
+
+.finger-ring.is-winner .finger-ring-core {
+    transform: scale(1.12);
+}
+
+.finger-ring.is-winner .finger-ring-halo {
+    animation: finger-winner-ripple 1.35s ease-out infinite;
+}
+
+/* 未被选中的圆环转为灰色 */
+.finger-ring.is-gray .finger-ring-outer {
+    animation: none;
+    border-color: rgba(148, 163, 184, 0.42);
+    box-shadow: none;
+    transform: scale(0.92);
+    opacity: 0.72;
+}
+
+.finger-ring.is-gray .finger-ring-core {
+    background: rgba(148, 163, 184, 0.22);
+    transform: scale(0.9);
+    opacity: 0.72;
+}
+
+.finger-ring.is-gray .finger-ring-halo {
+    animation: none;
+    opacity: 0;
+}
+
+@keyframes finger-breathe {
+    0%,
+    100% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.06);
+    }
+}
+
+@keyframes finger-winner-ripple {
+    0% {
+        transform: scale(0.92);
+        opacity: 0.85;
+    }
+    100% {
+        transform: scale(1.48);
+        opacity: 0;
+    }
+}
+
+.finger-hud {
+    position: absolute;
+    top: calc(14px + env(safe-area-inset-top));
+    right: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    z-index: 2;
+    pointer-events: none;
+}
+
+.finger-hud .btn {
+    pointer-events: auto;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
 /* ---------- 移动端 ---------- */
 @media (max-width: 767px) {
     .nav {
@@ -3776,13 +4095,24 @@ a {
         font-size: 13px;
     }
 
-    .theme-opt {
-        width: 30px;
+    .theme-toggle {
+        width: 36px;
+        height: 36px;
         padding: 0;
     }
 
-    .theme-opt-label {
+    .theme-toggle-label {
         display: none;
+    }
+
+    .game-tabs {
+        gap: 4px;
+        padding: 4px;
+    }
+
+    .game-tab {
+        padding: 8px 12px;
+        font-size: 13px;
     }
 
     .page {

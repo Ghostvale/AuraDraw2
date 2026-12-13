@@ -182,28 +182,22 @@ pub fn nav_bar(route: RwSignal<Route>, mode: RwSignal<ThemeMode>) -> impl IntoVi
                     </button>
                 </div>
 
-                <div class="theme-switcher" role="group" aria-label="切换主题">
-                    {ThemeMode::ALL
-                        .into_iter()
-                        .map(|t| {
-                            let label = format!("{}主题", t.name());
-                            view! {
-                                <button
-                                    type="button"
-                                    class="theme-opt"
-                                    class:active=move || mode.get() == t
-                                    title=label.clone()
-                                    aria-label=label
-                                    aria-pressed=move || if mode.get() == t { "true" } else { "false" }
-                                    on:click=move |_| mode.set(t)
-                                >
-                                    {theme_icon(t)}
-                                    <span class="theme-opt-label">{t.name()}</span>
-                                </button>
-                            }
-                        })
-                        .collect_view()}
-                </div>
+                <button
+                    type="button"
+                    class="theme-toggle"
+                    title=move || {
+                        let cur = mode.get();
+                        format!("当前：{}主题（点击切换至{}）", cur.name(), cur.next().name())
+                    }
+                    aria-label=move || {
+                        let cur = mode.get();
+                        format!("切换主题：当前{}，点击切换至{}", cur.name(), cur.next().name())
+                    }
+                    on:click=move |_| mode.update(|m| *m = m.next())
+                >
+                    {move || theme_icon(mode.get())}
+                    <span class="theme-toggle-label">{move || mode.get().name()}</span>
+                </button>
             </div>
         </nav>
     }

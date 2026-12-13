@@ -1,6 +1,17 @@
-//! 抽卡游戏组件：6 种经典卡牌背面样式、3D 翻牌渲染与弹窗式选项编辑器。
+//! 抽卡游戏组件：6 种经典卡牌背面样式、收牌/洗牌/发牌动画与 3D 翻牌渲染及弹窗选项编辑器。
 
 use leptos::prelude::*;
+
+/// 抽卡游戏阶段（收牌 -> 洗牌 -> 发牌 -> 选牌 -> 翻开揭晓）。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum CardPhase {
+    Idle,
+    Gathering,
+    Shuffling,
+    Dealing,
+    Picking,
+    Revealed { picked_idx: usize, reveal_all: bool },
+}
 
 /// 可选卡牌背面样式（扑克牌 / UNO / 三国杀 / 游戏王 / 小丑牌 / 库洛牌）。
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -198,61 +209,121 @@ fn card_back_svg(style: CardBackStyle) -> impl IntoView {
     }
 }
 
-/// 渲染单张可翻转的抽卡卡牌。
-#[allow(clippy::too_many_arguments)]
+/// 测量每张卡牌相对舞台网格中心的偏移 `(dx, dy)`，供收牌聚拢与发牌展开动画使用。
+pub fn measure_card_offsets(grid_ref: &NodeRef<leptos::html::Div>) -> Vec<(f64, f64)> {
+    let Some(grid) = grid_ref.get_untracked() else {
+        return Vec::new();
+    };
+    let grid_rect = grid.get_bounding_client_rect();
+    let cx = grid_rect.left() + grid_rect.width() * 0.5;
+    let cy = grid_rect.top() + grid_rect.height() * 0.5;
+    let children = grid.children();
+    let len = children.length();
+    let mut offsets = Vec::with_capacity(len as usize);
+    for i in 0..len {
+        if let Some(el) = children.item(i) {
+            let r = el.get_bounding_client_rect();
+            let dx = cx - (r.left() + r.width() * 0.5);
+            let dy = cy - (r.top() + r.height() * 0.5);
+            offsets.push((dx, dy));
+        }
+    }
+    offsets
+}
+
+/// 渲染常驻挂载的单张抽卡卡牌（DOM 节点跨阶段保持不销毁，保证收牌、洗牌、发牌与 3D 翻牌过渡连贯）。
 pub fn render_draw_card<F>(
     idx: usize,
-    label: String,
-    back_style: CardBackStyle,
-    shuffling: bool,
-    pickable: bool,
-    flipped: bool,
-    picked: bool,
-    dimmed: bool,
+    labels: Signal<Vec<String>>,
+    back_style: ReadSignal<CardBackStyle>,
+    card_phase: ReadSignal<CardPhase>,
+    card_offsets: ReadSignal<Vec<(f64, f64)>>,
     on_pick: F,
 ) -> impl IntoView
 where
-    F: Fn(usize) + 'static,
+    F: Fn(usize) + Copy + 'static,
 {
-    let back_cls = format!("draw-card-face draw-card-back {}", back_style.css_class());
-    let slot_style = format!("--card-i: {idx};");
-    let aria = if flipped {
-        format!("第 {} 张卡牌：{}", idx + 1, label)
-    } else if pickable {
-        format!("选择第 {} 张卡牌", idx + 1)
-    } else {
-        format!("第 {} 张卡牌（背面）", idx + 1)
+    let is_flipped = move || match card_phase.get() {
+        CardPhase::Revealed {
+            picked_idx,
+            reveal_all,
+        } => idx == picked_idx || reveal_all,
+        _ => false,
+    };
+    let is_picked = move || {
+        matches!(
+            card_phase.get(),
+            CardPhase::Revealed { picked_idx, .. } if idx == picked_idx
+        )
+    };
+    let is_dimmed = move || {
+        matches!(
+            card_phase.get(),
+            CardPhase::Revealed {
+                picked_idx,
+                reveal_all,
+            } if reveal_all && idx != picked_idx
+        )
     };
 
     view! {
         <button
             type="button"
             class="draw-card"
-            class:is-shuffling=shuffling
-            class:is-pickable=pickable
-            class:is-flipped=flipped
-            class:is-picked=picked
-            class:is-dimmed=dimmed
-            style=slot_style
-            disabled=!pickable
-            aria-label=aria
+            class:is-stacked=move || {
+                matches!(card_phase.get(), CardPhase::Gathering | CardPhase::Shuffling)
+            }
+            class:is-shuffling=move || card_phase.get() == CardPhase::Shuffling
+            class:is-dealing=move || card_phase.get() == CardPhase::Dealing
+            class:is-pickable=move || card_phase.get() == CardPhase::Picking
+            class:is-flipped=is_flipped
+            class:is-picked=is_picked
+            class:is-dimmed=is_dimmed
+            style=move || {
+                let (dx, dy) = card_offsets.get().get(idx).copied().unwrap_or((0.0, 0.0));
+                let dir = if idx.is_multiple_of(2) { -1 } else { 1 };
+                let stack_off = -(idx as f64) * 0.55;
+                format!(
+                    "--card-i: {idx}; --gather-x: {dx:.1}px; --gather-y: {dy:.1}px; --shuffle-dir: {dir}; --stack-off: {stack_off:.1}px;"
+                )
+            }
+            disabled=move || { card_phase.get() != CardPhase::Picking }
+            aria-label=move || {
+                let label = labels.get().get(idx).cloned().unwrap_or_default();
+                if is_flipped() {
+                    format!("第 {} 张卡牌：{label}", idx + 1)
+                } else if card_phase.get() == CardPhase::Picking {
+                    format!("选择第 {} 张卡牌", idx + 1)
+                } else {
+                    format!("第 {} 张卡牌（背面）", idx + 1)
+                }
+            }
             on:click=move |_| {
-                if pickable {
+                if card_phase.get_untracked() == CardPhase::Picking {
                     on_pick(idx);
                 }
             }
         >
-            <span class="draw-card-inner">
-                <span class=back_cls>
-                    {card_back_svg(back_style)}
-                    <span class="draw-card-num">{format!("#{}", idx + 1)}</span>
-                </span>
-                <span class="draw-card-face draw-card-front">
-                    <span class="draw-card-front-tag">
-                        {if picked { "已选中" } else { "未选中" }}
+            <span class="draw-card-motion">
+                <span class="draw-card-inner">
+                    <span class=move || {
+                        format!(
+                            "draw-card-face draw-card-back {}",
+                            back_style.get().css_class()
+                        )
+                    }>
+                        {move || card_back_svg(back_style.get())}
+                        <span class="draw-card-num">{format!("#{}", idx + 1)}</span>
                     </span>
-                    <span class="draw-card-front-label">{label}</span>
-                    <span class="draw-card-front-idx">{format!("#{}", idx + 1)}</span>
+                    <span class="draw-card-face draw-card-front">
+                        <span class="draw-card-front-tag">
+                            {move || if is_picked() { "已选中" } else { "未选中" }}
+                        </span>
+                        <span class="draw-card-front-label">
+                            {move || labels.get().get(idx).cloned().unwrap_or_default()}
+                        </span>
+                        <span class="draw-card-front-idx">{format!("#{}", idx + 1)}</span>
+                    </span>
                 </span>
             </span>
         </button>
@@ -356,7 +427,7 @@ where
                                                 class="wheel-opt-del"
                                                 title="删除此项"
                                                 aria-label="删除此项"
-                                                disabled=move || card_rows.get().len() <= 2
+                                                disabled=move || { card_rows.get().len() <= 2 }
                                                 on:click=move |_| {
                                                     set_card_rows.update(|list| {
                                                         if list.len() > 2 {
@@ -379,7 +450,7 @@ where
                                 <button
                                     type="button"
                                     class="btn btn-ghost btn-sm"
-                                    disabled=move || card_rows.get().len() >= 12
+                                    disabled=move || { card_rows.get().len() >= 12 }
                                     on:click=move |_| {
                                         let id = next_id.get_untracked();
                                         next_id.set(id + 1);
