@@ -181,6 +181,31 @@ fn preview_text(text: &str) -> String {
     format!("原始响应：{preview}")
 }
 
+/// 将非 2xx 网关 / WAF 响应转换为可读中文诊断（特别识别 Cloudflare 自定义域名 403 质询/拦截）。
+fn describe_http_status_error(status: reqwest::StatusCode, text: &str) -> String {
+    if status.as_u16() == 403 {
+        let lower = text.to_ascii_lowercase();
+        if lower.contains("just a moment")
+            || lower.contains("cf-chl")
+            || lower.contains("cloudflare")
+            || lower.contains("1010")
+            || lower.contains("attention required")
+            || lower.contains("<!doctype html")
+            || lower.contains("<html")
+        {
+            return "请求 /api/random 被 Cloudflare 安全策略拦截（HTTP 403）。\
+                    若绑定了自定义域名，请在 Cloudflare 控制台（安全性 → 机器人 / WAF）\
+                    关闭 Bot Fight Mode，或为路径 /api/random 添加 WAF 跳过规则。"
+                .to_string();
+        }
+    }
+    format!(
+        "随机数服务返回异常状态 HTTP {}。{} 请稍后重试。",
+        status,
+        preview_text(text)
+    )
+}
+
 /// 向代理端点发送 JSON-RPC 请求并解析 Signed 响应。
 ///
 /// 带 25s 超时（reqwest `RequestBuilder::timeout`，wasm 端内部用 AbortController
@@ -263,11 +288,7 @@ where
 
     // 非 2xx：多为部署 / 网关层问题，响应体一般不是可解析的 JSON-RPC
     if !status.is_success() {
-        return Err(anyhow!(
-            "随机数服务返回异常状态 HTTP {}。{} 请稍后重试。",
-            status,
-            preview_text(&text)
-        ));
+        return Err(anyhow!("{}", describe_http_status_error(status, &text)));
     }
 
     let rpc_res: JsonRpcResponse<SignedRandomResult<D>> =
@@ -1280,5 +1301,23 @@ mod tests {
             "2026-08-09 12:00:00"
         );
         assert_eq!(format_completion_time(""), "");
+    }
+
+    /// 验证 Cloudflare 403 质询页 / Error 1010 能输出明确排查指引。
+    #[test]
+    fn test_describe_http_status_error() {
+        let cf_challenge = "<!DOCTYPE html><title>Just a moment...</title>";
+        let msg = describe_http_status_error(reqwest::StatusCode::FORBIDDEN, cf_challenge);
+        assert!(msg.contains("Cloudflare 安全策略拦截（HTTP 403）"));
+        assert!(msg.contains("Bot Fight Mode"));
+
+        let cf_1010 = "error code: 1010";
+        let msg_1010 = describe_http_status_error(reqwest::StatusCode::FORBIDDEN, cf_1010);
+        assert!(msg_1010.contains("HTTP 403"));
+        assert!(msg_1010.contains("/api/random"));
+
+        let other = describe_http_status_error(reqwest::StatusCode::BAD_GATEWAY, "gateway down");
+        assert!(other.contains("502"));
+        assert!(other.contains("gateway down"));
     }
 }

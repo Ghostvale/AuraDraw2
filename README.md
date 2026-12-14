@@ -96,7 +96,7 @@ cargo test        # 原生：API 模型/校验/大乐透参数与格式化等纯
    （**Workers & Pages → 你的项目 → Custom domains**）。
 
 > `functions/api/random.js` 会被 Pages Functions 自动识别为 `/api/random`，
-> `dist/_headers` 由 trunk 自动生成（wasm MIME 类型保险），无需额外配置。
+> `public/_headers`、`public/manifest.webmanifest` 与 `public/404.html` 已在 `index.html` 通过 `data-trunk rel="copy-file"` 自动拷入 `dist/`。
 
 ### 方式 B：wrangler 直接上传（最快，无需在 CF 上编译 Rust）
 
@@ -118,7 +118,8 @@ wrangler pages deploy dist --project-name auradraw
 - [ ] `RANDOM_ORG_API_KEY` 已配置在 Cloudflare 项目环境变量（**不要**写进代码或前端）；
 - [ ] 部署后验证：`curl -X POST https://你的域名/api/random -H 'content-type: application/json' -d '{"jsonrpc":"2.0","method":"generateSignedIntegers","params":{"n":1,"min":1,"max":100,"replacement":true,"base":10},"id":1}'`
       应返回带 `signature` 的 JSON-RPC 响应；
-- [ ] 建议配置 **Rate Limiting**，防公网 `/api/random` 被刷。
+- [ ] 建议配置 **Rate Limiting**，防公网 `/api/random` 被刷；
+- [ ] 若绑定了开启 Cloudflare 代理的**自定义域名**，请在该域名的 Cloudflare 控制台关闭 **Bot Fight Mode**（或添加 WAF 自定义跳过规则对路径 `/api/random` 放行），避免 `POST /api/random` 被拦截返回 `403 Just a moment...`。
 
 ### ⚠️ License 合规
 

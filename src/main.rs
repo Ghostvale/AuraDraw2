@@ -8,6 +8,9 @@ use leptos::prelude::*;
 fn main() {
     // 把 Rust panic（含位置与堆栈）打印到浏览器控制台，便于排查。
     console_error_panic_hook::set_once();
+    if let Some(boot) = document().get_element_by_id("app-boot") {
+        boot.remove();
+    }
     mount_to_body(App);
 }
 

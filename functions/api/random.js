@@ -18,11 +18,21 @@ const RETRY_DELAYS_MS = [350, 850]; // 最多 3 次尝试（首次 + 2 次重试
 export async function onRequestPost(context) {
   const { request, env } = context;
 
-  // 同源校验：阻止第三方站点盗刷 API Key 配额
+  // 同源校验：阻止第三方站点盗刷 API Key 配额（兼容自定义域名 Flexible SSL 与反向代理 X-Forwarded-Host）
+  const secFetchSite = request.headers.get("sec-fetch-site");
+  if (secFetchSite === "cross-site") {
+    return json({ error: "forbidden origin" }, 403);
+  }
   const origin = request.headers.get("origin");
-  if (origin) {
+  if (origin && origin !== "null") {
     try {
-      if (new URL(origin).origin !== new URL(request.url).origin) {
+      const originHost = new URL(origin).host;
+      const forwardedHost = request.headers
+        .get("x-forwarded-host")
+        ?.split(",")[0]
+        ?.trim();
+      const reqHost = forwardedHost || new URL(request.url).host;
+      if (originHost !== reqHost) {
         return json({ error: "forbidden origin" }, 403);
       }
     } catch {
@@ -64,7 +74,8 @@ export async function onRequestPost(context) {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "user-agent": "AuraDraw2/1.0 (+Cloudflare-Pages)",
+          accept: "application/json",
+          "user-agent": "AuraDraw/1.0",
         },
         body: payload,
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
@@ -97,6 +108,20 @@ export async function onRequestPost(context) {
           { error: `RANDOM.ORG 上游返回 HTTP ${upstream.status}` },
           502,
         );
+      }
+
+      if (!upstream.ok && !isJsonRpcPayload(text)) {
+        console.error("[api/random] upstream non-json rejection", {
+          status: upstream.status,
+          cfRay: upstream.headers.get("cf-ray"),
+          preview: text.slice(0, 120),
+          elapsedMs: Date.now() - startedAt,
+        });
+        const msg =
+          upstream.status === 403
+            ? "上游 RANDOM.ORG 拒绝了当前边缘节点请求 (HTTP 403)"
+            : `RANDOM.ORG 上游返回异常响应 (HTTP ${upstream.status})`;
+        return json({ error: msg }, 502);
       }
 
       return new Response(text, {
@@ -134,6 +159,19 @@ export async function onRequestPost(context) {
     elapsedMs: Date.now() - startedAt,
   });
   return json({ error: `上游服务异常 (HTTP ${lastStatus})` }, 502);
+}
+
+function isJsonRpcPayload(text) {
+  try {
+    const parsed = JSON.parse(text);
+    return Boolean(
+      parsed &&
+        typeof parsed === "object" &&
+        ("result" in parsed || "error" in parsed),
+    );
+  } catch {
+    return false;
+  }
 }
 
 function sleep(ms) {

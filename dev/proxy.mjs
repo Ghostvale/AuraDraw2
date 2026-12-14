@@ -19,6 +19,19 @@ const RETRY_DELAYS_MS = [350, 850];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function isJsonRpcPayload(text) {
+  try {
+    const parsed = JSON.parse(text);
+    return Boolean(
+      parsed &&
+        typeof parsed === "object" &&
+        ("result" in parsed || "error" in parsed),
+    );
+  } catch {
+    return false;
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && req.url === "/healthz") {
     res.writeHead(200, { "content-type": "application/json" });
@@ -72,7 +85,8 @@ const server = http.createServer(async (req, res) => {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "user-agent": "AuraDraw2/1.0 (+Dev-Proxy)",
+          accept: "application/json",
+          "user-agent": "AuraDraw/1.0",
         },
         body: payload,
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
@@ -89,6 +103,15 @@ const server = http.createServer(async (req, res) => {
       if (upstream.status >= 500) {
         res.writeHead(502, { "content-type": "application/json" });
         res.end(JSON.stringify({ error: `RANDOM.ORG 上游返回 HTTP ${upstream.status}` }));
+        return;
+      }
+      if (!upstream.ok && !isJsonRpcPayload(text)) {
+        const msg =
+          upstream.status === 403
+            ? "上游 RANDOM.ORG 拒绝了当前节点请求 (HTTP 403)"
+            : `RANDOM.ORG 上游返回异常响应 (HTTP ${upstream.status})`;
+        res.writeHead(502, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: msg }));
         return;
       }
       res.writeHead(upstream.status, {

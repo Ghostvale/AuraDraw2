@@ -1,7 +1,9 @@
 [build]
 target = "index.html"
-# 关闭 trunk 注入的 CSP meta（Google Fonts 样式/字体加载更省心）
+# 关闭 trunk 注入的 CSP meta（允许按需延迟加载外部字体样式）
 disable_csp = true
+# 关闭子资源完整性（SRI）属性，避免 Cloudflare 自定义域名边缘压缩/改写或 iOS WebView 预加载校验不匹配导致白屏
+no_sri = true
 
 [serve]
 address = "127.0.0.1"

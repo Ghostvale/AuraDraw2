@@ -24,6 +24,14 @@ UPSTREAM_TIMEOUT = 9  # 秒
 RETRY_DELAYS = (0.35, 0.85)
 
 
+def is_json_rpc_payload(raw_bytes):
+    try:
+        parsed = json.loads(raw_bytes.decode("utf-8"))
+        return isinstance(parsed, dict) and ("result" in parsed or "error" in parsed)
+    except Exception:
+        return False
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/healthz":
@@ -57,7 +65,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 data=encoded,
                 headers={
                     "content-type": "application/json",
-                    "user-agent": "AuraDraw2/1.0 (+Dev-Proxy)",
+                    "accept": "application/json",
+                    "user-agent": "AuraDraw/1.0",
                 },
                 method="POST",
             )
@@ -78,6 +87,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     continue
                 if err.code >= 500:
                     return self._json(502, {"error": f"RANDOM.ORG 上游返回 HTTP {err.code}"})
+                if not is_json_rpc_payload(body):
+                    msg = (
+                        "上游 RANDOM.ORG 拒绝了当前节点请求 (HTTP 403)"
+                        if err.code == 403
+                        else f"RANDOM.ORG 上游返回异常响应 (HTTP {err.code})"
+                    )
+                    return self._json(502, {"error": msg})
                 self.send_response(err.code)
                 self.send_header("content-type", "application/json")
                 self.send_header("cache-control", "no-store")
