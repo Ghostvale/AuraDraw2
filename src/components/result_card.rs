@@ -356,7 +356,7 @@ fn coin_face_inner(side: Option<i64>, compact: bool, coin_style: CoinStyle) -> i
                     coin_motif_svg(CoinStyle::BronzeCash).into_any()
                 } else {
                     view! {
-                        <span class="coin-cash-char cash-top">"?"</span>
+                        <span class="coin-cash-char cash-top">"铜"</span>
                         {(!compact).then(|| view! { <span class="coin-cash-char cash-bottom">"钱"</span> })}
                     }
                     .into_any()

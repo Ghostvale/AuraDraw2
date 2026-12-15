@@ -1,29 +1,33 @@
-# AuraDraw2 · 大气真随机数
+# AuraDraw2 · 大气真随机数（v1.0.0）
 
-基于 **Rust + Leptos 0.8（CSR）+ Trunk** 的网页应用：通过 RANDOM.ORG Signed API
-获取**大气噪声真随机数**，每次生成附带数字签名，展示在结果卡片上，
-任何人都可用官方公钥验证结果确实来自 RANDOM.ORG（真实性与不可抵赖）。
+基于 **Rust (Edition 2024) + Leptos 0.8（CSR / WASM）+ Trunk + 原生 CSS** 的大气真随机数 Web 应用。全站零伪随机，所有结果 100% 经由同源代理调用 **RANDOM.ORG Signed API (Release 4)** 生成，并附带可公开验证的数字签名，确保真实性与不可抵赖。
 
-## 功能
+> 版本变更记录见 [CHANGELOG.md](./CHANGELOG.md)。
 
-- **首页**：渐变标题 + 大气随机数说明 + 两个功能入口 + 特性说明
-- **随机数**：输入最小值/最大值 → 生成一个真随机数（大号渐变数字 + 签名），
-  可继续点击「生成」追加，最新结果置顶显示
-- **游戏**：体彩 · 超级大乐透 / 七星彩 · 单注
-  - 大乐透：前区 5 个 1–35 不重复 + 后区 2 个 1–12 不重复，展示时前后区各升序排序；
-  - 七星彩：前区 6 位 0–9（可重复、按位排列）+ 后区 1 个 0–14；
-  号码以彩色球展示，卡片头部带游戏标识徽章，一次生成一注
-- **主题**：深色 / 浅色一键切换（导航栏图标按钮，localStorage 记忆），
-  响应式适配手机 / PC
-- **签名卡片**：右下角展示签名（截断显示），可展开查看完整内容、一键复制
+## v1.0.0 功能一览
+
+- **首页**：极光品牌视觉 + 大气真随机数说明 + 三大模块入口（随机数 / 彩票 / 游戏）
+- **随机数**：自定义最小值/最大值生成真随机数，配极光熵源采样动画弹窗（可随时跳过），最新结果置顶展示
+- **彩票（体彩单注）**：
+  - **超级大乐透**：前区 5 个 `1–35` 不重复 + 后区 2 个 `1–12` 不重复（前后区升序、不补前导零），配双区玻璃摇奖舱逐球揭晓动画
+  - **七星彩**：前区 6 位 `0–9`（可重复、按位排列）+ 后区 1 个 `0–14`
+- **趣味游戏（5 款）**：
+  - **骰子**：1–6 颗六面骰，支持 2D / 3D 切换、手握骰盅摇骰动画、单面顶视结果与点数合计
+  - **硬币**：1 / 3 / 5 枚，支持 7 种币面（经典 / 人民币 / 美元 / 欧元 / 银元 / 古铜币 / 筹码）、2D / 3D 切换与弹抛动画
+  - **幸运转盘**：自定义 2–12 项与 1–10 权重（实时概率展示、不足 5 项自动展开），支持 5 套转盘样式（极光 / 嘉年华 / 霓虹 / 马卡龙 / 国风）
+  - **抽卡**：真随机无放回全排列洗牌，「收牌 → 洗牌 → 发牌」三段动画，支持 6 种经典卡背（扑克牌 / UNO / 三国杀 / 游戏王 / 小丑牌 / 库洛牌）与自定义 2–12 项
+  - **手指**：全屏多指触控决胜，2 指及以上自动 3 秒倒计时，由真随机结果选出唯一获胜手指
+- **三套主题**：暗夜 / 浅色 / 水墨丹青单按钮循环切换（`localStorage` 记忆，首屏无闪烁），响应式适配手机与桌面端
+- **数字签名卡片**：每条记录均带本地化完成时间与签名摘要，支持展开完整签名与一键复制，各玩法历史独立管理
+- **PWA / iOS 主屏幕支持**：支持 iPhone「添加到主屏幕」独立全屏运行，内置 PNG 桌面图标、零阻塞首屏加载与跨版本缓存自愈
 
 ## 技术栈
 
 | 组件 | 选择 |
 |---|---|
-| 前端 | Rust + Leptos 0.8（CSR，wasm ~870KB），原生 CSS |
+| 前端 | Rust (Edition 2024) + Leptos 0.8（CSR / WASM，release 体积优化），原生 CSS |
 | 构建 | Trunk（`trunk build --release` → `dist/`） |
-| 字体 | Noto Sans SC 经 Google Fonts 按需加载（unicode-range 自动子集化，无需本地字体） |
+| 字体 | 首屏零阻塞，挂载完成后异步按需加载 `Space Grotesk` / `Noto Sans SC` / `Noto Serif SC` |
 | 随机数 | RANDOM.ORG Signed API（Release 4，`generateSignedIntegers` / `generateSignedIntegerSequences`） |
 | 密钥 | **只存在于服务端**：Cloudflare Pages Function（`functions/api/random.js`）从环境变量注入 |
 | 部署 | Cloudflare Pages（静态托管 + Pages Function） |
@@ -137,16 +141,19 @@ and testing only"），**仅限开发/测试**。正式公开上线请购买付�
 
 ```
 src/
-  main.rs            入口（wasm 挂载，含 panic hook 便于排查）
-  app.rs             hash 路由 + 主题状态 + 导航布局
-  pages/             首页 / 随机数 / 游戏
-  components/        导航栏 / 结果卡片（号码球 + 游戏徽章 + 签名截断·展开·复制）
+  main.rs            入口（wasm 挂载，含 panic hook 与首屏加载环清理）
+  app.rs             hash 路由 + 三主题状态 + 极光背景与导航布局
+  theme.rs           暗夜 / 浅色 / 水墨丹青主题状态与持久化
+  pages/             首页 / 随机数 / 彩票 / 趣味游戏
+  components/        导航栏 / 结果卡片 / 随机数采样 / 摇奖舱 / 骰盅与抛币 / 抽卡 / 手指游戏
   util/
-    random_signed.rs RANDOM.ORG Signed API 客户端（serde 模型 + 异步，可原生单测）
+    random_signed.rs RANDOM.ORG Signed API 客户端（serde 模型 + 异步 + 玩法纯逻辑，可原生单测）
     clipboard.rs     wasm 剪贴板封装
-styles/main.css     全部样式（CSS 变量主题 + 响应式媒体查询）
+styles/main.css     全部样式（三主题 CSS 变量 + 动效 + 响应式媒体查询）
+public/             静态资源（favicon.svg / apple-touch-icon.png / icon-*.png / manifest / _headers / 404.html）
 functions/api/random.js  Cloudflare Pages Function（/api/random）
 dev/proxy.mjs       本地开发代理（node）
 dev/proxy.py        本地开发代理（python）
+CHANGELOG.md        版本更新日志（语义化版本 x.x.x）
 wrangler.toml       Cloudflare Pages 部署配置
 ```
