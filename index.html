@@ -2,6 +2,9 @@
 <html lang="zh-CN" data-theme="dark">
     <head>
         <meta charset="utf-8" />
+        <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+        <meta http-equiv="Pragma" content="no-cache" />
+        <meta http-equiv="Expires" content="0" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="theme-color" content="#05060d" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -77,6 +80,14 @@
                 font-size: 14px;
                 opacity: 0.76;
             }
+            .boot-detail {
+                margin: 0;
+                max-width: 320px;
+                font-size: 11px;
+                line-height: 1.5;
+                opacity: 0.56;
+                word-break: break-word;
+            }
             .boot-btn {
                 padding: 8px 18px;
                 border-radius: 999px;
@@ -110,25 +121,89 @@
         <div id="app-boot" role="status" aria-live="polite">
             <div class="boot-ring" aria-hidden="true"></div>
             <p id="app-boot-msg" class="boot-text">正在加载 AuraDraw…</p>
+            <p id="app-boot-detail" class="boot-detail" hidden></p>
             <button id="app-boot-retry" class="boot-btn" type="button" hidden>重新加载</button>
         </div>
         <script>
             (function () {
                 var mounted = false;
+                var reloading = false;
                 var retryBtn = document.getElementById("app-boot-retry");
                 var msgEl = document.getElementById("app-boot-msg");
+                var detailEl = document.getElementById("app-boot-detail");
 
+                function describeFailure(ev) {
+                    if (!ev) return "";
+                    var t = ev.target;
+                    if (t && t !== window && t !== document) {
+                        var url = t.src || t.href || "";
+                        if (url) return (t.tagName || "RES") + ": " + url;
+                    }
+                    if (ev.reason) {
+                        return String(ev.reason && ev.reason.message ? ev.reason.message : ev.reason);
+                    }
+                    if (ev.message) return String(ev.message);
+                    return "";
+                }
+
+                // iOS 主屏幕 Web App（standalone）中 location.replace 易复用旧快照；
+                // 改用缓存清理 + location.href 携带时间戳强制走网络重新加载。
                 function hardReload() {
-                    location.replace(
-                        location.pathname + "?v=" + Date.now() + (location.hash || "")
-                    );
+                    if (reloading) return;
+                    reloading = true;
+                    if (msgEl) msgEl.textContent = "正在重新加载…";
+                    if (retryBtn) retryBtn.disabled = true;
+                    var freshUrl =
+                        location.origin +
+                        location.pathname +
+                        "?v=" +
+                        Date.now() +
+                        (location.hash || "");
+                    var tasks = [];
+                    try {
+                        if (window.caches && caches.keys) {
+                            tasks.push(
+                                caches.keys().then(function (keys) {
+                                    return Promise.all(
+                                        keys.map(function (k) {
+                                            return caches.delete(k);
+                                        })
+                                    );
+                                })
+                            );
+                        }
+                        if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+                            tasks.push(
+                                navigator.serviceWorker.getRegistrations().then(function (regs) {
+                                    return Promise.all(
+                                        regs.map(function (r) {
+                                            return r.unregister();
+                                        })
+                                    );
+                                })
+                            );
+                        }
+                    } catch (_) {}
+                    var go = function () {
+                        window.location.href = freshUrl;
+                    };
+                    if (tasks.length) {
+                        Promise.race([
+                            Promise.all(tasks).catch(function () {}),
+                            new Promise(function (resolve) {
+                                setTimeout(resolve, 300);
+                            }),
+                        ]).then(go);
+                    } else {
+                        go();
+                    }
                 }
                 if (retryBtn) {
                     retryBtn.addEventListener("click", hardReload);
                 }
 
                 function onBootFailure(ev) {
-                    if (mounted || !document.getElementById("app-boot")) return;
+                    if (mounted || reloading || !document.getElementById("app-boot")) return;
                     var t = ev && ev.target;
                     if (t && t !== window && t !== document) {
                         var tag = t.tagName;
@@ -147,11 +222,24 @@
                     if (msgEl) {
                         msgEl.textContent = "资源加载失败或版本已更新，请点击重新加载";
                     }
-                    if (retryBtn) retryBtn.hidden = false;
+                    var detail = describeFailure(ev);
+                    if (detailEl && detail) {
+                        detailEl.textContent = detail.slice(0, 140);
+                        detailEl.hidden = false;
+                    }
+                    if (retryBtn) {
+                        retryBtn.disabled = false;
+                        retryBtn.hidden = false;
+                    }
                 }
 
                 window.addEventListener("error", onBootFailure, true);
                 window.addEventListener("unhandledrejection", onBootFailure);
+                window.addEventListener("pageshow", function (ev) {
+                    if (ev && ev.persisted && !mounted && document.getElementById("app-boot")) {
+                        hardReload();
+                    }
+                });
 
                 var slowTimer = setTimeout(function () {
                     if (!mounted && document.getElementById("app-boot")) {

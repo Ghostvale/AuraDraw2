@@ -2,6 +2,15 @@
 
 本项目遵循 [语义化版本（Semantic Versioning）](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PATCH`（`x.x.x`）规则。
 
+## [1.1.0] - 2026-12-16
+
+### 新增
+- **全站结果卡片单条删除**：随机数、彩票与 5 款趣味游戏页的每张结果卡片底部均新增「删除」按钮，支持删除单条记录并保留其余卡片原有 `#` 序号（新生成结果顺延递增、避免序号重复）。
+- **单页彩票生成与自选号码**：彩票结果区新增「生成彩票」按钮，可将当前已生成的结果按彩种自动分页汇总为单页票面（例如 2 注大乐透 + 1 注七星彩自动分为 2 页，第 1 页展示 2 注大乐透、第 2 页展示 1 注七星彩），支持翻页、复制本页号码、票面单注移除，并支持在票面内直接添加大乐透或七星彩自选号码。
+
+### 修复
+- **iOS 主屏幕 Web App 刷新失效修复**：加强 `public/_headers` 与 `index.html` 对 HTML 入口的 `no-cache, no-store, must-revalidate` 防缓存策略；将启动失败重试改为清理 CacheStorage / Service Worker 后使用 `location.href` 携带时间戳强刷（避免 iOS standalone `WKWebView` 下 `location.replace` 复用旧快照），补充 `pageshow` 恢复检测并在启动失败时展示具体错误诊断信息。
+
 ## [1.0.0] - 2026-12-15
 
 首个正式版本发布。全站所有随机结果 100% 经由同源代理调用 **RANDOM.ORG Signed API (Release 4)** 生成，并附带可公开验证的数字签名。

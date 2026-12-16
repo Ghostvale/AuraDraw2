@@ -9,13 +9,14 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
+use crate::components::lottery_ticket::lottery_ticket_modal;
 use crate::components::lotto_stage::{DrawPhase, LottoStageState, lotto_stage_modal};
 use crate::components::result_card::{
     CardData, CardVisual, LottoBalls, SignatureItem, result_card,
 };
 use crate::util::random_signed::{
-    format_lotto, format_qixing, generate_signed_lotto, generate_signed_qixing, lotto_balls,
-    qixing_balls,
+    LotteryKind, TicketEntry, format_lotto, format_qixing, generate_signed_lotto,
+    generate_signed_qixing, lotto_balls, qixing_balls,
 };
 use crate::util::sleep_ms;
 
@@ -70,8 +71,40 @@ pub fn LotteryPage() -> impl IntoView {
     let (error, set_error) = signal(None::<String>);
     let (loading, set_loading) = signal(false);
     let (cards, set_cards) = signal(Vec::<CardData>::new());
+    // 单调递增序号：单条删除后保留其余卡片 `#N`，新生成结果继续顺延；清空时重置为 1。
+    let next_index = RwSignal::new(1usize);
+    let (ticket_open, set_ticket_open) = signal(false);
+    let (ticket_entries, set_ticket_entries) = signal(Vec::<TicketEntry>::new());
+    let next_ticket_id = RwSignal::new(1usize);
     let (stage, set_stage) = signal(LottoStageState::default());
     let skip_anim = RwSignal::new(false);
+
+    let open_ticket = move |_| {
+        let mut list = cards.get_untracked();
+        // 结果列表为新结果置顶，生成票面时按原始 `#` 序号正序排列
+        list.sort_by_key(|c| c.index);
+        let mut entries = Vec::with_capacity(list.len());
+        let mut id = next_ticket_id.get_untracked();
+        for c in list {
+            let Some(kind) = LotteryKind::from_badge(&c.badge) else {
+                continue;
+            };
+            if let CardVisual::Lotto(b) = c.visual {
+                entries.push(TicketEntry {
+                    id,
+                    kind,
+                    front: b.front,
+                    back: b.back,
+                    manual: false,
+                    source_index: Some(c.index),
+                });
+                id += 1;
+            }
+        }
+        next_ticket_id.set(id);
+        set_ticket_entries.set(entries);
+        set_ticket_open.set(true);
+    };
 
     let start = move || {
         if loading.get() {
@@ -151,10 +184,12 @@ pub fn LotteryPage() -> impl IntoView {
                         });
 
                         set_cards.update(|cs| {
+                            let idx = next_index.get_untracked();
+                            next_index.set(idx + 1);
                             cs.insert(
                                 0,
                                 CardData {
-                                    index: cs.len() + 1,
+                                    index: idx,
                                     headline,
                                     meta,
                                     signatures: vec![SignatureItem {
@@ -188,10 +223,12 @@ pub fn LotteryPage() -> impl IntoView {
                     let (front, back) = qixing_balls(&resp);
                     let (headline, meta) = format_qixing(&resp);
                     set_cards.update(|cs| {
+                        let idx = next_index.get_untracked();
+                        next_index.set(idx + 1);
                         cs.insert(
                             0,
                             CardData {
-                                index: cs.len() + 1,
+                                index: idx,
                                 headline,
                                 meta,
                                 signatures: vec![SignatureItem {
@@ -289,6 +326,7 @@ pub fn LotteryPage() -> impl IntoView {
                                 disabled=move || loading.get()
                                 on:click=move |_| {
                                     set_cards.set(Vec::new());
+                                    next_index.set(1);
                                     set_stage.set(LottoStageState::default());
                                 }
                             >
@@ -305,6 +343,13 @@ pub fn LotteryPage() -> impl IntoView {
             </div>
 
             {lotto_stage_modal(stage, set_stage, skip_anim)}
+            {lottery_ticket_modal(
+                ticket_open,
+                set_ticket_open,
+                ticket_entries,
+                set_ticket_entries,
+                next_ticket_id,
+            )}
 
             {move || if cards.get().is_empty() {
                 view! {
@@ -320,6 +365,13 @@ pub fn LotteryPage() -> impl IntoView {
                             <p class="results-count">
                                 "生成结果 · " <b>{move || cards.get().len().to_string()}</b> " 注"
                             </p>
+                            <button
+                                class="btn btn-primary btn-sm"
+                                type="button"
+                                on:click=open_ticket
+                            >
+                                "生成彩票"
+                            </button>
                         </div>
                         {move || (0..cards.get().len()).map(move |i| result_card(cards, set_cards, i)).collect_view()}
                     </div>

@@ -916,6 +916,145 @@ pub fn wheel_target_angle(prev_angle: f64, winner_index: usize, count: usize) ->
     prev_angle + 5.0 * 360.0 + delta
 }
 
+// ==========================================
+// 4. 彩票生成页（分页分组 + 自选号码校验）
+// ==========================================
+
+/// 彩票彩种枚举（用于单页彩票按彩种分页归类）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LotteryKind {
+    Lotto,
+    Qixing,
+}
+
+impl LotteryKind {
+    pub const ALL: [LotteryKind; 2] = [LotteryKind::Lotto, LotteryKind::Qixing];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            LotteryKind::Lotto => "超级大乐透",
+            LotteryKind::Qixing => "七星彩",
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            LotteryKind::Lotto => "体彩 · 超级大乐透",
+            LotteryKind::Qixing => "体彩 · 七星彩",
+        }
+    }
+
+    pub fn from_badge(badge: &str) -> Option<Self> {
+        match badge {
+            "超级大乐透" => Some(LotteryKind::Lotto),
+            "七星彩" => Some(LotteryKind::Qixing),
+            _ => None,
+        }
+    }
+}
+
+/// 彩票票面中的单注记录（支持来自真随机结果或用户自选）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TicketEntry {
+    pub id: usize,
+    pub kind: LotteryKind,
+    pub front: Vec<i64>,
+    pub back: Vec<i64>,
+    pub manual: bool,
+    pub source_index: Option<usize>,
+}
+
+/// 单页彩票（同一彩种归为一页）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TicketPage {
+    pub kind: LotteryKind,
+    pub entries: Vec<TicketEntry>,
+}
+
+/// 按彩种将注单分组为多页（超级大乐透优先，其次七星彩；空彩种不生成页）。
+pub fn group_ticket_pages(entries: &[TicketEntry]) -> Vec<TicketPage> {
+    LotteryKind::ALL
+        .into_iter()
+        .filter_map(|kind| {
+            let group: Vec<TicketEntry> =
+                entries.iter().filter(|e| e.kind == kind).cloned().collect();
+            if group.is_empty() {
+                None
+            } else {
+                Some(TicketPage {
+                    kind,
+                    entries: group,
+                })
+            }
+        })
+        .collect()
+}
+
+/// 校验自选超级大乐透号码（前区 5 个 1–35 不重复、后区 2 个 1–12 不重复），返回升序排列结果。
+pub fn validate_custom_lotto(front: &[i64], back: &[i64]) -> Result<(Vec<i64>, Vec<i64>)> {
+    if front.len() != 5 {
+        return Err(anyhow!("超级大乐透前区需选择 5 个号码。"));
+    }
+    if back.len() != 2 {
+        return Err(anyhow!("超级大乐透后区需选择 2 个号码。"));
+    }
+    let mut f = front.to_vec();
+    let mut b = back.to_vec();
+    f.sort_unstable();
+    b.sort_unstable();
+    if f.iter().any(|&n| !(1..=35).contains(&n)) || f.windows(2).any(|w| w[0] == w[1]) {
+        return Err(anyhow!("前区号码须为 1–35 之间且不可重复。"));
+    }
+    if b.iter().any(|&n| !(1..=12).contains(&n)) || b.windows(2).any(|w| w[0] == w[1]) {
+        return Err(anyhow!("后区号码须为 1–12 之间且不可重复。"));
+    }
+    Ok((f, b))
+}
+
+/// 校验自选七星彩号码（前区 6 位 0–9 可重复保序、后区 1 个 0–14）。
+pub fn validate_custom_qixing(front: &[i64], back: &[i64]) -> Result<(Vec<i64>, Vec<i64>)> {
+    if front.len() != 6 {
+        return Err(anyhow!("七星彩前区需填写 6 位号码。"));
+    }
+    if back.len() != 1 {
+        return Err(anyhow!("七星彩后区需选择 1 个号码。"));
+    }
+    if front.iter().any(|&n| !(0..=9).contains(&n)) {
+        return Err(anyhow!("前区每位号码须在 0–9 之间。"));
+    }
+    if back.iter().any(|&n| !(0..=14).contains(&n)) {
+        return Err(anyhow!("后区号码须在 0–14 之间。"));
+    }
+    Ok((front.to_vec(), back.to_vec()))
+}
+
+/// 将单页彩票格式化为可复制的纯文本。
+pub fn format_ticket_page_text(page: &TicketPage) -> String {
+    let fmt = |nums: &[i64]| {
+        nums.iter()
+            .map(|n| n.to_string())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let mut lines = Vec::with_capacity(page.entries.len() + 1);
+    lines.push(format!(
+        "{}（共 {} 注）",
+        page.kind.title(),
+        page.entries.len()
+    ));
+    for (idx, e) in page.entries.iter().enumerate() {
+        let tag = if e.manual { "自选" } else { "真随机" };
+        lines.push(format!(
+            "{:02}. 前区 {} | 后区 {} [{}]",
+            idx + 1,
+            fmt(&e.front),
+            fmt(&e.back),
+            tag
+        ));
+    }
+    lines.join("\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1319,5 +1458,65 @@ mod tests {
         let other = describe_http_status_error(reqwest::StatusCode::BAD_GATEWAY, "gateway down");
         assert!(other.contains("502"));
         assert!(other.contains("gateway down"));
+    }
+
+    /// 验证彩票票面按彩种分页、自选号码校验与文本格式化。
+    #[test]
+    fn test_lottery_ticket_helpers() {
+        let entries = vec![
+            TicketEntry {
+                id: 1,
+                kind: LotteryKind::Lotto,
+                front: vec![3, 11, 19, 27, 34],
+                back: vec![2, 9],
+                manual: false,
+                source_index: Some(1),
+            },
+            TicketEntry {
+                id: 2,
+                kind: LotteryKind::Qixing,
+                front: vec![0, 5, 5, 8, 2, 9],
+                back: vec![14],
+                manual: false,
+                source_index: Some(2),
+            },
+            TicketEntry {
+                id: 3,
+                kind: LotteryKind::Lotto,
+                front: vec![1, 6, 15, 22, 35],
+                back: vec![4, 12],
+                manual: true,
+                source_index: None,
+            },
+        ];
+
+        // 2 个大乐透 + 1 个七星彩 -> 2 页：第 1 页 2 注大乐透，第 2 页 1 注七星彩
+        let pages = group_ticket_pages(&entries);
+        assert_eq!(pages.len(), 2);
+        assert_eq!(pages[0].kind, LotteryKind::Lotto);
+        assert_eq!(pages[0].entries.len(), 2);
+        assert_eq!(pages[1].kind, LotteryKind::Qixing);
+        assert_eq!(pages[1].entries.len(), 1);
+
+        // 大乐透自选校验：排序 + 判重 + 越界
+        let (f, b) = validate_custom_lotto(&[35, 3, 19, 1, 12], &[12, 2]).unwrap();
+        assert_eq!(f, vec![1, 3, 12, 19, 35]);
+        assert_eq!(b, vec![2, 12]);
+        assert!(validate_custom_lotto(&[1, 1, 2, 3, 4], &[1, 2]).is_err());
+        assert!(validate_custom_lotto(&[1, 2, 3, 4, 36], &[1, 2]).is_err());
+        assert!(validate_custom_lotto(&[1, 2, 3, 4, 5], &[1, 13]).is_err());
+
+        // 七星彩自选校验：保序允许重复 + 越界拦截
+        let (qf, qb) = validate_custom_qixing(&[9, 0, 0, 5, 3, 1], &[14]).unwrap();
+        assert_eq!(qf, vec![9, 0, 0, 5, 3, 1]);
+        assert_eq!(qb, vec![14]);
+        assert!(validate_custom_qixing(&[0, 1, 2, 3, 4, 10], &[0]).is_err());
+        assert!(validate_custom_qixing(&[0, 1, 2, 3, 4, 5], &[15]).is_err());
+
+        // 格式化输出包含彩种与来源标记
+        let text = format_ticket_page_text(&pages[0]);
+        assert!(text.contains("体彩 · 超级大乐透（共 2 注）"));
+        assert!(text.contains("[真随机]"));
+        assert!(text.contains("[自选]"));
     }
 }

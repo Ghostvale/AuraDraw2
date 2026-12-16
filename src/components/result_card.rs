@@ -495,7 +495,8 @@ pub fn result_card(
     result_card_styled(cards, set_cards, i, None)
 }
 
-/// 渲染第 `i` 张结果卡片，支持按 `visual_style` 响应式切换骰子 / 硬币的 2D / 3D 展示。
+/// 渲染第 `i` 张结果卡片，支持按 `visual_style` 响应式切换骰子 / 硬币的 2D / 3D 展示，
+/// 且每张卡片均支持单条删除。
 pub fn result_card_styled(
     cards: ReadSignal<Vec<CardData>>,
     set_cards: WriteSignal<Vec<CardData>>,
@@ -522,6 +523,13 @@ pub fn result_card_styled(
                     c.copied = true;
                 }
             });
+        });
+    };
+    let remove = move |_| {
+        set_cards.update(|cs| {
+            if i < cs.len() {
+                cs.remove(i);
+            }
         });
     };
 
@@ -665,6 +673,14 @@ pub fn result_card_styled(
                 </button>
                 <button class="btn btn-ghost btn-sm" on:click=copy>
                     {move || if cards.get().get(i).map(|c| c.copied).unwrap_or(false) { "已复制 ✓" } else { "复制" }}
+                </button>
+                <button
+                    class="btn btn-ghost btn-sm btn-danger-ghost"
+                    type="button"
+                    title="删除该条结果"
+                    on:click=remove
+                >
+                    "删除"
                 </button>
             </div>
         </div>

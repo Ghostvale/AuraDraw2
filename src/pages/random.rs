@@ -31,6 +31,7 @@ pub fn RandomPage() -> impl IntoView {
     let (form_error, set_form_error) = signal(None::<String>);
     let (loading, set_loading) = signal(false);
     let (cards, set_cards) = signal(Vec::<CardData>::new());
+    let next_index = RwSignal::new(1usize);
     let (stage, set_stage) = signal(RandomStageState::default());
     let skip_anim = RwSignal::new(false);
 
@@ -137,10 +138,12 @@ pub fn RandomPage() -> impl IntoView {
                     });
 
                     set_cards.update(|cs| {
+                        let idx = next_index.get_untracked();
+                        next_index.set(idx + 1);
                         cs.insert(
                             0,
                             CardData {
-                                index: cs.len() + 1,
+                                index: idx,
                                 headline: value,
                                 meta: format!(
                                     "完成 {} · 序列号 {}",
@@ -227,7 +230,10 @@ pub fn RandomPage() -> impl IntoView {
                             <button
                                 class="btn btn-ghost"
                                 disabled=move || loading.get()
-                                on:click=move |_| set_cards.set(Vec::new())
+                                on:click=move |_| {
+                                    set_cards.set(Vec::new());
+                                    next_index.set(1);
+                                }
                             >
                                 "清空结果"
                             </button>

@@ -552,12 +552,17 @@ pub fn GamesPage() -> impl IntoView {
     let (visual_style, set_visual_style) = signal(VisualStyle::Cube3D);
     let (loading, set_loading) = signal(false);
     let (error, set_error) = signal(None::<String>);
-    // 五款游戏各自独立保存结果记录
+    // 五款游戏各自独立保存结果记录与单调递增 `#` 序号（仅清空记录时重置为 1）
     let (dice_cards, set_dice_cards) = signal(Vec::<CardData>::new());
     let (coin_cards, set_coin_cards) = signal(Vec::<CardData>::new());
     let (wheel_cards, set_wheel_cards) = signal(Vec::<CardData>::new());
     let (draw_cards, set_draw_cards) = signal(Vec::<CardData>::new());
     let (finger_cards, set_finger_cards) = signal(Vec::<CardData>::new());
+    let dice_next_index = RwSignal::new(1usize);
+    let coin_next_index = RwSignal::new(1usize);
+    let wheel_next_index = RwSignal::new(1usize);
+    let draw_next_index = RwSignal::new(1usize);
+    let finger_next_index = RwSignal::new(1usize);
 
     // 弹窗动画状态
     let (dice_stage, set_dice_stage) = signal(DiceStageState::default());
@@ -679,10 +684,12 @@ pub fn GamesPage() -> impl IntoView {
                     let headline = format_dice_result(&rolls);
                     set_dice_values.set(rolls.clone());
                     set_dice_cards.update(|cs| {
+                        let idx = dice_next_index.get_untracked();
+                        dice_next_index.set(idx + 1);
                         cs.insert(
                             0,
                             CardData {
-                                index: cs.len() + 1,
+                                index: idx,
                                 headline,
                                 meta: format!(
                                     "{count} 颗六面骰 · 完成 {} · 序列号 {}",
@@ -778,10 +785,12 @@ pub fn GamesPage() -> impl IntoView {
                     let headline = format_coin_result(&flips);
                     set_coin_values.set(flips_opt);
                     set_coin_cards.update(|cs| {
+                        let idx = coin_next_index.get_untracked();
+                        coin_next_index.set(idx + 1);
                         cs.insert(
                             0,
                             CardData {
-                                index: cs.len() + 1,
+                                index: idx,
                                 headline,
                                 meta: format!(
                                     "{count} 枚{} · 完成 {} · 序列号 {}",
@@ -869,10 +878,12 @@ pub fn GamesPage() -> impl IntoView {
 
                     set_wheel_winner.set(Some(winner.clone()));
                     set_wheel_cards.update(|cs| {
+                        let idx = wheel_next_index.get_untracked();
+                        wheel_next_index.set(idx + 1);
                         cs.insert(
                             0,
                             CardData {
-                                index: cs.len() + 1,
+                                index: idx,
                                 headline: winner,
                                 meta: format!(
                                     "权重 {}/{} ({prob}) · 完成 {} · 序列号 {}",
@@ -996,10 +1007,12 @@ pub fn GamesPage() -> impl IntoView {
 
         if let Some(meta) = card_round_meta.get_untracked() {
             set_draw_cards.update(|cs| {
+                let idx = draw_next_index.get_untracked();
+                draw_next_index.set(idx + 1);
                 cs.insert(
                     0,
                     CardData {
-                        index: cs.len() + 1,
+                        index: idx,
                         headline: chosen_label,
                         meta: format!(
                             "第 {}/{} 张 · {} · 完成 {} · 序列号 {}",
@@ -1139,7 +1152,10 @@ pub fn GamesPage() -> impl IntoView {
                                     <button
                                         class="btn btn-ghost"
                                         disabled=move || loading.get()
-                                        on:click=move |_| set_dice_cards.set(Vec::new())
+                                        on:click=move |_| {
+                                            set_dice_cards.set(Vec::new());
+                                            dice_next_index.set(1);
+                                        }
                                     >
                                         "清空记录"
                                     </button>
@@ -1256,7 +1272,10 @@ pub fn GamesPage() -> impl IntoView {
                                     <button
                                         class="btn btn-ghost"
                                         disabled=move || loading.get()
-                                        on:click=move |_| set_coin_cards.set(Vec::new())
+                                        on:click=move |_| {
+                                            set_coin_cards.set(Vec::new());
+                                            coin_next_index.set(1);
+                                        }
                                     >
                                         "清空记录"
                                     </button>
@@ -1347,7 +1366,10 @@ pub fn GamesPage() -> impl IntoView {
                                     <button
                                         class="btn btn-ghost"
                                         disabled=move || loading.get()
-                                        on:click=move |_| set_wheel_cards.set(Vec::new())
+                                        on:click=move |_| {
+                                            set_wheel_cards.set(Vec::new());
+                                            wheel_next_index.set(1);
+                                        }
                                     >
                                         "清空记录"
                                     </button>
@@ -1490,7 +1512,10 @@ pub fn GamesPage() -> impl IntoView {
                                         <button
                                             class="btn btn-ghost"
                                             disabled=move || loading.get()
-                                            on:click=move |_| set_draw_cards.set(Vec::new())
+                                            on:click=move |_| {
+                                                set_draw_cards.set(Vec::new());
+                                                draw_next_index.set(1);
+                                            }
                                         >
                                             "清空记录"
                                         </button>
@@ -1531,7 +1556,10 @@ pub fn GamesPage() -> impl IntoView {
                                         type="button"
                                         class="btn btn-ghost"
                                         disabled=move || loading.get()
-                                        on:click=move |_| set_finger_cards.set(Vec::new())
+                                        on:click=move |_| {
+                                            set_finger_cards.set(Vec::new());
+                                            finger_next_index.set(1);
+                                        }
                                     >
                                         "清空记录"
                                     </button>
@@ -1570,7 +1598,9 @@ pub fn GamesPage() -> impl IntoView {
                 set_finger_arena_open,
                 move |mut card| {
                     set_finger_cards.update(|cs| {
-                        card.index = cs.len() + 1;
+                        let idx = finger_next_index.get_untracked();
+                        finger_next_index.set(idx + 1);
+                        card.index = idx;
                         cs.insert(0, card);
                     });
                 },

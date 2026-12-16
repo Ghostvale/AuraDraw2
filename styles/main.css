@@ -4243,6 +4243,466 @@ a {
     }
 }
 
+/* ---------- 彩票结果单条删除与单页票面弹窗 ---------- */
+.btn-danger-ghost {
+    color: color-mix(in srgb, var(--danger, #f87171) 88%, var(--text-2));
+}
+
+.btn-danger-ghost:hover:not(:disabled) {
+    color: var(--danger, #ef4444);
+    border-color: color-mix(in srgb, var(--danger, #ef4444) 45%, transparent);
+    background: color-mix(in srgb, var(--danger, #ef4444) 12%, transparent);
+}
+
+.ticket-modal {
+    max-width: 620px;
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.ticket-modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.ticket-modal-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--text-1);
+}
+
+.ticket-modal-sub {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--text-3);
+}
+
+.ticket-pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.ticket-tabs,
+.ticket-picker-kinds {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.ticket-tab {
+    padding: 6px 12px;
+    border-radius: var(--r-pill);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-2);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s var(--ease);
+}
+
+.ticket-tab.active {
+    color: var(--accent-a);
+    border-color: color-mix(in srgb, var(--accent-a) 45%, transparent);
+    background: color-mix(in srgb, var(--accent-a) 14%, transparent);
+}
+
+.ticket-tab.qixing.active {
+    color: var(--accent-warm);
+    border-color: color-mix(in srgb, var(--accent-warm) 45%, transparent);
+    background: color-mix(in srgb, var(--accent-warm) 14%, transparent);
+}
+
+.ticket-page-nav {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.ticket-page-indicator {
+    font-family: var(--font-num);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-2);
+    white-space: nowrap;
+}
+
+.ticket-sheet {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--r-md);
+    border: 1px solid color-mix(in srgb, var(--accent-a) 30%, var(--border));
+    background: var(--surface-2);
+    padding: 16px 16px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.ticket-sheet.is-qixing {
+    border-color: color-mix(in srgb, var(--accent-warm) 34%, var(--border));
+}
+
+.ticket-sheet-bar {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 4px;
+    background: var(--grad);
+}
+
+.ticket-sheet.is-qixing .ticket-sheet-bar {
+    background: linear-gradient(90deg, var(--accent-warm), var(--accent-a));
+}
+
+.ticket-sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 2px;
+}
+
+.ticket-sheet-brand {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--text-3);
+}
+
+.ticket-sheet-title {
+    margin: 3px 0 0;
+    font-size: 17px;
+    font-weight: 800;
+    color: var(--text-1);
+}
+
+.ticket-sheet-count {
+    font-family: var(--font-num);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent-a);
+    background: color-mix(in srgb, var(--accent-a) 13%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent-a) 30%, transparent);
+    border-radius: var(--r-pill);
+    padding: 4px 10px;
+    white-space: nowrap;
+}
+
+.ticket-sheet.is-qixing .ticket-sheet-count {
+    color: var(--accent-warm);
+    background: color-mix(in srgb, var(--accent-warm) 13%, transparent);
+    border-color: color-mix(in srgb, var(--accent-warm) 34%, transparent);
+}
+
+.ticket-divider {
+    border-top: 1px dashed var(--border);
+}
+
+.ticket-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.ticket-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--r-sm);
+    background: color-mix(in srgb, var(--surface-1) 65%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+}
+
+.ticket-row-no {
+    font-family: var(--font-num);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-3);
+    min-width: 22px;
+}
+
+.ticket-row-balls {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.ticket-ball {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-num);
+    font-size: 13px;
+    font-weight: 800;
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+}
+
+.ticket-ball-sep {
+    font-family: var(--font-num);
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--text-3);
+    padding: 0 2px;
+}
+
+.ticket-source {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-3);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--r-pill);
+    padding: 2px 8px;
+    white-space: nowrap;
+}
+
+.ticket-source.is-manual {
+    color: var(--accent-b);
+    border-color: color-mix(in srgb, var(--accent-b) 35%, transparent);
+    background: color-mix(in srgb, var(--accent-b) 12%, transparent);
+}
+
+.ticket-row-del {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-3);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.ticket-row-del:hover {
+    color: var(--danger, #ef4444);
+    background: color-mix(in srgb, var(--danger, #ef4444) 12%, transparent);
+}
+
+.ticket-sheet-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.ticket-sheet-note {
+    font-size: 11px;
+    color: var(--text-3);
+}
+
+.ticket-empty {
+    text-align: center;
+    font-size: 13px;
+    color: var(--text-3);
+    padding: 26px 16px;
+    border: 1px dashed var(--border);
+    border-radius: var(--r-md);
+}
+
+.ticket-custom-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.ticket-picker {
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--surface-2) 85%, transparent);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.ticket-picker-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.ticket-picker-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-2);
+}
+
+.picker-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.picker-sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--text-2);
+}
+
+.picker-sec-head b {
+    font-family: var(--font-num);
+    color: var(--accent-a);
+}
+
+.picker-grid {
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.picker-grid-back {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+.picker-grid-digits {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+}
+
+.pick-ball {
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--surface-1);
+    color: var(--text-1);
+    font-family: var(--font-num);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.14s var(--ease), background 0.14s var(--ease), color 0.14s var(--ease);
+}
+
+.pick-ball:hover:not(:disabled) {
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--accent-a) 50%, transparent);
+}
+
+.pick-ball:disabled {
+    opacity: 0.36;
+    cursor: not-allowed;
+}
+
+.pick-ball.pick-front.is-selected {
+    color: #fff;
+    border-color: transparent;
+    background: var(--ball-front-bg);
+    box-shadow: var(--ball-front-shadow);
+}
+
+.pick-ball.pick-back.is-selected {
+    color: #fff;
+    border-color: transparent;
+    background: var(--ball-back-bg);
+    box-shadow: var(--ball-back-shadow);
+}
+
+.qx-slots {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.qx-slot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 4px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border);
+    background: var(--surface-1);
+    color: var(--text-2);
+    cursor: pointer;
+}
+
+.qx-slot.is-active {
+    border-color: var(--accent-a);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-a) 22%, transparent);
+}
+
+.qx-slot.is-filled .qx-slot-val {
+    color: var(--accent-a);
+}
+
+.qx-slot-idx {
+    font-size: 10px;
+    color: var(--text-3);
+}
+
+.qx-slot-val {
+    font-family: var(--font-num);
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--text-1);
+}
+
+.ticket-picker-foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+}
+
+@media (max-width: 640px) {
+    .ticket-modal {
+        padding: 16px;
+    }
+
+    .ticket-ball {
+        width: 26px;
+        height: 26px;
+        font-size: 12px;
+    }
+
+    .ticket-row {
+        gap: 6px;
+        padding: 8px 6px;
+    }
+
+    .picker-grid {
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+
+    .picker-grid-digits {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+
+    .qx-slots {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
 /* ---------- 水墨丹青主题专属视觉精雕 ---------- */
 [data-theme="ink"] .ambient-orb {
     filter: blur(110px);
@@ -4313,7 +4773,8 @@ a {
     background: rgba(255, 252, 245, 0.28);
 }
 
-[data-theme="ink"] .wheel-label {
+[data-theme="ink"] .wheel-label,
+[data-theme="ink"] .ticket-sheet-title {
     font-family: var(--font-display);
 }
 
