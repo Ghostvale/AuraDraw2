@@ -2,6 +2,14 @@
 
 本项目遵循 [语义化版本（Semantic Versioning）](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PATCH`（`x.x.x`）规则。
 
+## [2.1.1] - 2026-12-18
+
+### 修复
+- **主屏幕与浏览器标签图标更新为 v2 视觉**：将 `public/favicon.svg` 及全铺底不透明 `apple-touch-icon.png`（180×180）、`icon-192.png`、`icon-512.png` 全面替换为 v2 精密拟物品牌图标，并在 `index.html`、`manifest.webmanifest` 与 `public/_headers` 增加 `?v=2` 缓存版本号及 `no-cache` 响应头，解决 iOS / 浏览器添加到主屏幕仍缓存 v1 老图标的问题。
+
+### 优化
+- **全屏亮号支持自选号码（与打票选号盘融合）**：号码确认弹窗（`TicketPrinterModal`）第一步新增「直接全屏亮号」主按钮，添加或删减大乐透/七星彩自选号码后可跳过热敏出票动画直接进入全屏大字亮号（即使尚未摇奖也可纯自选亮号）；全屏亮号视图（`FullscreenTicketView`）底部新增「+ 加自选」快捷入口，可随时切回自选加号盘增补号码。
+
 ## [2.1.0] - 2026-12-18
 
 ### 新增

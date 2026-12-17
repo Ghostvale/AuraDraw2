@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Copy, RotateCcw, X } from 'lucide-react';
+import { Check, Copy, Plus, RotateCcw, X } from 'lucide-react';
 import {
   formatTicketNumber,
   formatTicketPageText,
@@ -14,6 +14,7 @@ interface FullscreenTicketViewProps {
   open: boolean;
   pages: TicketPage[];
   initialPageIndex?: number;
+  onEditEntries?: () => void;
   onClose: () => void;
 }
 
@@ -27,6 +28,7 @@ export const FullscreenTicketView: React.FC<FullscreenTicketViewProps> = ({
   open,
   pages,
   initialPageIndex = 0,
+  onEditEntries,
   onClose,
 }) => {
   const [activeIdx, setActiveIdx] = useState(0);
@@ -222,6 +224,20 @@ export const FullscreenTicketView: React.FC<FullscreenTicketViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {onEditEntries && (
+              <button
+                type="button"
+                onClick={() => {
+                  playClick(700);
+                  onEditEntries();
+                }}
+                className="px-3 py-1.5 rounded-lg bg-white border border-zinc-300 text-zinc-900 text-xs sm:text-sm font-semibold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>加自选</span>
+              </button>
+            )}
+
             {checkedInPage > 0 && (
               <button
                 type="button"

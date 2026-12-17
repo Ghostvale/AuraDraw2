@@ -52,6 +52,7 @@ export const LotteryPage: React.FC = () => {
 
   // Realistic Ticket Printer & Fullscreen Display State
   const [printerOpen, setPrinterOpen] = useState(false);
+  const [printerOpenWithAddForm, setPrinterOpenWithAddForm] = useState(false);
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
 
   useEffect(() => {
@@ -254,12 +255,13 @@ export const LotteryPage: React.FC = () => {
             type="button"
             onClick={() => {
               playClick(780);
+              setPrinterOpenWithAddForm(false);
               setPrinterOpen(true);
             }}
             className="sm:col-span-4 skin-btn-ghost py-3 px-4 text-sm font-bold flex items-center justify-center gap-2"
           >
             <Printer className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-            <span>生成彩票 {records.length > 0 ? `(${records.length} 注)` : '(可自选)'}</span>
+            <span>打票 / 亮号 {records.length > 0 ? `(${records.length} 注)` : '(可自选)'}</span>
           </button>
         </div>
 
@@ -562,13 +564,22 @@ export const LotteryPage: React.FC = () => {
         open={printerOpen}
         initialEntries={ticketEntries}
         defaultManualKind={kind}
-        onClose={() => setPrinterOpen(false)}
+        initialShowAddForm={printerOpenWithAddForm}
+        onClose={() => {
+          setPrinterOpen(false);
+          setPrinterOpenWithAddForm(false);
+        }}
       />
 
       {/* Fullscreen High-Contrast Ticket Display for Lottery Shop */}
       <FullscreenTicketView
         open={fullscreenOpen}
         pages={groupTicketPages(ticketEntries)}
+        onEditEntries={() => {
+          setFullscreenOpen(false);
+          setPrinterOpenWithAddForm(true);
+          setPrinterOpen(true);
+        }}
         onClose={() => setFullscreenOpen(false)}
       />
     </div>

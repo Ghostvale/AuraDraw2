@@ -1,6 +1,6 @@
 {
   "name": "auradraw",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "private": true,
   "type": "module",
   "description": "AuraDraw 2.0 — Atmospheric True Random Number Generator & Signed Games powered by RANDOM.ORG",

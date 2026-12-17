@@ -34,6 +34,7 @@ interface TicketPrinterModalProps {
   open: boolean;
   initialEntries: TicketEntry[];
   defaultManualKind: LotteryKind;
+  initialShowAddForm?: boolean;
   onClose: () => void;
 }
 
@@ -338,6 +339,7 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
   open,
   initialEntries,
   defaultManualKind,
+  initialShowAddForm = false,
   onClose,
 }) => {
   const [entries, setEntries] = useState<TicketEntry[]>([]);
@@ -367,7 +369,7 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
     if (!open) return;
     setEntries(initialEntries);
     setPhase('ask');
-    setShowAddForm(initialEntries.length === 0);
+    setShowAddForm(initialShowAddForm || initialEntries.length === 0);
     setManualKind(defaultManualKind);
     setLottoFront([]);
     setLottoBack([]);
@@ -380,7 +382,7 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
     setActiveViewTab(0);
     setFullscreenIdx(null);
     setPreviewPngUrl(null);
-  }, [open, initialEntries, defaultManualKind]);
+  }, [open, initialEntries, defaultManualKind, initialShowAddForm]);
 
   const pages = useMemo(() => groupTicketPages(entries), [entries]);
 
@@ -560,7 +562,7 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
                 <Printer className="w-5 h-5" style={{ color: 'var(--accent)' }} />
                 <h2 className="font-display font-bold text-lg">
                   {phase === 'ask'
-                    ? '拟真彩票打印 · 号码确认'
+                    ? '号码确认 · 打印 / 全屏亮号'
                     : phase === 'printing'
                       ? `正在打印彩票 (${printingTicketIdx + 1}/${pages.length} 张)`
                       : `出票完成 · 共 ${pages.length} 张彩票`}
@@ -587,33 +589,40 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
                 <div className="skin-well p-3.5 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-bold">
-                      出票前询问：是否需要手动添加其他自选号码？
+                      确认号码清单：可先添加自选号码，再全屏亮号或打印彩票
                     </span>
                     <span className="text-xs skin-badge px-2 py-0.5 font-mono-num font-semibold">
-                      预计出票 {pages.length} 张
+                      共 {entries.length} 注 · {pages.length} 张
                     </span>
                   </div>
                   <p className="text-xs leading-relaxed" style={{ color: 'var(--fg-muted)' }}>
-                    系统会按彩种自动分张打印：若同时包含<strong>超级大乐透</strong>与<strong>七星彩</strong>，彩票机将依次连续打印出{' '}
-                    <strong>2 张</strong>独立拟真彩票。
+                    <strong>直接全屏亮号</strong>可立即以纯白超大号数字给体彩店看屏打票；<strong>打印拟真彩票</strong>则按彩种自动分张出票并支持导出 3x 高清图。
                   </p>
                 </div>
 
-                {/* Primary Immediate Action vs Toggle Manual Picker */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    disabled={pages.length === 0}
-                    onClick={startPrinting}
-                    className="skin-btn-primary py-2.5 px-4 text-sm flex items-center justify-center gap-2"
-                  >
-                    <Printer className="w-4 h-4" />
-                    <span>
-                      {showAddForm
-                        ? `确认清单，开始打印 (${pages.length} 张)`
-                        : `不添加，直接打印 (${pages.length} 张)`}
-                    </span>
-                  </button>
+                {/* Primary Actions: Direct Fullscreen vs Realistic Printer + Toggle Manual Picker */}
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      disabled={pages.length === 0}
+                      onClick={() => handleOpenFullscreen(0)}
+                      className="skin-btn-primary py-2.5 px-4 text-sm flex items-center justify-center gap-2"
+                    >
+                      <Maximize2 className="w-4 h-4" />
+                      <span>直接全屏亮号 ({entries.length} 注)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={pages.length === 0}
+                      onClick={startPrinting}
+                      className="skin-btn-ghost py-2.5 px-4 text-sm font-bold flex items-center justify-center gap-2"
+                    >
+                      <Printer className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                      <span>打印拟真彩票 ({pages.length} 张)</span>
+                    </button>
+                  </div>
 
                   <button
                     type="button"
@@ -621,10 +630,10 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
                       playClick(700);
                       setShowAddForm((v) => !v);
                     }}
-                    className="skin-btn-ghost py-2.5 px-4 text-sm flex items-center justify-center gap-1.5"
+                    className="skin-btn-ghost w-full py-2 px-4 text-xs font-bold flex items-center justify-center gap-1.5"
                   >
-                    <Plus className="w-4 h-4" />
-                    <span>{showAddForm ? '收起自选加号盘' : '手动添加其他号码'}</span>
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{showAddForm ? '收起自选加号盘' : '手动添加自选号码（大乐透 / 七星彩）'}</span>
                   </button>
                 </div>
 
@@ -774,7 +783,7 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
                       className="skin-btn-ghost w-full py-2 text-xs font-bold flex items-center justify-center gap-1.5"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>加入待打印清单（标记为自选）</span>
+                      <span>加入号码清单（标记为自选）</span>
                     </button>
                   </div>
                 )}
@@ -782,7 +791,7 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
                 {/* Pending Print Queue List */}
                 <div className="space-y-2">
                   <div className="text-xs font-bold flex items-center justify-between" style={{ color: 'var(--fg-muted)' }}>
-                    <span>待打印号码清单（共 {entries.length} 注）</span>
+                    <span>当前号码清单（共 {entries.length} 注）</span>
                     {pages.length === 2 && (
                       <span style={{ color: 'var(--accent)' }}>含 2 个彩种 → 自动连打 2 张票</span>
                     )}
@@ -1071,6 +1080,11 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
             open={fullscreenIdx !== null}
             pages={pages}
             initialPageIndex={fullscreenIdx ?? 0}
+            onEditEntries={() => {
+              setFullscreenIdx(null);
+              setPhase('ask');
+              setShowAddForm(true);
+            }}
             onClose={() => setFullscreenIdx(null)}
           />
         </div>
