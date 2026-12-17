@@ -1,274 +1,103 @@
-<!doctype html>
-<html lang="zh-CN" data-theme="dark">
-    <head>
-        <meta charset="utf-8" />
-        <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-        <meta http-equiv="Pragma" content="no-cache" />
-        <meta http-equiv="Expires" content="0" />
-        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" content="#05060d" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta name="apple-mobile-web-app-title" content="AuraDraw" />
-        <meta
-            name="description"
-            content="AuraDraw · 大气真随机数：由 RANDOM.ORG 大气噪声真随机生成，每个结果附带可验证的数字签名。"
-        />
-        <title>AuraDraw · 大气真随机数</title>
-        <script>
-            (function () {
-                try {
-                    var t = localStorage.getItem("auradraw-theme");
-                    if (t === "light" || t === "dark" || t === "ink") {
-                        document.documentElement.setAttribute("data-theme", t);
-                        var m = document.querySelector('meta[name="theme-color"]');
-                        if (m) {
-                            m.setAttribute(
-                                "content",
-                                t === "light" ? "#f1f4fc" : t === "ink" ? "#f4efe6" : "#05060d"
-                            );
-                        }
-                    }
-                } catch (_) {}
-            })();
-        </script>
-        <style>
-            html,
-            body {
-                margin: 0;
-                min-height: 100%;
-            }
-            html[data-theme="dark"] {
-                background: #05060d;
-                color: #f4f6ff;
-            }
-            html[data-theme="light"] {
-                background: #f1f4fc;
-                color: #0f172a;
-            }
-            html[data-theme="ink"] {
-                background: #f4efe6;
-                color: #1c1e21;
-            }
-            #app-boot {
-                position: fixed;
-                inset: 0;
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                justify-content: center;
-                gap: 14px;
-                padding: 24px;
-                text-align: center;
-                font-family: "PingFang SC", system-ui, -apple-system, sans-serif;
-            }
-            .boot-ring {
-                width: 36px;
-                height: 36px;
-                border-radius: 50%;
-                border: 3px solid rgba(167, 139, 250, 0.24);
-                border-top-color: #8b5cf6;
-                animation: aura-spin 0.85s linear infinite;
-            }
-            html[data-theme="ink"] .boot-ring {
-                border-color: rgba(28, 30, 33, 0.16);
-                border-top-color: #b83b2b;
-            }
-            .boot-text {
-                margin: 0;
-                font-size: 14px;
-                opacity: 0.76;
-            }
-            .boot-detail {
-                margin: 0;
-                max-width: 320px;
-                font-size: 11px;
-                line-height: 1.5;
-                opacity: 0.56;
-                word-break: break-word;
-            }
-            .boot-btn {
-                padding: 8px 18px;
-                border-radius: 999px;
-                border: 1px solid rgba(167, 139, 250, 0.45);
-                background: rgba(139, 92, 246, 0.18);
-                color: inherit;
-                font: inherit;
-                font-size: 13px;
-                cursor: pointer;
-            }
-            @keyframes aura-spin {
-                to {
-                    transform: rotate(360deg);
-                }
-            }
-        </style>
-        <link data-trunk rel="copy-file" href="public/_headers" />
-        <link data-trunk rel="copy-file" href="public/favicon.svg" />
-        <link data-trunk rel="copy-file" href="public/apple-touch-icon.png" />
-        <link data-trunk rel="copy-file" href="public/icon-192.png" />
-        <link data-trunk rel="copy-file" href="public/icon-512.png" />
-        <link data-trunk rel="copy-file" href="public/manifest.webmanifest" />
-        <link data-trunk rel="copy-file" href="public/404.html" />
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-        <link rel="manifest" href="/manifest.webmanifest" />
-        <link data-trunk rel="css" href="styles/main.css" />
-        <link data-trunk rel="rust" data-bin="aura_draw2" data-wasm-opt="0" />
-    </head>
-    <body>
-        <div id="app-boot" role="status" aria-live="polite">
-            <div class="boot-ring" aria-hidden="true"></div>
-            <p id="app-boot-msg" class="boot-text">正在加载 AuraDraw…</p>
-            <p id="app-boot-detail" class="boot-detail" hidden></p>
-            <button id="app-boot-retry" class="boot-btn" type="button" hidden>重新加载</button>
-        </div>
-        <script>
-            (function () {
-                var mounted = false;
-                var reloading = false;
-                var retryBtn = document.getElementById("app-boot-retry");
-                var msgEl = document.getElementById("app-boot-msg");
-                var detailEl = document.getElementById("app-boot-detail");
+<!DOCTYPE html>
+<html lang="zh-CN" data-skin="tactile" data-mode="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <title>AuraDraw · 大气真随机数</title>
+    <meta
+      name="description"
+      content="基于 RANDOM.ORG 大气噪声与 RSA 数字签名的真随机数、体彩摇奖打印与趣味游戏终端"
+    />
+    <meta name="theme-color" id="meta-theme-color" content="#e5e9ef" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="AuraDraw" />
 
-                function describeFailure(ev) {
-                    if (!ev) return "";
-                    var t = ev.target;
-                    if (t && t !== window && t !== document) {
-                        var url = t.src || t.href || "";
-                        if (url) return (t.tagName || "RES") + ": " + url;
-                    }
-                    if (ev.reason) {
-                        return String(ev.reason && ev.reason.message ? ev.reason.message : ev.reason);
-                    }
-                    if (ev.message) return String(ev.message);
-                    return "";
-                }
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
 
-                // iOS 主屏幕 Web App（standalone）中 location.replace 易复用旧快照；
-                // 改用缓存清理 + location.href 携带时间戳强制走网络重新加载。
-                function hardReload() {
-                    if (reloading) return;
-                    reloading = true;
-                    if (msgEl) msgEl.textContent = "正在重新加载…";
-                    if (retryBtn) retryBtn.disabled = true;
-                    var freshUrl =
-                        location.origin +
-                        location.pathname +
-                        "?v=" +
-                        Date.now() +
-                        (location.hash || "");
-                    var tasks = [];
-                    try {
-                        if (window.caches && caches.keys) {
-                            tasks.push(
-                                caches.keys().then(function (keys) {
-                                    return Promise.all(
-                                        keys.map(function (k) {
-                                            return caches.delete(k);
-                                        })
-                                    );
-                                })
-                            );
-                        }
-                        if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
-                            tasks.push(
-                                navigator.serviceWorker.getRegistrations().then(function (regs) {
-                                    return Promise.all(
-                                        regs.map(function (r) {
-                                            return r.unregister();
-                                        })
-                                    );
-                                })
-                            );
-                        }
-                    } catch (_) {}
-                    var go = function () {
-                        window.location.href = freshUrl;
-                    };
-                    if (tasks.length) {
-                        Promise.race([
-                            Promise.all(tasks).catch(function () {}),
-                            new Promise(function (resolve) {
-                                setTimeout(resolve, 300);
-                            }),
-                        ]).then(go);
-                    } else {
-                        go();
-                    }
-                }
-                if (retryBtn) {
-                    retryBtn.addEventListener("click", hardReload);
-                }
+    <script>
+      (function () {
+        try {
+          var skin = localStorage.getItem('auradraw-skin') || 'tactile';
+          if (skin !== 'tactile' && skin !== 'brutal' && skin !== 'editorial') {
+            skin = 'tactile';
+          }
+          var savedMode = localStorage.getItem('auradraw-mode');
+          var mode =
+            savedMode === 'dark' || savedMode === 'light'
+              ? savedMode
+              : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+          var root = document.documentElement;
+          root.setAttribute('data-skin', skin);
+          root.setAttribute('data-mode', mode);
+          var colors = {
+            'tactile-light': '#e5e9ef',
+            'tactile-dark': '#14171b',
+            'brutal-light': '#fff6e5',
+            'brutal-dark': '#151221',
+            'editorial-light': '#f5f1e8',
+            'editorial-dark': '#151412',
+          };
+          var bg = colors[skin + '-' + mode] || '#e5e9ef';
+          var meta = document.getElementById('meta-theme-color');
+          if (meta) meta.setAttribute('content', bg);
+          document.documentElement.style.backgroundColor = bg;
+        } catch (_) {}
 
-                function onBootFailure(ev) {
-                    if (mounted || reloading || !document.getElementById("app-boot")) return;
-                    var t = ev && ev.target;
-                    if (t && t !== window && t !== document) {
-                        var tag = t.tagName;
-                        if (tag !== "SCRIPT" && !(tag === "LINK" && t.rel === "stylesheet")) {
-                            return;
-                        }
-                    }
-                    try {
-                        var last = Number(sessionStorage.getItem("auradraw-boot-reload") || "0");
-                        if (Date.now() - last > 15000) {
-                            sessionStorage.setItem("auradraw-boot-reload", String(Date.now()));
-                            hardReload();
-                            return;
-                        }
-                    } catch (_) {}
-                    if (msgEl) {
-                        msgEl.textContent = "资源加载失败或版本已更新，请点击重新加载";
-                    }
-                    var detail = describeFailure(ev);
-                    if (detailEl && detail) {
-                        detailEl.textContent = detail.slice(0, 140);
-                        detailEl.hidden = false;
-                    }
-                    if (retryBtn) {
-                        retryBtn.disabled = false;
-                        retryBtn.hidden = false;
-                    }
-                }
+        window.__auradrawHardReload = function () {
+          var go = function () {
+            var base = window.location.origin + window.location.pathname;
+            var hash = window.location.hash || '';
+            window.location.href = base + '?v=' + Date.now() + hash;
+          };
+          try {
+            if ('caches' in window) {
+              caches.keys().then(function (keys) {
+                return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+              }).then(go, go);
+              return;
+            }
+          } catch (_) {}
+          go();
+        };
 
-                window.addEventListener("error", onBootFailure, true);
-                window.addEventListener("unhandledrejection", onBootFailure);
-                window.addEventListener("pageshow", function (ev) {
-                    if (ev && ev.persisted && !mounted && document.getElementById("app-boot")) {
-                        hardReload();
-                    }
-                });
+        window.addEventListener(
+          'error',
+          function (ev) {
+            var t = ev && ev.target;
+            if (t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK') && !window.__auradrawMounted) {
+              var key = 'auradraw-boot-retry';
+              var last = Number(sessionStorage.getItem(key) || '0');
+              if (Date.now() - last > 15000) {
+                sessionStorage.setItem(key, String(Date.now()));
+                window.__auradrawHardReload();
+              }
+            }
+          },
+          true
+        );
 
-                var slowTimer = setTimeout(function () {
-                    if (!mounted && document.getElementById("app-boot")) {
-                        if (msgEl) msgEl.textContent = "移动网络较慢，仍在加载资源…";
-                        if (retryBtn) retryBtn.hidden = false;
-                    }
-                }, 10000);
-
-                window.addEventListener("TrunkApplicationStarted", function () {
-                    mounted = true;
-                    clearTimeout(slowTimer);
-                    var boot = document.getElementById("app-boot");
-                    if (boot) boot.remove();
-                    if (location.search.indexOf("?v=") === 0 && history.replaceState) {
-                        history.replaceState(null, "", location.pathname + (location.hash || ""));
-                    }
-                    // 首屏挂载完成后再后台按需加载 Web 字体，绝不阻塞移动端与 iOS Web App 启动
-                    setTimeout(function () {
-                        var isMobile = window.innerWidth <= 768;
-                        var href = isMobile
-                            ? "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap"
-                            : "https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700;900&family=Noto+Serif+SC:wght@500;700;900&family=Space+Grotesk:wght@500;700&display=swap";
-                        var link = document.createElement("link");
-                        link.rel = "stylesheet";
-                        link.href = href;
-                        document.head.appendChild(link);
-                    }, 120);
-                });
-            })();
-        </script>
-    </body>
+        window.addEventListener('pageshow', function (ev) {
+          if (ev.persisted && !window.__auradrawMounted) {
+            window.__auradrawHardReload();
+          }
+        });
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>

@@ -1,0 +1,471 @@
+/* ==========================================================================
+   AuraDraw 2.0 可扩展双轴主题引擎：data-skin × data-mode
+   新增风格只需追加一组 [data-skin="xxx"][data-mode="light|dark"] 变量表并在 src/theme/skins.ts 注册。
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. 精密拟物 Tactile (Teenage Engineering / 现代精密硬件终端风 · 默认)
+   -------------------------------------------------------------------------- */
+html[data-skin="tactile"][data-mode="light"] {
+  --bg-canvas: #e5e9ef;
+  --bg-canvas-pattern: radial-gradient(rgba(15, 23, 42, 0.08) 1px, transparent 1px);
+  --bg-pattern-size: 18px 18px;
+  --bg-card: #f4f6f9;
+  --bg-card-elevated: rgba(247, 249, 252, 0.92);
+  --bg-well: #dde2ea;
+  --fg-primary: #181c22;
+  --fg-secondary: #3f4754;
+  --fg-muted: #687385;
+
+  --accent: #f0521a;
+  --accent-hover: #df440e;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(240, 82, 26, 0.12);
+  --accent-secondary: #2563eb;
+  --accent-secondary-soft: rgba(37, 99, 235, 0.12);
+
+  --success: #059669;
+  --danger: #dc2626;
+  --warning: #d97706;
+
+  --radius-card: 18px;
+  --radius-control: 11px;
+  --radius-pill: 9999px;
+  --border-w: 1px;
+  --border-card: #ffffff;
+  --border-subtle: #cfd6e0;
+  --border-strong: #b8c1ce;
+
+  --shadow-card: 0 8px 20px -4px rgba(15, 23, 42, 0.08), 0 2px 4px rgba(15, 23, 42, 0.04), inset 0 1px 0 #ffffff;
+  --shadow-well: inset 0 2px 5px rgba(15, 23, 42, 0.12), inset 0 0 0 1px rgba(15, 23, 42, 0.06);
+  --shadow-btn: 0 3px 0 #a93207, 0 6px 14px rgba(240, 82, 26, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+  --shadow-btn-active: 0 1px 0 #a93207, 0 2px 5px rgba(240, 82, 26, 0.2);
+  --shadow-ghost: 0 2px 0 #c5cdd9, 0 3px 6px rgba(15, 23, 42, 0.06), inset 0 1px 0 #ffffff;
+  --btn-press-transform: translateY(2px);
+
+  --font-display: "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --ball-front-bg: radial-gradient(circle at 32% 28%, #ff825c, #df3b1d 70%, #8f1d09);
+  --ball-front-fg: #ffffff;
+  --ball-front-border: transparent;
+  --ball-front-shadow: 0 4px 8px rgba(143, 29, 9, 0.28), inset 0 1.5px 2px rgba(255, 255, 255, 0.6);
+  --ball-back-bg: radial-gradient(circle at 32% 28%, #6cb2ff, #2563eb 70%, #173482);
+  --ball-back-fg: #ffffff;
+  --ball-back-border: transparent;
+  --ball-back-shadow: 0 4px 8px rgba(23, 52, 130, 0.28), inset 0 1.5px 2px rgba(255, 255, 255, 0.6);
+  --ball-radius: 9999px;
+}
+
+html[data-skin="tactile"][data-mode="dark"] {
+  --bg-canvas: #14171b;
+  --bg-canvas-pattern: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  --bg-pattern-size: 18px 18px;
+  --bg-card: #1e2228;
+  --bg-card-elevated: rgba(31, 35, 42, 0.93);
+  --bg-well: #121519;
+  --fg-primary: #eef1f6;
+  --fg-secondary: #b4bcc9;
+  --fg-muted: #7a8494;
+
+  --accent: #ff5f26;
+  --accent-hover: #ff713f;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(255, 95, 38, 0.16);
+  --accent-secondary: #3b82f6;
+  --accent-secondary-soft: rgba(59, 130, 246, 0.16);
+
+  --success: #34d399;
+  --danger: #f87171;
+  --warning: #fbbf24;
+
+  --radius-card: 18px;
+  --radius-control: 11px;
+  --radius-pill: 9999px;
+  --border-w: 1px;
+  --border-card: #2c323b;
+  --border-subtle: #2b3039;
+  --border-strong: #3d4451;
+
+  --shadow-card: 0 10px 26px -4px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --shadow-well: inset 0 2px 6px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --shadow-btn: 0 3px 0 #9f2d05, 0 6px 16px rgba(255, 95, 38, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  --shadow-btn-active: 0 1px 0 #9f2d05, 0 2px 5px rgba(255, 95, 38, 0.2);
+  --shadow-ghost: 0 2px 0 #0e1013, 0 4px 8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --btn-press-transform: translateY(2px);
+
+  --font-display: "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --ball-front-bg: radial-gradient(circle at 32% 28%, #ff8661, #e03c1e 70%, #821907);
+  --ball-front-fg: #ffffff;
+  --ball-front-border: transparent;
+  --ball-front-shadow: 0 4px 10px rgba(0, 0, 0, 0.45), inset 0 1.5px 2px rgba(255, 255, 255, 0.55);
+  --ball-back-bg: radial-gradient(circle at 32% 28%, #6cb2ff, #2563eb 70%, #152c6e);
+  --ball-back-fg: #ffffff;
+  --ball-back-border: transparent;
+  --ball-back-shadow: 0 4px 10px rgba(0, 0, 0, 0.45), inset 0 1.5px 2px rgba(255, 255, 255, 0.55);
+  --ball-radius: 9999px;
+}
+
+/* --------------------------------------------------------------------------
+   2. 新粗野街机 Brutal (Neo-Brutalism / Pop Arcade 潮流撞色街机风)
+   -------------------------------------------------------------------------- */
+html[data-skin="brutal"][data-mode="light"] {
+  --bg-canvas: #fff6e5;
+  --bg-canvas-pattern: radial-gradient(#111111 1px, transparent 1px);
+  --bg-pattern-size: 22px 22px;
+  --bg-card: #ffffff;
+  --bg-card-elevated: #ffffff;
+  --bg-well: #fef08a;
+  --fg-primary: #111111;
+  --fg-secondary: #262626;
+  --fg-muted: #525252;
+
+  --accent: #a3e635;
+  --accent-hover: #bef264;
+  --accent-fg: #111111;
+  --accent-soft: #ecfccb;
+  --accent-secondary: #38bdf8;
+  --accent-secondary-soft: #e0f2fe;
+
+  --success: #16a34a;
+  --danger: #e11d48;
+  --warning: #d97706;
+
+  --radius-card: 10px;
+  --radius-control: 8px;
+  --radius-pill: 8px;
+  --border-w: 2.5px;
+  --border-card: #111111;
+  --border-subtle: #111111;
+  --border-strong: #111111;
+
+  --shadow-card: 4px 4px 0px #111111;
+  --shadow-well: inset 2px 2px 0px rgba(17, 17, 17, 0.12);
+  --shadow-btn: 3px 3px 0px #111111;
+  --shadow-btn-active: 0px 0px 0px #111111;
+  --shadow-ghost: 3px 3px 0px #111111;
+  --btn-press-transform: translate(3px, 3px);
+
+  --font-display: "Arial Black", "SF Pro Rounded", "PingFang SC", sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --ball-front-bg: #fb7185;
+  --ball-front-fg: #111111;
+  --ball-front-border: 2px solid #111111;
+  --ball-front-shadow: 2px 2px 0px #111111;
+  --ball-back-bg: #38bdf8;
+  --ball-back-fg: #111111;
+  --ball-back-border: 2px solid #111111;
+  --ball-back-shadow: 2px 2px 0px #111111;
+  --ball-radius: 8px;
+}
+
+html[data-skin="brutal"][data-mode="dark"] {
+  --bg-canvas: #151221;
+  --bg-canvas-pattern: radial-gradient(rgba(250, 247, 255, 0.18) 1px, transparent 1px);
+  --bg-pattern-size: 22px 22px;
+  --bg-card: #221d35;
+  --bg-card-elevated: #26203b;
+  --bg-well: #151221;
+  --fg-primary: #faf7ff;
+  --fg-secondary: #ddd6fe;
+  --fg-muted: #a79bc8;
+
+  --accent: #a3e635;
+  --accent-hover: #bef264;
+  --accent-fg: #111111;
+  --accent-soft: rgba(163, 230, 53, 0.2);
+  --accent-secondary: #38bdf8;
+  --accent-secondary-soft: rgba(56, 189, 248, 0.2);
+
+  --success: #4ade80;
+  --danger: #fb7185;
+  --warning: #facc15;
+
+  --radius-card: 10px;
+  --radius-control: 8px;
+  --radius-pill: 8px;
+  --border-w: 2.5px;
+  --border-card: #faf7ff;
+  --border-subtle: #cfc6e8;
+  --border-strong: #faf7ff;
+
+  --shadow-card: 4px 4px 0px #a855f7;
+  --shadow-well: inset 2px 2px 0px rgba(0, 0, 0, 0.45);
+  --shadow-btn: 3px 3px 0px #faf7ff;
+  --shadow-btn-active: 0px 0px 0px #faf7ff;
+  --shadow-ghost: 3px 3px 0px #38bdf8;
+  --btn-press-transform: translate(3px, 3px);
+
+  --font-display: "Arial Black", "SF Pro Rounded", "PingFang SC", sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --ball-front-bg: #fb7185;
+  --ball-front-fg: #111111;
+  --ball-front-border: 2px solid #faf7ff;
+  --ball-front-shadow: 2px 2px 0px #faf7ff;
+  --ball-back-bg: #38bdf8;
+  --ball-back-fg: #111111;
+  --ball-back-border: 2px solid #faf7ff;
+  --ball-back-shadow: 2px 2px 0px #faf7ff;
+  --ball-radius: 8px;
+}
+
+/* --------------------------------------------------------------------------
+   3. 纸本票据 Editorial (Warm Cotton Paper & Vermilion Seal 现代编辑票据风)
+   -------------------------------------------------------------------------- */
+html[data-skin="editorial"][data-mode="light"] {
+  --bg-canvas: #f5f1e8;
+  --bg-canvas-pattern: linear-gradient(to right, rgba(28, 26, 23, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(28, 26, 23, 0.035) 1px, transparent 1px);
+  --bg-pattern-size: 32px 32px;
+  --bg-card: #fcfaf5;
+  --bg-card-elevated: rgba(252, 250, 245, 0.95);
+  --bg-well: #efeae0;
+  --fg-primary: #1c1a17;
+  --fg-secondary: #46413a;
+  --fg-muted: #7b7367;
+
+  --accent: #c83e2b;
+  --accent-hover: #b03220;
+  --accent-fg: #fffaf5;
+  --accent-soft: rgba(200, 62, 43, 0.1);
+  --accent-secondary: #234e70;
+  --accent-secondary-soft: rgba(35, 78, 112, 0.1);
+
+  --success: #2b6e44;
+  --danger: #c83e2b;
+  --warning: #a16207;
+
+  --radius-card: 4px;
+  --radius-control: 3px;
+  --radius-pill: 3px;
+  --border-w: 1px;
+  --border-card: #d5ccb9;
+  --border-subtle: #ded6c6;
+  --border-strong: #1c1a17;
+
+  --shadow-card: 0 2px 8px rgba(28, 26, 23, 0.04);
+  --shadow-well: inset 0 1px 2px rgba(28, 26, 23, 0.06);
+  --shadow-btn: 0 1px 2px rgba(28, 26, 23, 0.16);
+  --shadow-btn-active: none;
+  --shadow-ghost: none;
+  --btn-press-transform: translateY(1px);
+
+  --font-display: "Georgia", "Songti SC", "STSong", "Noto Serif SC", serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
+  --font-mono: "JetBrains Mono", "Courier New", ui-monospace, monospace;
+
+  --ball-front-bg: #fcfaf5;
+  --ball-front-fg: #1c1a17;
+  --ball-front-border: 1.5px solid #1c1a17;
+  --ball-front-shadow: none;
+  --ball-back-bg: #c83e2b;
+  --ball-back-fg: #fffaf5;
+  --ball-back-border: 1.5px solid #c83e2b;
+  --ball-back-shadow: none;
+  --ball-radius: 9999px;
+}
+
+html[data-skin="editorial"][data-mode="dark"] {
+  --bg-canvas: #151412;
+  --bg-canvas-pattern: linear-gradient(to right, rgba(237, 232, 223, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(237, 232, 223, 0.03) 1px, transparent 1px);
+  --bg-pattern-size: 32px 32px;
+  --bg-card: #1e1c19;
+  --bg-card-elevated: rgba(30, 28, 25, 0.95);
+  --bg-well: #131210;
+  --fg-primary: #ede8df;
+  --fg-secondary: #bfb7a8;
+  --fg-muted: #857d70;
+
+  --accent: #d94e3a;
+  --accent-hover: #e45e4b;
+  --accent-fg: #fffaf5;
+  --accent-soft: rgba(217, 78, 58, 0.16);
+  --accent-secondary: #5c95c4;
+  --accent-secondary-soft: rgba(92, 149, 196, 0.16);
+
+  --success: #52b788;
+  --danger: #e76f51;
+  --warning: #e9c46a;
+
+  --radius-card: 4px;
+  --radius-control: 3px;
+  --radius-pill: 3px;
+  --border-w: 1px;
+  --border-card: #36322c;
+  --border-subtle: #2f2b26;
+  --border-strong: #ede8df;
+
+  --shadow-card: 0 6px 18px rgba(0, 0, 0, 0.35);
+  --shadow-well: inset 0 1px 3px rgba(0, 0, 0, 0.5);
+  --shadow-btn: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-btn-active: none;
+  --shadow-ghost: none;
+  --btn-press-transform: translateY(1px);
+
+  --font-display: "Georgia", "Songti SC", "STSong", "Noto Serif SC", serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
+  --font-mono: "JetBrains Mono", "Courier New", ui-monospace, monospace;
+
+  --ball-front-bg: transparent;
+  --ball-front-fg: #ede8df;
+  --ball-front-border: 1.5px solid #ede8df;
+  --ball-front-shadow: none;
+  --ball-back-bg: #d94e3a;
+  --ball-back-fg: #fffaf5;
+  --ball-back-border: 1.5px solid #d94e3a;
+  --ball-back-shadow: none;
+  --ball-radius: 9999px;
+}
+
+/* ==========================================================================
+   语义化组件原语（自动适配任意 Skin × Mode）
+   ========================================================================== */
+
+body {
+  background-color: var(--bg-canvas);
+  background-image: var(--bg-canvas-pattern);
+  background-size: var(--bg-pattern-size, 20px 20px);
+  color: var(--fg-primary);
+  font-family: var(--font-sans);
+  transition: background-color 0.22s ease, color 0.22s ease;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.skin-card {
+  background: var(--bg-card);
+  border: var(--border-w) solid var(--border-card);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.skin-floating {
+  background: var(--bg-card-elevated);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: var(--border-w) solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+
+.skin-well {
+  background: var(--bg-well);
+  border: var(--border-w) solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-well);
+}
+
+.skin-btn-primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border: var(--border-w) solid var(--border-strong);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-btn);
+  font-weight: 700;
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 140ms ease, opacity 140ms ease;
+  cursor: pointer;
+}
+
+html[data-skin="tactile"] .skin-btn-primary {
+  border-color: rgba(0, 0, 0, 0.22);
+}
+
+html[data-skin="editorial"] .skin-btn-primary {
+  border-color: var(--accent);
+}
+
+.skin-btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.skin-btn-primary:active:not(:disabled) {
+  transform: var(--btn-press-transform);
+  box-shadow: var(--shadow-btn-active);
+}
+
+.skin-btn-primary:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.skin-btn-ghost {
+  background: var(--bg-card);
+  color: var(--fg-primary);
+  border: var(--border-w) solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-ghost);
+  font-weight: 600;
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 140ms ease;
+  cursor: pointer;
+}
+
+.skin-btn-ghost:hover:not(:disabled) {
+  background: var(--bg-well);
+}
+
+.skin-btn-ghost:active:not(:disabled) {
+  transform: var(--btn-press-transform);
+  box-shadow: none;
+}
+
+.skin-btn-ghost:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.skin-badge {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+html[data-skin="brutal"] .skin-badge {
+  border: 2px solid var(--border-strong);
+  color: var(--fg-primary);
+}
+
+.skin-input {
+  background: var(--bg-well);
+  color: var(--fg-primary);
+  border: var(--border-w) solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-well);
+  outline: none;
+  transition: border-color 150ms ease;
+}
+
+.skin-input:focus {
+  border-color: var(--accent);
+}
+
+.lotto-ball-front {
+  background: var(--ball-front-bg);
+  color: var(--ball-front-fg);
+  border: var(--ball-front-border);
+  box-shadow: var(--ball-front-shadow);
+  border-radius: var(--ball-radius);
+}
+
+.lotto-ball-back {
+  background: var(--ball-back-bg);
+  color: var(--ball-back-fg);
+  border: var(--ball-back-border);
+  box-shadow: var(--ball-back-shadow);
+  border-radius: var(--ball-radius);
+}

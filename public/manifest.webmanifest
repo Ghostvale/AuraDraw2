@@ -1,12 +1,12 @@
 {
   "name": "AuraDraw · 大气真随机数",
   "short_name": "AuraDraw",
-  "description": "由 RANDOM.ORG 大气噪声真随机生成，每个结果附带可验证的数字签名。",
+  "description": "由 RANDOM.ORG 大气噪声真随机生成，每个结果附带可公开核验的数字签名。",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#05060d",
-  "theme_color": "#05060d",
+  "background_color": "#14171b",
+  "theme_color": "#14171b",
   "icons": [
     {
       "src": "/icon-192.png",

@@ -1,12 +1,14 @@
-# ---- 构建产物 ----
-/target
-/build
+# ---- 依赖与构建产物 ----
+/node_modules
 /dist
+/build
+/target
+.vite
 
 # ---- 本地文档与设计稿（不入库） ----
 /docs
 
-# ---- 本地字体源文件（线上用 Google Fonts 按需加载，无需提交） ----
+# ---- 本地字体源文件（线上按需加载，无需提交） ----
 /fonts
 
 # ---- 环境变量与密钥（切勿提交 API Key） ----
@@ -20,6 +22,5 @@
 .idea/
 .vscode/
 
-# ---- Agent 配置 ----
-AGENTS.md
+# ---- 本地会话记忆（AGENTS.md 已纳入版本控制） ----
 .memory
