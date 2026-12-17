@@ -5,10 +5,169 @@ import {
   type TicketPage,
 } from './randomSigned';
 
+export type TicketStyle = 'thermal' | 'large';
+
+function fillRoundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+  ctx.fill();
+}
+
+/**
+ * 大字打票版 Canvas 2D 绘制器：纯白高对比底色、超大号等宽数字、前后区强区分，专供彩票站照屏/发图打票。
+ */
+function renderLargeTicketCanvas(
+  page: TicketPage,
+  pageIndex: number,
+  totalPages: number
+): HTMLCanvasElement {
+  const scale = 3; // 3x Retina (width = 460 * 3 = 1380px)
+  const logicalW = 460;
+  const headerH = 92;
+  const rowH = 68;
+  const footerH = 52;
+  const logicalH = headerH + page.entries.length * rowH + footerH;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = logicalW * scale;
+  canvas.height = logicalH * scale;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+  ctx.scale(scale, scale);
+
+  const accent = page.kind === 'lotto' ? '#d9381e' : '#1d4ed8';
+
+  // Pure white high-contrast canvas
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, logicalW, logicalH);
+
+  // Top vivid accent strip
+  ctx.fillStyle = accent;
+  ctx.fillRect(0, 0, logicalW, 8);
+
+  // Header title
+  ctx.fillStyle = '#09090b';
+  ctx.font = 'bold 22px -apple-system, "PingFang SC", "Noto Sans SC", sans-serif';
+  ctx.fillText(`${lotteryKindLabel(page.kind)} · 大字打票单`, 20, 46);
+
+  // Page & count pill
+  const tagText =
+    totalPages > 1
+      ? `第 ${pageIndex + 1}/${totalPages} 张 · 共 ${page.entries.length} 注`
+      : `共 ${page.entries.length} 注`;
+  ctx.font = 'bold 13px -apple-system, "PingFang SC", sans-serif';
+  const tagW = ctx.measureText(tagText).width + 20;
+  ctx.fillStyle = `${accent}1a`;
+  fillRoundRect(ctx, logicalW - 20 - tagW, 25, tagW, 28, 8);
+  ctx.fillStyle = accent;
+  ctx.fillText(tagText, logicalW - 20 - tagW + 10, 44);
+
+  // Column legend
+  ctx.fillStyle = '#71717a';
+  ctx.font = '12px -apple-system, "PingFang SC", sans-serif';
+  ctx.fillText(
+    page.kind === 'lotto' ? '前区（黑字）  +  后区（彩底）' : '前区 6 位（黑字）  +  后区特别号（彩底）',
+    20,
+    74
+  );
+
+  // Divider
+  ctx.strokeStyle = '#e4e4e7';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(20, headerH - 6);
+  ctx.lineTo(logicalW - 20, headerH - 6);
+  ctx.stroke();
+
+  // Entries rows
+  page.entries.forEach((entry, idx) => {
+    const rowTop = headerH + idx * rowH;
+
+    // Alternating subtle row zebra tint to prevent misreading lines
+    if (idx % 2 === 1) {
+      ctx.fillStyle = '#f4f4f5';
+      fillRoundRect(ctx, 14, rowTop + 4, logicalW - 28, rowH - 8, 12);
+    }
+
+    const centerY = rowTop + rowH / 2;
+
+    // Row index pill
+    const idxLabel = String(idx + 1).padStart(2, '0');
+    ctx.fillStyle = '#e4e4e7';
+    fillRoundRect(ctx, 22, centerY - 14, 30, 28, 7);
+    ctx.fillStyle = '#3f3f46';
+    ctx.font = 'bold 14px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(idxLabel, 37, centerY + 5);
+
+    // Front numbers (huge bold monospace)
+    ctx.textAlign = 'left';
+    const frontText = entry.front.map((n) => formatTicketNumber(n, page.kind)).join(' ');
+    ctx.fillStyle = '#09090b';
+    ctx.font = 'bold 26px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillText(frontText, 64, centerY + 9);
+
+    // Back numbers inside high-contrast vivid pill on the right
+    const backText = entry.back.map((n) => formatTicketNumber(n, page.kind)).join(' ');
+    ctx.font = 'bold 26px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const backW = ctx.measureText(backText).width;
+    const pillPadX = 14;
+    const pillW = backW + pillPadX * 2;
+    const pillX = logicalW - 22 - pillW;
+    ctx.fillStyle = accent;
+    fillRoundRect(ctx, pillX, centerY - 21, pillW, 42, 10);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(backText, pillX + pillPadX, centerY + 9);
+  });
+
+  // Footer
+  const footerY = headerH + page.entries.length * rowH;
+  ctx.strokeStyle = '#e4e4e7';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(20, footerY + 6);
+  ctx.lineTo(logicalW - 20, footerY + 6);
+  ctx.stroke();
+
+  const randomCount = page.entries.filter((e) => !e.manual).length;
+  const manualCount = page.entries.length - randomCount;
+  ctx.fillStyle = '#71717a';
+  ctx.font = '11px -apple-system, "PingFang SC", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(
+    `AuraDraw 大字打票单 · 真随机 ${randomCount} 注 / 自选 ${manualCount} 注 · 请现场核对`,
+    20,
+    footerY + 32
+  );
+
+  return canvas;
+}
+
 /**
  * 原生 Canvas 2D 高清拟真热敏彩票绘制器（零外部截图依赖，完美兼容 Tailwind v4 与 iOS Safari 相册保存）。
  */
-export function renderTicketCanvas(page: TicketPage, pageIndex: number, totalPages: number): HTMLCanvasElement {
+export function renderTicketCanvas(
+  page: TicketPage,
+  pageIndex: number,
+  totalPages: number,
+  style: TicketStyle = 'thermal'
+): HTMLCanvasElement {
+  if (style === 'large') {
+    return renderLargeTicketCanvas(page, pageIndex, totalPages);
+  }
   const scale = 3; // 3x Retina (width = 380 * 3 = 1140px)
   const logicalW = 380;
   const headerH = 128;
@@ -195,12 +354,18 @@ export function renderTicketCanvas(page: TicketPage, pageIndex: number, totalPag
   return canvas;
 }
 
-export function downloadTicketPng(page: TicketPage, pageIndex: number, totalPages: number): string {
-  const canvas = renderTicketCanvas(page, pageIndex, totalPages);
+export function downloadTicketPng(
+  page: TicketPage,
+  pageIndex: number,
+  totalPages: number,
+  style: TicketStyle = 'thermal'
+): string {
+  const canvas = renderTicketCanvas(page, pageIndex, totalPages, style);
   const dataUrl = canvas.toDataURL('image/png');
   const link = document.createElement('a');
   link.href = dataUrl;
-  link.download = `AuraDraw-${lotteryKindLabel(page.kind)}-${Date.now()}.png`;
+  const suffix = style === 'large' ? '-大字版' : '';
+  link.download = `AuraDraw-${lotteryKindLabel(page.kind)}${suffix}-${Date.now()}.png`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

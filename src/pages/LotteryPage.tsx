@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertCircle, FastForward, Printer, Sparkles, Ticket, Trash2 } from 'lucide-react';
+import { AlertCircle, FastForward, Maximize2, Printer, Sparkles, Ticket, Trash2 } from 'lucide-react';
 import {
   clampAdvisoryDelayMs,
   generateSignedLotto,
   generateSignedQixing,
+  groupTicketPages,
   lotteryKindLabel,
   lottoBalls,
   qixingBalls,
@@ -14,6 +15,7 @@ import {
 } from '../utils/randomSigned';
 import { SignatureCard } from '../components/SignatureCard';
 import { TicketPrinterModal } from '../components/TicketPrinterModal';
+import { FullscreenTicketView } from '../components/FullscreenTicketView';
 import { playBallPop, playClick, playRevealChord } from '../utils/sound';
 
 interface LotteryRecord {
@@ -48,8 +50,9 @@ export const LotteryPage: React.FC = () => {
   const [mixTick, setMixTick] = useState(0);
   const committedRef = useRef(false);
 
-  // Realistic Ticket Printer Modal State
+  // Realistic Ticket Printer & Fullscreen Display State
   const [printerOpen, setPrinterOpen] = useState(false);
+  const [fullscreenOpen, setFullscreenOpen] = useState(false);
 
   useEffect(() => {
     if (!stageOpen || stagePhase === 'done') return;
@@ -287,14 +290,26 @@ export const LotteryPage: React.FC = () => {
           </div>
 
           {records.length > 0 && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  playClick(800);
+                  setFullscreenOpen(true);
+                }}
+                className="skin-btn-primary px-3 py-1 text-xs inline-flex items-center gap-1.5"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>全屏亮号</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => {
                   playClick(780);
                   setPrinterOpen(true);
                 }}
-                className="skin-btn-primary px-3 py-1 text-xs inline-flex items-center gap-1.5"
+                className="skin-btn-ghost px-3 py-1 text-xs inline-flex items-center gap-1.5"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>打印拟真彩票</span>
@@ -548,6 +563,13 @@ export const LotteryPage: React.FC = () => {
         initialEntries={ticketEntries}
         defaultManualKind={kind}
         onClose={() => setPrinterOpen(false)}
+      />
+
+      {/* Fullscreen High-Contrast Ticket Display for Lottery Shop */}
+      <FullscreenTicketView
+        open={fullscreenOpen}
+        pages={groupTicketPages(ticketEntries)}
+        onClose={() => setFullscreenOpen(false)}
       />
     </div>
   );

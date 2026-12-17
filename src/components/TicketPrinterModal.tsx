@@ -5,6 +5,7 @@ import {
   Copy,
   Download,
   FastForward,
+  Maximize2,
   Plus,
   Printer,
   RotateCcw,
@@ -25,7 +26,8 @@ import {
   type TicketPage,
 } from '../utils/randomSigned';
 import { copyToClipboard } from '../utils/clipboard';
-import { downloadTicketPng } from '../utils/ticketCanvas';
+import { downloadTicketPng, type TicketStyle } from '../utils/ticketCanvas';
+import { FullscreenTicketView } from './FullscreenTicketView';
 import { playClick, playPaperTear, playPrinterStep, playRevealChord } from '../utils/sound';
 
 interface TicketPrinterModalProps {
@@ -37,15 +39,76 @@ interface TicketPrinterModalProps {
 
 const CIRCLED_NUMS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
 
-const ThermalTicketPaper: React.FC<{
+interface TicketPaperProps {
   page: TicketPage;
   pageIndex: number;
   totalPages: number;
   onCopy: (page: TicketPage, idx: number) => void;
   onDownload: (page: TicketPage, idx: number) => void;
+  onFullscreen?: (idx: number) => void;
   copiedIdx: number | null;
   showActions: boolean;
-}> = ({ page, pageIndex, totalPages, onCopy, onDownload, copiedIdx, showActions }) => {
+}
+
+const TicketActionBar: React.FC<{
+  page: TicketPage;
+  pageIndex: number;
+  onCopy: (page: TicketPage, idx: number) => void;
+  onDownload: (page: TicketPage, idx: number) => void;
+  onFullscreen?: (idx: number) => void;
+  copiedIdx: number | null;
+}> = ({ page, pageIndex, onCopy, onDownload, onFullscreen, copiedIdx }) => (
+  <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+    {onFullscreen && (
+      <button
+        type="button"
+        onClick={() => onFullscreen(pageIndex)}
+        className="skin-btn-primary px-3 py-1.5 text-xs inline-flex items-center gap-1.5"
+      >
+        <Maximize2 className="w-3.5 h-3.5" />
+        <span>全屏打票</span>
+      </button>
+    )}
+
+    <button
+      type="button"
+      onClick={() => onCopy(page, pageIndex)}
+      className="skin-btn-ghost px-3 py-1.5 text-xs inline-flex items-center gap-1.5"
+    >
+      {copiedIdx === pageIndex ? (
+        <>
+          <Check className="w-3.5 h-3.5" style={{ color: 'var(--success)' }} />
+          <span>已复制</span>
+        </>
+      ) : (
+        <>
+          <Copy className="w-3.5 h-3.5" />
+          <span>复制号码</span>
+        </>
+      )}
+    </button>
+
+    <button
+      type="button"
+      onClick={() => onDownload(page, pageIndex)}
+      className="skin-btn-ghost px-3 py-1.5 text-xs inline-flex items-center gap-1.5"
+    >
+      <Download className="w-3.5 h-3.5" />
+      <span>保存高清图</span>
+    </button>
+  </div>
+);
+
+const ThermalTicketPaper: React.FC<TicketPaperProps> = ({
+  page,
+  pageIndex,
+  totalPages,
+  onCopy,
+  onDownload,
+  onFullscreen,
+  copiedIdx,
+  showActions,
+}) => {
   const accent = page.kind === 'lotto' ? '#d9381e' : '#1d4ed8';
   const randomCount = page.entries.filter((e) => !e.manual).length;
   const manualCount = page.entries.length - randomCount;
@@ -168,34 +231,104 @@ const ThermalTicketPaper: React.FC<{
 
       {/* Per-Ticket Action Buttons */}
       {showActions && (
-        <div className="mt-3 flex items-center justify-center gap-2">
-          <button
-            type="button"
-            onClick={() => onCopy(page, pageIndex)}
-            className="skin-btn-ghost px-3 py-1.5 text-xs inline-flex items-center gap-1.5"
-          >
-            {copiedIdx === pageIndex ? (
-              <>
-                <Check className="w-3.5 h-3.5" style={{ color: 'var(--success)' }} />
-                <span>已复制号码</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-3.5 h-3.5" />
-                <span>复制票面号码</span>
-              </>
-            )}
-          </button>
+        <TicketActionBar
+          page={page}
+          pageIndex={pageIndex}
+          onCopy={onCopy}
+          onDownload={onDownload}
+          onFullscreen={onFullscreen}
+          copiedIdx={copiedIdx}
+        />
+      )}
+    </div>
+  );
+};
 
-          <button
-            type="button"
-            onClick={() => onDownload(page, pageIndex)}
-            className="skin-btn-primary px-3 py-1.5 text-xs inline-flex items-center gap-1.5"
+/**
+ * 大字打票版票面：纯白极高对比、超大号等宽数字、前后区强区分，适合给体彩店老板看屏或微信发图打票。
+ */
+const LargePrintTicketPaper: React.FC<TicketPaperProps> = ({
+  page,
+  pageIndex,
+  totalPages,
+  onCopy,
+  onDownload,
+  onFullscreen,
+  copiedIdx,
+  showActions,
+}) => {
+  const accent = page.kind === 'lotto' ? '#d9381e' : '#1d4ed8';
+  const randomCount = page.entries.filter((e) => !e.manual).length;
+  const manualCount = page.entries.length - randomCount;
+
+  return (
+    <div className="w-full max-w-[400px] mx-auto select-text">
+      <div className="rounded-2xl bg-white text-zinc-950 shadow-xl border border-zinc-200 overflow-hidden">
+        <div className="h-2 w-full" style={{ backgroundColor: accent }} />
+
+        <div className="px-4 pt-3.5 pb-3 border-b border-zinc-200 flex items-center justify-between gap-2">
+          <div>
+            <div className="font-display font-black text-base sm:text-lg tracking-tight text-zinc-950">
+              {lotteryKindLabel(page.kind)} · 大字打票单
+            </div>
+            <div className="text-[11px] text-zinc-500 mt-0.5">
+              {page.kind === 'lotto' ? '前区（黑字）+ 后区（彩底）' : '前区 6 位（黑字）+ 后区特别号（彩底）'}
+            </div>
+          </div>
+          <span
+            className="font-mono-num text-xs font-bold px-2 py-1 rounded-lg shrink-0"
+            style={{ backgroundColor: `${accent}18`, color: accent }}
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>保存高清彩票图</span>
-          </button>
+            {totalPages > 1 ? `第 ${pageIndex + 1}/${totalPages} 张 · ` : ''}共 {page.entries.length} 注
+          </span>
         </div>
+
+        <div className="p-2.5 space-y-1.5">
+          {page.entries.map((entry, idx) => (
+            <div
+              key={entry.id}
+              className={`rounded-xl px-2.5 py-2.5 flex items-center justify-between gap-2 ${
+                idx % 2 === 1 ? 'bg-zinc-100' : 'bg-white'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-6 h-6 rounded-md bg-zinc-200 text-zinc-700 font-mono-num font-bold text-xs flex items-center justify-center shrink-0">
+                  {String(idx + 1).padStart(2, '0')}
+                </span>
+                <div className="font-mono-num font-black text-lg sm:text-[21px] tracking-tight text-zinc-950 flex flex-wrap gap-x-2">
+                  {entry.front.map((n, i) => (
+                    <span key={`f-${i}`}>{formatTicketNumber(n, page.kind)}</span>
+                  ))}
+                </div>
+              </div>
+
+              <div
+                className="px-2.5 py-1 rounded-lg font-mono-num font-black text-lg sm:text-[21px] text-white shrink-0 flex items-center gap-1.5"
+                style={{ backgroundColor: accent }}
+              >
+                {entry.back.map((n, i) => (
+                  <span key={`b-${i}`}>{formatTicketNumber(n, page.kind)}</span>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="px-4 py-2.5 border-t border-zinc-200 bg-zinc-50 text-[11px] text-zinc-500 flex items-center justify-between">
+          <span>真随机 {randomCount} 注 · 自选 {manualCount} 注</span>
+          <span>AuraDraw 打票单</span>
+        </div>
+      </div>
+
+      {showActions && (
+        <TicketActionBar
+          page={page}
+          pageIndex={pageIndex}
+          onCopy={onCopy}
+          onDownload={onDownload}
+          onFullscreen={onFullscreen}
+          copiedIdx={copiedIdx}
+        />
       )}
     </div>
   );
@@ -224,6 +357,8 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
   const [feedPercent, setFeedPercent] = useState(0); // 0..100 stepped
   const [printedPagesCount, setPrintedPagesCount] = useState(0);
   const [activeViewTab, setActiveViewTab] = useState(0);
+  const [ticketStyle, setTicketStyle] = useState<TicketStyle>('thermal');
+  const [fullscreenIdx, setFullscreenIdx] = useState<number | null>(null);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [previewPngUrl, setPreviewPngUrl] = useState<string | null>(null);
 
@@ -243,6 +378,7 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
     setFeedPercent(0);
     setPrintedPagesCount(0);
     setActiveViewTab(0);
+    setFullscreenIdx(null);
     setPreviewPngUrl(null);
   }, [open, initialEntries, defaultManualKind]);
 
@@ -380,9 +516,16 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
 
   const handleDownloadTicket = (page: TicketPage, idx: number) => {
     playClick(800);
-    const url = downloadTicketPng(page, idx, pages.length);
+    const url = downloadTicketPng(page, idx, pages.length, ticketStyle);
     setPreviewPngUrl(url);
   };
+
+  const handleOpenFullscreen = (idx: number) => {
+    playClick(820);
+    setFullscreenIdx(idx);
+  };
+
+  const TicketPaper = ticketStyle === 'large' ? LargePrintTicketPaper : ThermalTicketPaper;
 
   const currentPrintingPage = pages[printingTicketIdx] ?? pages[0];
 
@@ -806,7 +949,30 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
                     </div>
                   )}
 
-                  <div className="flex items-center gap-2 ml-auto">
+                  <div className="flex flex-wrap items-center gap-2 ml-auto">
+                    {/* Ticket Style Switcher: Thermal vs Large Print */}
+                    <div className="flex items-center gap-1 p-0.5 skin-well">
+                      {([
+                        { id: 'thermal', label: '拟真热敏' },
+                        { id: 'large', label: '大字打票' },
+                      ] as const).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            playClick(720);
+                            setTicketStyle(opt.id);
+                            setPreviewPngUrl(null);
+                          }}
+                          className={`px-2.5 py-1 text-xs font-bold cursor-pointer transition ${
+                            ticketStyle === opt.id ? 'skin-btn-primary' : ''
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
                     <button
                       type="button"
                       onClick={() => {
@@ -835,12 +1001,13 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
                   <>
                     {/* Mobile single active view */}
                     <div className="sm:hidden">
-                      <ThermalTicketPaper
+                      <TicketPaper
                         page={pages[activeViewTab] ?? pages[0]}
                         pageIndex={activeViewTab}
                         totalPages={pages.length}
                         onCopy={handleCopyTicket}
                         onDownload={handleDownloadTicket}
+                        onFullscreen={handleOpenFullscreen}
                         copiedIdx={copiedIdx}
                         showActions={true}
                       />
@@ -849,17 +1016,18 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
                     <div className="hidden sm:grid sm:grid-cols-2 gap-5 items-start pt-1">
                       {pages.map((p, idx) => (
                         <motion.div
-                          key={p.kind}
+                          key={`${p.kind}-${ticketStyle}`}
                           initial={{ opacity: 0, y: 14 }}
                           animate={{ opacity: 1, y: 0 }}
                           transition={{ delay: idx * 0.08 }}
                         >
-                          <ThermalTicketPaper
+                          <TicketPaper
                             page={p}
                             pageIndex={idx}
                             totalPages={pages.length}
                             onCopy={handleCopyTicket}
                             onDownload={handleDownloadTicket}
+                            onFullscreen={handleOpenFullscreen}
                             copiedIdx={copiedIdx}
                             showActions={true}
                           />
@@ -869,12 +1037,13 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
                   </>
                 ) : (
                   pages[0] && (
-                    <ThermalTicketPaper
+                    <TicketPaper
                       page={pages[0]}
                       pageIndex={0}
                       totalPages={1}
                       onCopy={handleCopyTicket}
                       onDownload={handleDownloadTicket}
+                      onFullscreen={handleOpenFullscreen}
                       copiedIdx={copiedIdx}
                       showActions={true}
                     />
@@ -897,6 +1066,13 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
               </div>
             )}
           </motion.div>
+
+          <FullscreenTicketView
+            open={fullscreenIdx !== null}
+            pages={pages}
+            initialPageIndex={fullscreenIdx ?? 0}
+            onClose={() => setFullscreenIdx(null)}
+          />
         </div>
       )}
     </AnimatePresence>

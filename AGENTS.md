@@ -9,7 +9,7 @@
 - **单元测试**：`pnpm test`（基于 Vitest 测试 `src/utils/randomSigned.ts` 中的参数校验、反序列化、错误诊断、大乐透/七星彩格式化、转盘权重、洗牌映射、手指步进及彩票分组逻辑）
 - **类型与构建检查**：`pnpm typecheck`（`tsc --noEmit`） / `pnpm build`（类型检查并打包生产产物至 `dist/`）
 - **本地联调（两种方式）**：
-  1. 双终端：终端 1 运行 `RANDOM_ORG_API_KEY=<key> node dev/proxy.mjs`（或 `python3 dev/proxy.py`），终端 2 运行 `pnpm dev`（访问 `http://127.0.0.1:5173`，`/api/*` 自动代理至 `127.0.0.1:8787`）
+  1. 双终端：终端 1 运行 `RANDOM_ORG_API_KEY=<key> node dev/proxy.mjs`，终端 2 运行 `pnpm dev`（访问 `http://127.0.0.1:5173`，`/api/*` 自动代理至 `127.0.0.1:8787`）
   2. 单命令：`RANDOM_ORG_API_KEY=<key> pnpm dev:all`
 - **生产部署**：Git 推送至 `main` 触发 Cloudflare Pages 自动构建（构建命令 `pnpm build`，输出目录 `dist`），或本地执行 `wrangler pages deploy dist --project-name auradraw`
 
@@ -17,12 +17,12 @@
 - `src/`：React + TypeScript 前端源码（`theme/` 双轴主题引擎、`utils/` 真随机 API 与纯逻辑/音效/Canvas 导图、`components/` 通用组件与拟真舞台、`pages/` 路由页面、`styles/` 全局与多风格 CSS Token）。
 - `public/`：静态资源与边缘响应头（`_headers`、`404.html`、`manifest.webmanifest`、`apple-touch-icon.png`、`icon-*.png`、`favicon.svg`）。
 - `functions/api/random.js`：Cloudflare Pages Function（线上 `/api/random` 同源代理）。
-- `dev/proxy.mjs` & `dev/proxy.py`：本地开发代理（须与线上代理协议保持一致）。
+- `dev/proxy.mjs`：本地开发代理（须与线上代理协议保持一致）。
 - **严禁事项**：
   - 严禁将 `RANDOM_ORG_API_KEY` 写入前端代码、配置文件、日志或提交到 Git。
   - 严禁使用 `Math.random()` 或 `crypto.getRandomValues()` 决定任何抽签、摇奖、骰子、硬币、转盘、洗牌或手指决胜结果（所有随机结果必须 100% 来自 RANDOM.ORG Signed API）。
   - 严禁手动修改构建产物目录（`dist/`、`node_modules/`）。
-  - 修改 `functions/api/random.js` 或 `src/utils/randomSigned.ts` 的响应/错误协议时，须同步核对 `dev/proxy.mjs` 与 `dev/proxy.py`。
+  - 修改 `functions/api/random.js` 或 `src/utils/randomSigned.ts` 的响应/错误协议时，须同步核对 `dev/proxy.mjs`。
 
 ## 开发与省 Token 原则
 - 后续会话优先按需定位具体文件和行范围，避免无谓通读整仓。
