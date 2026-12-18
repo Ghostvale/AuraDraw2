@@ -1,11 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertCircle, FastForward, Maximize2, Printer, Sparkles, Ticket, Trash2 } from 'lucide-react';
+import { AlertCircle, FastForward, Printer, Sparkles, Ticket, Trash2 } from 'lucide-react';
 import {
   clampAdvisoryDelayMs,
   generateSignedLotto,
   generateSignedQixing,
-  groupTicketPages,
   lotteryKindLabel,
   lottoBalls,
   qixingBalls,
@@ -15,7 +14,6 @@ import {
 } from '../utils/randomSigned';
 import { SignatureCard } from '../components/SignatureCard';
 import { TicketPrinterModal } from '../components/TicketPrinterModal';
-import { FullscreenTicketView } from '../components/FullscreenTicketView';
 import { playBallPop, playClick, playRevealChord } from '../utils/sound';
 
 interface LotteryRecord {
@@ -50,10 +48,8 @@ export const LotteryPage: React.FC = () => {
   const [mixTick, setMixTick] = useState(0);
   const committedRef = useRef(false);
 
-  // Realistic Ticket Printer & Fullscreen Display State
+  // Realistic Ticket Printer State
   const [printerOpen, setPrinterOpen] = useState(false);
-  const [printerOpenWithAddForm, setPrinterOpenWithAddForm] = useState(false);
-  const [fullscreenOpen, setFullscreenOpen] = useState(false);
 
   useEffect(() => {
     if (!stageOpen || stagePhase === 'done') return;
@@ -255,7 +251,6 @@ export const LotteryPage: React.FC = () => {
             type="button"
             onClick={() => {
               playClick(780);
-              setPrinterOpenWithAddForm(false);
               setPrinterOpen(true);
             }}
             className="sm:col-span-4 skin-btn-ghost py-3 px-4 text-sm font-bold flex items-center justify-center gap-2"
@@ -283,7 +278,7 @@ export const LotteryPage: React.FC = () => {
 
       {/* Lottery History Cards */}
       <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div className="flex items-center justify-between gap-2 px-1">
           <div className="text-sm font-bold flex items-center gap-2">
             <span>摇奖记录</span>
             <span className="text-xs font-mono-num px-2 py-0.5 skin-well" style={{ color: 'var(--fg-muted)' }}>
@@ -292,45 +287,19 @@ export const LotteryPage: React.FC = () => {
           </div>
 
           {records.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  playClick(800);
-                  setFullscreenOpen(true);
-                }}
-                className="skin-btn-primary px-3 py-1 text-xs inline-flex items-center gap-1.5"
-              >
-                <Maximize2 className="w-3.5 h-3.5" />
-                <span>全屏亮号</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  playClick(780);
-                  setPrinterOpen(true);
-                }}
-                className="skin-btn-ghost px-3 py-1 text-xs inline-flex items-center gap-1.5"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>打印拟真彩票</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  playClick(540);
-                  setRecords([]);
-                  seqRef.current = 1;
-                }}
-                className="skin-btn-ghost px-2.5 py-1 text-xs inline-flex items-center gap-1"
-                style={{ color: 'var(--danger)' }}
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>清空</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                playClick(540);
+                setRecords([]);
+                seqRef.current = 1;
+              }}
+              className="skin-btn-ghost px-2.5 py-1 text-xs inline-flex items-center gap-1"
+              style={{ color: 'var(--danger)' }}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>清空</span>
+            </button>
           )}
         </div>
 
@@ -339,7 +308,7 @@ export const LotteryPage: React.FC = () => {
             <Ticket className="w-7 h-7 mx-auto opacity-45" style={{ color: 'var(--accent)' }} />
             <p className="text-sm font-semibold">尚无摇奖号码</p>
             <p className="text-xs" style={{ color: 'var(--fg-muted)' }}>
-              点击上方「开始摇奖」获取 RANDOM.ORG 签名号码，随后可点击「生成彩票」体验热敏彩票机出票动画。
+              点击上方「开始摇奖」获取 RANDOM.ORG 签名号码，随后可点击「打票 / 亮号」体验热敏出票或全屏亮号。
             </p>
           </div>
         ) : (
@@ -564,23 +533,7 @@ export const LotteryPage: React.FC = () => {
         open={printerOpen}
         initialEntries={ticketEntries}
         defaultManualKind={kind}
-        initialShowAddForm={printerOpenWithAddForm}
-        onClose={() => {
-          setPrinterOpen(false);
-          setPrinterOpenWithAddForm(false);
-        }}
-      />
-
-      {/* Fullscreen High-Contrast Ticket Display for Lottery Shop */}
-      <FullscreenTicketView
-        open={fullscreenOpen}
-        pages={groupTicketPages(ticketEntries)}
-        onEditEntries={() => {
-          setFullscreenOpen(false);
-          setPrinterOpenWithAddForm(true);
-          setPrinterOpen(true);
-        }}
-        onClose={() => setFullscreenOpen(false)}
+        onClose={() => setPrinterOpen(false)}
       />
     </div>
   );

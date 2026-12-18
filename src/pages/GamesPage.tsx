@@ -23,8 +23,8 @@ export const GamesPage: React.FC = () => {
   return (
     <div className="space-y-4">
       {/* Single-Row Horizontal Scrollable Game Capsule Track (never wraps on mobile) */}
-      <div className="skin-card p-2">
-        <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto no-scrollbar">
+      <div className="skin-card">
+        <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto overflow-y-hidden no-scrollbar touch-pan-x overscroll-x-contain overscroll-y-none p-2.5">
           {GAME_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -44,6 +44,7 @@ export const GamesPage: React.FC = () => {
                     ? undefined
                     : {
                         color: 'var(--fg-secondary)',
+                        border: 'var(--border-w) solid transparent',
                         borderRadius: 'var(--radius-control)',
                       }
                 }

@@ -128,7 +128,7 @@ export const CoinGame: React.FC = () => {
         </div>
 
         {/* 7 Coin Styles Selector */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+        <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto overflow-y-hidden no-scrollbar touch-pan-x overscroll-x-contain overscroll-y-none py-1.5 px-1 -mx-1">
           {COIN_STYLES.map((c) => (
             <button
               key={c.id}

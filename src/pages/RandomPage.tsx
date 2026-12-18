@@ -172,25 +172,27 @@ export const RandomPage: React.FC = () => {
         </div>
 
         {/* Quick Presets */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 mb-3">
-          <span className="text-xs shrink-0 mr-1" style={{ color: 'var(--fg-muted)' }}>
+        <div className="flex items-center gap-1.5 mb-3">
+          <span className="text-xs shrink-0" style={{ color: 'var(--fg-muted)' }}>
             快捷区间：
           </span>
-          {PRESETS.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              onClick={() => {
-                playClick(680);
-                setMinText(String(p.min));
-                setMaxText(String(p.max));
-                setError(null);
-              }}
-              className="skin-btn-ghost px-2.5 py-1 text-xs font-mono-num shrink-0"
-            >
-              {p.label}
-            </button>
-          ))}
+          <div className="flex-1 min-w-0 flex items-center gap-1.5 flex-nowrap overflow-x-auto overflow-y-hidden no-scrollbar touch-pan-x overscroll-x-contain overscroll-y-none py-1.5 px-1">
+            {PRESETS.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => {
+                  playClick(680);
+                  setMinText(String(p.min));
+                  setMaxText(String(p.max));
+                  setError(null);
+                }}
+                className="skin-btn-ghost px-2.5 py-1 text-xs font-mono-num shrink-0"
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <form onSubmit={handleGenerate} className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">

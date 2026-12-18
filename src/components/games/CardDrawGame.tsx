@@ -159,7 +159,7 @@ export const CardDrawGame: React.FC = () => {
       <div className="skin-card p-5 space-y-4">
         {/* Card Back Style Bar + Options Editor */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <div className="max-w-full min-w-0 flex items-center gap-1.5 flex-nowrap overflow-x-auto overflow-y-hidden no-scrollbar touch-pan-x overscroll-x-contain overscroll-y-none py-1.5 px-1 -mx-1">
             {CARD_BACKS.map((cb) => (
               <button
                 key={cb.id}
