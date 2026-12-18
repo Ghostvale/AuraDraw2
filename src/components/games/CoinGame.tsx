@@ -157,11 +157,11 @@ const THREE_FAN_TRACKS = [
 
 // 5 枚硬币喷泉抛洒轨迹配置（5 点拱形瀑布落桌）
 const FIVE_CASCADE_TRACKS = [
-  { x: -102, peakY: -46, tilt: -20, rotY: 540, rotX: 720, landDelay: 0 },
-  { x: -52, peakY: -82, tilt: -10, rotY: -360, rotX: 900, landDelay: 0.085 },
+  { x: -92, peakY: -46, tilt: -20, rotY: 540, rotX: 720, landDelay: 0 },
+  { x: -46, peakY: -82, tilt: -10, rotY: -360, rotX: 900, landDelay: 0.085 },
   { x: 0, peakY: -104, tilt: 0, rotY: 720, rotX: 1080, landDelay: 0.17 },
-  { x: 52, peakY: -82, tilt: 10, rotY: 360, rotX: 900, landDelay: 0.255 },
-  { x: 102, peakY: -46, tilt: 20, rotY: -540, rotX: 720, landDelay: 0.34 },
+  { x: 46, peakY: -82, tilt: 10, rotY: 360, rotX: 900, landDelay: 0.255 },
+  { x: 92, peakY: -46, tilt: 20, rotY: -540, rotX: 720, landDelay: 0.34 },
 ];
 
 export const CoinGame: React.FC = () => {
@@ -484,7 +484,11 @@ export const CoinGame: React.FC = () => {
               <div className="text-sm font-bold">{modalActionLabel}</div>
 
               <div
-                className={`coin-stage is-${tossPhase} ${count > 1 ? 'is-multi-toss' : ''} skin-well h-[264px] px-4 pb-6 flex flex-col items-center justify-end relative overflow-hidden`}
+                className={`coin-stage is-${tossPhase} ${count > 1 ? 'is-multi-toss' : ''} skin-well ${
+                  tossPhase === 'landed'
+                    ? 'min-h-[264px] px-4 py-6 justify-center'
+                    : 'h-[264px] px-4 pb-6 justify-end'
+                } flex flex-col items-center relative overflow-hidden`}
                 style={{
                   background:
                     'radial-gradient(circle at 50% 68%, rgba(245,158,11,0.14) 0%, rgba(15,23,42,0.34) 74%)',
@@ -619,8 +623,8 @@ export const CoinGame: React.FC = () => {
 
                 {/* ================= 落定揭晓（1 / 3 / 5 差异化落桌节奏） ================= */}
                 {tossPhase === 'landed' && landedFlips && (
-                  <div className="relative z-10 space-y-3.5 w-full flex flex-col items-center mb-2">
-                    <div className="flex flex-wrap items-center justify-center gap-3.5 sm:gap-4">
+                  <div className="relative z-10 space-y-4 w-full flex flex-col items-center">
+                    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3.5 max-w-[300px]">
                       {landedFlips.map((side, idx) => {
                         const delay =
                           count === 1
@@ -657,7 +661,7 @@ export const CoinGame: React.FC = () => {
                               styleId={styleId}
                               side={side}
                               dimension={dimension}
-                              size={count === 5 ? 'md' : 'lg'}
+                              size={count === 1 ? 'lg' : 'md'}
                               flipping={false}
                             />
                             <span className="text-xs font-bold px-2.5 py-0.5 skin-badge">
