@@ -24,7 +24,7 @@ const DEFAULT_CARDS: CardItemOption[] = [
   { id: 'c6', label: '真心话一题' },
 ];
 
-type DeckPhase = 'idle' | 'gathering' | 'shuffling' | 'dealt';
+type DeckPhase = 'idle' | 'gathering' | 'shuffling' | 'dealing' | 'dealt';
 
 interface CardDrawRecord {
   id: string;
@@ -43,6 +43,8 @@ export const CardDrawGame: React.FC = () => {
 
   const [backId, setBackId] = useState<CardBackId>('poker');
   const [phase, setPhase] = useState<DeckPhase>('idle');
+  const [dealtCount, setDealtCount] = useState<number>(DEFAULT_CARDS.length);
+  const [dealRunId, setDealRunId] = useState(0);
   const [shuffledDeck, setShuffledDeck] = useState<string[]>(DEFAULT_CARDS.map((c) => c.label));
   const [flippedSlots, setFlippedSlots] = useState<boolean[]>(new Array(DEFAULT_CARDS.length).fill(false));
   const [currentSignedResp, setCurrentSignedResp] = useState<SignedIntegersResponse | null>(null);
@@ -51,9 +53,12 @@ export const CardDrawGame: React.FC = () => {
 
   const [records, setRecords] = useState<CardDrawRecord[]>([]);
   const seqRef = useRef(1);
+  const runTokenRef = useRef(0);
+
+  const isBusy = phase === 'gathering' || phase === 'shuffling' || phase === 'dealing';
 
   const handleShuffleDeal = async () => {
-    if (phase === 'gathering' || phase === 'shuffling') return;
+    if (isBusy) return;
     setError(null);
 
     const labels = options.map((o) => o.label.trim()).filter(Boolean);
@@ -62,35 +67,66 @@ export const CardDrawGame: React.FC = () => {
       return;
     }
 
+    const token = ++runTokenRef.current;
     playCardFlip();
     setFlippedSlots(new Array(labels.length).fill(false));
     setPickedFirstSlot(null);
+
+    // Phase 1: 收拢牌堆（所有牌向中心收拢成一叠）
     setPhase('gathering');
+    const apiPromise = generateSignedIntegers(labels.length, 0, labels.length - 1, false);
 
-    await new Promise((r) => setTimeout(r, 320));
-    setPhase('shuffling');
-    const riffleTimer = window.setInterval(() => playCardFlip(), 180);
-
-    const startedAt = Date.now();
+    let riffleTimer: number | null = null;
     try {
-      // True random permutation without replacement from RANDOM.ORG
-      const resp = await generateSignedIntegers(labels.length, 0, labels.length - 1, false);
-      const elapsed = Date.now() - startedAt;
-      if (elapsed < 780) {
-        await new Promise((r) => setTimeout(r, 780 - elapsed));
+      await new Promise((r) => setTimeout(r, 420));
+      if (runTokenRef.current !== token) return;
+
+      // Phase 2: 分叠切牌 / 交错洗牌
+      setPhase('shuffling');
+      playCardFlip();
+      riffleTimer = window.setInterval(() => playCardFlip(), 165);
+
+      const shuffleStart = Date.now();
+      const resp = await apiPromise;
+      if (runTokenRef.current !== token) {
+        window.clearInterval(riffleTimer);
+        return;
+      }
+
+      const elapsed = Date.now() - shuffleStart;
+      if (elapsed < 900) {
+        await new Promise((r) => setTimeout(r, 900 - elapsed));
       }
       window.clearInterval(riffleTimer);
+      riffleTimer = null;
+      if (runTokenRef.current !== token) return;
 
       const ordered = applyCardOrder(labels, resp.data);
       setShuffledDeck(ordered);
       setCurrentSignedResp(resp);
       setFlippedSlots(new Array(ordered.length).fill(false));
+
+      // Phase 3: 从牌堆一张张发下去
+      setDealtCount(0);
+      setDealRunId((r) => r + 1);
+      setPhase('dealing');
+
+      for (let i = 1; i <= ordered.length; i++) {
+        await new Promise((r) => setTimeout(r, i === 1 ? 80 : 120));
+        if (runTokenRef.current !== token) return;
+        setDealtCount(i);
+        playCardFlip();
+      }
+
+      await new Promise((r) => setTimeout(r, 260));
+      if (runTokenRef.current !== token) return;
       setPhase('dealt');
-      playCardFlip();
     } catch (err) {
-      window.clearInterval(riffleTimer);
-      setPhase('idle');
-      setError(err instanceof Error ? err.message : String(err));
+      if (riffleTimer !== null) window.clearInterval(riffleTimer);
+      if (runTokenRef.current === token) {
+        setPhase('idle');
+        setError(err instanceof Error ? err.message : String(err));
+      }
     }
   };
 
@@ -147,12 +183,15 @@ export const CardDrawGame: React.FC = () => {
     setOptions(cleaned);
     setShuffledDeck(cleaned.map((c) => c.label));
     setFlippedSlots(new Array(cleaned.length).fill(false));
+    setDealtCount(cleaned.length);
     setPhase('idle');
     setCurrentSignedResp(null);
     setEditorOpen(false);
   };
 
   const allRevealed = phase === 'dealt' && flippedSlots.every(Boolean);
+  const deckLabels = phase === 'dealing' || phase === 'dealt' ? shuffledDeck : options.map((o) => o.label);
+  const remainingInShoe = Math.max(0, deckLabels.length - dealtCount);
 
   return (
     <div className="space-y-4">
@@ -179,7 +218,7 @@ export const CardDrawGame: React.FC = () => {
 
           <button
             type="button"
-            disabled={phase === 'gathering' || phase === 'shuffling'}
+            disabled={isBusy}
             onClick={openEditor}
             className="skin-btn-ghost px-3 py-1.5 text-xs inline-flex items-center gap-1.5 shrink-0"
           >
@@ -189,16 +228,18 @@ export const CardDrawGame: React.FC = () => {
         </div>
 
         {/* Interactive Card Table */}
-        <div className="skin-well p-4 sm:p-5 min-h-[250px] flex flex-col justify-between gap-4 overflow-hidden">
+        <div className="skin-well p-4 sm:p-5 min-h-[268px] flex flex-col justify-between gap-4 overflow-hidden relative">
           <div className="flex items-center justify-between text-xs" style={{ color: 'var(--fg-muted)' }}>
             <span>
               {phase === 'idle'
                 ? '点击下方「真随机洗牌发牌」开始本轮抽卡'
                 : phase === 'gathering'
-                  ? '正在收拢牌堆…'
+                  ? '正在收拢全部卡牌成叠…'
                   : phase === 'shuffling'
                     ? '正在交错切牌并请求 RANDOM.ORG 全排列签名…'
-                    : '洗牌完成！请点击任意卡牌 3D 翻面揭晓'}
+                    : phase === 'dealing'
+                      ? `正在逐张发牌（${dealtCount} / ${deckLabels.length}）…`
+                      : '发牌完成！请点击任意卡牌 3D 翻面揭晓'}
             </span>
 
             {phase === 'dealt' && !allRevealed && (
@@ -213,30 +254,49 @@ export const CardDrawGame: React.FC = () => {
             )}
           </div>
 
-          {/* Cards Grid / Shuffle Stack */}
+          {/* Phase 1 & 2: 收拢成堆 → 交错洗牌 */}
           {phase === 'gathering' || phase === 'shuffling' ? (
-            <div className="h-44 flex items-center justify-center relative">
-              {options.slice(0, 6).map((item, idx) => {
-                const isLeft = idx % 2 === 0;
+            <div className="h-48 flex items-center justify-center relative">
+              {options.slice(0, Math.min(8, options.length)).map((item, idx, arr) => {
+                const mid = (arr.length - 1) / 2;
+                const spreadX = (idx - mid) * 34;
+                const isLeftHalf = idx % 2 === 0;
                 return (
                   <motion.div
                     key={item.id}
-                    initial={{ scale: 0.95, opacity: 0.9 }}
+                    initial={{
+                      x: spreadX,
+                      y: (idx % 3 - 1) * 18,
+                      rotate: (idx - mid) * 6,
+                      scale: 0.92,
+                    }}
                     animate={
                       phase === 'gathering'
-                        ? { x: (idx - 2.5) * 3, y: -idx * 1.5, rotate: (idx - 2.5) * 2 }
+                        ? {
+                            x: (idx - mid) * 1.4,
+                            y: -idx * 1.6,
+                            rotate: (idx - mid) * 0.8,
+                            scale: 1,
+                          }
                         : {
-                            x: isLeft ? [-42, 16, -6, 0] : [42, -16, 6, 0],
-                            y: [0, -8, 0],
-                            rotate: isLeft ? [-10, 4, 0] : [10, -4, 0],
+                            x: isLeftHalf ? [0, -52, -46, 0] : [0, 52, 46, 0],
+                            y: [-idx * 1.5, -idx * 1.5 - 10, -idx * 1.5 - 4, -idx * 1.5],
+                            rotate: isLeftHalf ? [0, -11, -5, 0] : [0, 11, 5, 0],
+                            scale: [1, 1.03, 1.01, 1],
                           }
                     }
                     transition={
                       phase === 'shuffling'
-                        ? { repeat: Infinity, duration: 0.56, delay: idx * 0.03 }
-                        : { type: 'spring', stiffness: 360, damping: 26 }
+                        ? {
+                            repeat: Infinity,
+                            duration: 0.54,
+                            delay: idx * 0.025,
+                            ease: 'easeInOut',
+                          }
+                        : { type: 'spring', stiffness: 320, damping: 26 }
                     }
-                    className="w-24 h-34 rounded-xl shadow-xl absolute"
+                    className="w-24 aspect-[5/7] rounded-xl shadow-xl absolute"
+                    style={{ zIndex: idx + 1 }}
                   >
                     <CardBackArtwork backId={backId} />
                   </motion.div>
@@ -244,92 +304,142 @@ export const CardDrawGame: React.FC = () => {
               })}
             </div>
           ) : (
-            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5 sm:gap-3 place-items-center py-1">
-              {(phase === 'dealt' ? shuffledDeck : options.map((o) => o.label)).map((label, idx) => {
-                const isFlipped = phase === 'dealt' && flippedSlots[idx];
-                const isFirstPick = pickedFirstSlot === idx;
-
-                return (
-                  <motion.button
-                    key={`${idx}-${options.length}`}
-                    type="button"
-                    initial={{ opacity: 0, y: 16, scale: 0.9 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    transition={{
-                      type: 'spring',
-                      stiffness: 380,
-                      damping: 26,
-                      delay: phase === 'dealt' ? idx * 0.045 : 0,
-                    }}
-                    onClick={() => handleFlipCard(idx)}
-                    disabled={phase !== 'dealt' || isFlipped}
-                    className="w-full max-w-[108px] aspect-[5/7] perspective-1000 cursor-pointer disabled:cursor-default group"
+            <div className="space-y-3">
+              {/* 发牌阶段顶部可见「剩余牌堆」，每发一张厚度递减 */}
+              <AnimatePresence>
+                {phase === 'dealing' && remainingInShoe > 0 && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.85, y: -6 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.75, y: -12 }}
+                    transition={{ duration: 0.22 }}
+                    className="flex items-center justify-center pt-1 pb-2"
                   >
-                    <div
-                      className="relative w-full h-full preserve-3d transition-transform duration-500"
-                      style={{
-                        transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
-                      }}
-                    >
-                      {/* Back Face */}
-                      <div className="absolute inset-0 backface-hidden rounded-xl shadow-md overflow-hidden transition-transform group-hover:-translate-y-1">
-                        <CardBackArtwork backId={backId} />
-                        <span className="absolute bottom-1.5 right-2 text-[10px] font-mono-num font-bold px-1.5 py-0.2 rounded-xs bg-black/60 text-white">
-                          #{idx + 1}
-                        </span>
-                      </div>
+                    <div className="relative w-16 aspect-[5/7]">
+                      {Array.from({ length: Math.min(remainingInShoe, 5) }).map((_, stackIdx) => (
+                        <div
+                          key={stackIdx}
+                          className="absolute inset-0 rounded-lg shadow-md"
+                          style={{
+                            transform: `translate(${stackIdx * 1.2}px, ${-stackIdx * 2}px)`,
+                          }}
+                        >
+                          <CardBackArtwork backId={backId} />
+                        </div>
+                      ))}
+                      <span className="absolute -right-7 top-1/2 -translate-y-1/2 text-[11px] font-mono-num font-bold skin-badge px-1.5 py-0.5">
+                        ×{remainingInShoe}
+                      </span>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
-                      {/* Front Revealed Face */}
+              {/* 卡牌台面网格（发牌阶段一张张从上方发牌堆飞入） */}
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5 sm:gap-3 place-items-center py-1">
+                {deckLabels.map((label, idx) => {
+                  const isVisible = phase !== 'dealing' || idx < dealtCount;
+                  const isFlipped = phase === 'dealt' && flippedSlots[idx];
+                  const isFirstPick = pickedFirstSlot === idx;
+
+                  // 计算每张牌相对网格中轴的水平偏移，让飞入轨迹真实指向顶部牌堆
+                  const colOffset = ((idx % 3) - 1) * -42;
+
+                  if (!isVisible) {
+                    return (
                       <div
-                        className="absolute inset-0 backface-hidden rounded-xl p-2.5 flex flex-col items-center justify-between text-center shadow-lg"
+                        key={`placeholder-${idx}`}
+                        className="w-full max-w-[108px] aspect-[5/7] rounded-xl border border-dashed opacity-20"
+                        style={{ borderColor: 'var(--fg-muted)' }}
+                      />
+                    );
+                  }
+
+                  return (
+                    <motion.button
+                      key={`${dealRunId}-${idx}-${options.length}`}
+                      type="button"
+                      initial={
+                        phase === 'dealing'
+                          ? { opacity: 0.2, x: colOffset, y: -110, rotate: colOffset > 0 ? 14 : -14, scale: 0.68 }
+                          : { opacity: 1, x: 0, y: 0, rotate: 0, scale: 1 }
+                      }
+                      animate={{ opacity: 1, x: 0, y: 0, rotate: 0, scale: 1 }}
+                      transition={{
+                        type: 'spring',
+                        stiffness: 340,
+                        damping: 25,
+                      }}
+                      onClick={() => handleFlipCard(idx)}
+                      disabled={phase !== 'dealt' || isFlipped}
+                      className="w-full max-w-[108px] aspect-[5/7] perspective-1000 cursor-pointer disabled:cursor-default group"
+                    >
+                      <div
+                        className="relative w-full h-full preserve-3d transition-transform duration-500"
                         style={{
-                          transform: 'rotateY(180deg)',
-                          background: '#fffdf9',
-                          color: '#18181b',
-                          border: `2px solid ${isFirstPick ? 'var(--accent)' : '#d4d4d8'}`,
+                          transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
                         }}
                       >
-                        <div className="w-full flex items-center justify-between text-[10px] font-mono-num opacity-60">
-                          <span>#{idx + 1}</span>
-                          {isFirstPick && (
-                            <span
-                              className="px-1 rounded-xs font-sans font-bold"
-                              style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
-                            >
-                              首抽
-                            </span>
-                          )}
+                        {/* Back Face */}
+                        <div className="absolute inset-0 backface-hidden rounded-xl shadow-md overflow-hidden transition-transform group-hover:-translate-y-1">
+                          <CardBackArtwork backId={backId} />
+                          <span className="absolute bottom-1.5 right-2 text-[10px] font-mono-num font-bold px-1.5 py-0.2 rounded-xs bg-black/60 text-white">
+                            #{idx + 1}
+                          </span>
                         </div>
-                        <div className="font-bold text-xs sm:text-sm leading-snug break-words px-0.5">
-                          {label}
+
+                        {/* Front Revealed Face */}
+                        <div
+                          className="absolute inset-0 backface-hidden rounded-xl p-2.5 flex flex-col items-center justify-between text-center shadow-lg"
+                          style={{
+                            transform: 'rotateY(180deg)',
+                            background: '#fffdf9',
+                            color: '#18181b',
+                            border: `2px solid ${isFirstPick ? 'var(--accent)' : '#d4d4d8'}`,
+                          }}
+                        >
+                          <div className="w-full flex items-center justify-between text-[10px] font-mono-num opacity-60">
+                            <span>#{idx + 1}</span>
+                            {isFirstPick && (
+                              <span
+                                className="px-1 rounded-xs font-sans font-bold"
+                                style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                              >
+                                首抽
+                              </span>
+                            )}
+                          </div>
+                          <div className="font-bold text-xs sm:text-sm leading-snug break-words px-0.5">
+                            {label}
+                          </div>
+                          <div className="text-[10px] font-mono-num opacity-45">SIGNED</div>
                         </div>
-                        <div className="text-[10px] font-mono-num opacity-45">SIGNED</div>
                       </div>
-                    </div>
-                  </motion.button>
-                );
-              })}
+                    </motion.button>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
 
         <button
           type="button"
-          disabled={phase === 'gathering' || phase === 'shuffling'}
+          disabled={isBusy}
           onClick={handleShuffleDeal}
           className="skin-btn-primary w-full py-3 text-base flex items-center justify-center gap-2"
         >
-          {phase === 'gathering' || phase === 'shuffling' ? (
-            <Sparkles className="w-4 h-4 animate-spin" />
-          ) : (
-            <Shuffle className="w-4 h-4" />
-          )}
+          {isBusy ? <Sparkles className="w-4 h-4 animate-spin" /> : <Shuffle className="w-4 h-4" />}
           <span>
-            {phase === 'gathering' || phase === 'shuffling'
-              ? '真随机洗牌发牌中…'
-              : phase === 'dealt'
-                ? '重新真随机洗牌发牌'
-                : '开始真随机洗牌发牌'}
+            {phase === 'gathering'
+              ? '正在收拢牌堆…'
+              : phase === 'shuffling'
+                ? '正在洗牌采样中…'
+                : phase === 'dealing'
+                  ? '正在逐张发牌…'
+                  : phase === 'dealt'
+                    ? '重新真随机洗牌发牌'
+                    : '开始真随机洗牌发牌'}
           </span>
         </button>
 

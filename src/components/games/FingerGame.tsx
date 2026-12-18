@@ -8,26 +8,34 @@ import {
 import { SignatureCard } from '../SignatureCard';
 import { playClick, playRevealChord } from '../../utils/sound';
 
+interface FingerPalette {
+  primary: string;
+  secondary: string;
+}
+
 interface FingerPoint {
   id: number;
   x: number;
   y: number;
-  color: string;
+  palette: FingerPalette;
   slotLabel: number;
 }
 
-const FINGER_COLORS = [
-  '#f43f5e',
-  '#3b82f6',
-  '#10b981',
-  '#f59e0b',
-  '#a855f7',
-  '#06b6d4',
-  '#ec4899',
-  '#84cc16',
-  '#f97316',
-  '#6366f1',
+const FINGER_PALETTES: readonly FingerPalette[] = [
+  { primary: '#ff3b7f', secondary: '#fb923c' }, // 珊瑚霓虹
+  { primary: '#06b6d4', secondary: '#3b82f6' }, // 极光青蓝
+  { primary: '#10b981', secondary: '#84cc16' }, // 翡翠电光
+  { primary: '#f59e0b', secondary: '#f43f5e' }, // 琥珀日冕
+  { primary: '#a855f7', secondary: '#ec4899' }, // 紫罗兰星云
+  { primary: '#38bdf8', secondary: '#818cf8' }, // 冰川天青
+  { primary: '#f43f5e', secondary: '#c084fc' }, // 玫红流光
+  { primary: '#22d3ee', secondary: '#34d399' }, // 柠青脉冲
+  { primary: '#fb923c', secondary: '#facc15' }, // 炽阳流金
+  { primary: '#818cf8', secondary: '#2dd4bf' }, // 星海靛青
 ];
+
+const RING_RADIUS = 52;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 interface FingerRecord {
   id: string;
@@ -42,82 +50,103 @@ export const FingerGame: React.FC = () => {
   const [arenaOpen, setArenaOpen] = useState(false);
   const [fingers, setFingers] = useState<FingerPoint[]>([]);
   const [arenaPhase, setArenaPhase] = useState<'waiting' | 'countdown' | 'jumping' | 'winner'>('waiting');
-  const [countdownMs, setCountdownMs] = useState(3000);
+  const [countdownSec, setCountdownSec] = useState(3);
   const [highlightIdx, setHighlightIdx] = useState<number | null>(null);
   const [winnerIdx, setWinnerIdx] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [records, setRecords] = useState<FingerRecord[]>([]);
   const seqRef = useRef(1);
-  const colorMapRef = useRef<Map<number, { color: string; label: number }>>(new Map());
+  const paletteMapRef = useRef<Map<number, { palette: FingerPalette; label: number }>>(new Map());
   const nextLabelRef = useRef(1);
+  const fingersRef = useRef<FingerPoint[]>([]);
   const lockedFingersRef = useRef<FingerPoint[]>([]);
   const arenaRef = useRef<HTMLDivElement | null>(null);
 
+  // Direct DOM refs for 60-120Hz zero-re-render touch tracking & smooth rAF countdown ring
+  const fingerNodeRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const countdownCircleRef = useRef<SVGCircleElement | null>(null);
+  const countdownHudRef = useRef<HTMLSpanElement | null>(null);
+  const arenaPhaseRef = useRef(arenaPhase);
+  arenaPhaseRef.current = arenaPhase;
+
   const resetArena = () => {
+    fingersRef.current = [];
     setFingers([]);
     setArenaPhase('waiting');
-    setCountdownMs(3000);
+    setCountdownSec(3);
     setHighlightIdx(null);
     setWinnerIdx(null);
     setError(null);
-    colorMapRef.current.clear();
+    paletteMapRef.current.clear();
     nextLabelRef.current = 1;
   };
 
-  // Authoritative TouchList synchronization (eliminates ghost touch points on iOS/Android)
+  // Authoritative TouchList sync: fast GPU translate3d path on touchmove (zero React re-renders during drag!)
   const syncTouches = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (arenaPhase === 'jumping' || arenaPhase === 'winner') return;
+    if (arenaPhaseRef.current === 'jumping' || arenaPhaseRef.current === 'winner') return;
     const rect = arenaRef.current?.getBoundingClientRect();
     if (!rect) return;
 
     const activeIds = new Set<number>();
     const nextPoints: FingerPoint[] = [];
+    let topologyChanged = e.touches.length !== fingersRef.current.length;
 
     for (let i = 0; i < e.touches.length; i++) {
       const t = e.touches[i];
       activeIds.add(t.identifier);
-      let assigned = colorMapRef.current.get(t.identifier);
+      let assigned = paletteMapRef.current.get(t.identifier);
       if (!assigned) {
+        topologyChanged = true;
         const label = nextLabelRef.current++;
         assigned = {
-          color: FINGER_COLORS[(label - 1) % FINGER_COLORS.length],
+          palette: FINGER_PALETTES[(label - 1) % FINGER_PALETTES.length],
           label,
         };
-        colorMapRef.current.set(t.identifier, assigned);
+        paletteMapRef.current.set(t.identifier, assigned);
         playClick(640 + (label % 5) * 60);
       }
+      const x = t.clientX - rect.left;
+      const y = t.clientY - rect.top;
       nextPoints.push({
         id: t.identifier,
-        x: t.clientX - rect.left,
-        y: t.clientY - rect.top,
-        color: assigned.color,
+        x,
+        y,
+        palette: assigned.palette,
         slotLabel: assigned.label,
       });
+
+      // Immediately move DOM node via GPU transform for native 60-120Hz responsiveness
+      const node = fingerNodeRefs.current.get(t.identifier);
+      if (node) {
+        node.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      }
     }
 
-    // Prune lifted touches from map
-    Array.from(colorMapRef.current.keys()).forEach((id) => {
+    // Prune lifted touches
+    Array.from(paletteMapRef.current.keys()).forEach((id) => {
       if (!activeIds.has(id)) {
-        colorMapRef.current.delete(id);
+        topologyChanged = true;
+        paletteMapRef.current.delete(id);
       }
     });
 
-    setFingers(nextPoints);
+    fingersRef.current = nextPoints;
 
-    if (nextPoints.length >= 2) {
-      // If count changed, restart 3s countdown cleanly
-      if (nextPoints.length !== fingers.length || arenaPhase !== 'countdown') {
+    // Only trigger React state update when fingers are added/removed
+    if (topologyChanged) {
+      setFingers(nextPoints);
+      if (nextPoints.length >= 2) {
         setArenaPhase('countdown');
-        setCountdownMs(3000);
+        setCountdownSec(3);
+      } else {
+        setArenaPhase('waiting');
+        setCountdownSec(3);
       }
-    } else {
-      setArenaPhase('waiting');
-      setCountdownMs(3000);
     }
   };
 
-  // Desktop Click Simulation Support (so desktop mouse users can also add virtual finger points to play!)
+  // Desktop Click Simulation Support
   const handleDesktopClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if ('ontouchstart' in window && navigator.maxTouchPoints > 0) return;
     if (arenaPhase === 'jumping' || arenaPhase === 'winner') return;
@@ -129,19 +158,20 @@ export const FingerGame: React.FC = () => {
       id: 1000 + label,
       x: e.clientX - rect.left,
       y: e.clientY - rect.top,
-      color: FINGER_COLORS[(label - 1) % FINGER_COLORS.length],
+      palette: FINGER_PALETTES[(label - 1) % FINGER_PALETTES.length],
       slotLabel: label,
     };
     playClick(720);
-    const updated = [...fingers, pt];
+    const updated = [...fingersRef.current, pt];
+    fingersRef.current = updated;
     setFingers(updated);
     if (updated.length >= 2) {
       setArenaPhase('countdown');
-      setCountdownMs(3000);
+      setCountdownSec(3);
     }
   };
 
-  // 3.0s Countdown Timer
+  // Silky 60-120Hz requestAnimationFrame 3.0s Countdown (direct SVG stroke update, zero per-frame React renders)
   useEffect(() => {
     if (!arenaOpen || arenaPhase !== 'countdown') return;
     if (fingers.length < 2) {
@@ -149,19 +179,41 @@ export const FingerGame: React.FC = () => {
       return;
     }
 
-    const started = Date.now();
     const duration = 3000;
-    const timer = window.setInterval(() => {
-      const rem = Math.max(0, duration - (Date.now() - started));
-      setCountdownMs(rem);
-      if (rem <= 0) {
-        window.clearInterval(timer);
-        lockedFingersRef.current = [...fingers];
-        setArenaPhase('jumping');
-      }
-    }, 40);
+    const started = performance.now();
+    let rafId = 0;
+    let lastWholeSec = 3;
+    setCountdownSec(3);
 
-    return () => window.clearInterval(timer);
+    const tick = (now: number) => {
+      const elapsed = now - started;
+      const rem = Math.max(0, duration - elapsed);
+      const ratio = rem / duration;
+
+      if (countdownCircleRef.current) {
+        countdownCircleRef.current.style.strokeDashoffset = `${RING_CIRCUMFERENCE * (1 - ratio)}`;
+      }
+      if (countdownHudRef.current) {
+        countdownHudRef.current.textContent = `${(rem / 1000).toFixed(1)}s`;
+      }
+
+      const wholeSec = Math.max(1, Math.ceil(rem / 1000));
+      if (wholeSec !== lastWholeSec) {
+        lastWholeSec = wholeSec;
+        setCountdownSec(wholeSec);
+        playClick(620 + (3 - wholeSec) * 90);
+      }
+
+      if (rem <= 0) {
+        lockedFingersRef.current = [...fingersRef.current];
+        setArenaPhase('jumping');
+        return;
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
   }, [arenaOpen, arenaPhase, fingers.length]);
 
   // Execute RANDOM.ORG request & decelerating spotlight jump across locked fingers
@@ -178,8 +230,8 @@ export const FingerGame: React.FC = () => {
     const waitingInterval = window.setInterval(() => {
       spinIdx = (spinIdx + 1) % snapshot.length;
       setHighlightIdx(spinIdx);
-      playClick(700 + (spinIdx % 4) * 50);
-    }, 105);
+      playClick(700 + (spinIdx % 4) * 55);
+    }, 95);
 
     (async () => {
       try {
@@ -211,7 +263,7 @@ export const FingerGame: React.FC = () => {
             seqNumber: seq,
             participantCount: snapshot.length,
             winnerNumber: winFinger.slotLabel,
-            winnerColor: winFinger.color,
+            winnerColor: winFinger.palette.primary,
             resp,
           },
           ...prev,
@@ -232,7 +284,8 @@ export const FingerGame: React.FC = () => {
   }, [arenaOpen, arenaPhase]);
 
   const displayedFingers = arenaPhase === 'jumping' || arenaPhase === 'winner' ? lockedFingersRef.current : fingers;
-  const countdownRatio = countdownMs / 3000;
+  const activeFocusFinger =
+    highlightIdx !== null ? displayedFingers[highlightIdx] ?? null : null;
 
   return (
     <div className="space-y-4">
@@ -316,7 +369,7 @@ export const FingerGame: React.FC = () => {
         ))}
       </div>
 
-      {/* Immersive Full-Screen Multi-Touch Arena */}
+      {/* High-FPS Immersive Full-Screen Multi-Touch Arena */}
       {arenaOpen && (
         <div
           ref={arenaRef}
@@ -325,25 +378,54 @@ export const FingerGame: React.FC = () => {
           onTouchEnd={syncTouches}
           onTouchCancel={syncTouches}
           onClick={handleDesktopClick}
-          className="fixed inset-0 z-50 bg-zinc-950 text-white select-none overflow-hidden"
-          style={{ touchAction: 'none' }}
+          className="fixed inset-0 z-50 text-white select-none overflow-hidden"
+          style={{
+            touchAction: 'none',
+            background: 'radial-gradient(circle at 50% 45%, #11131f 0%, #07080f 65%, #030408 100%)',
+          }}
         >
-          {/* Top Floating HUD (stop propagation so exit/reset buttons work cleanly) */}
+          {/* Ambient Dynamic Stage Glow (GPU-composited color wash following active spotlight / winner) */}
+          {activeFocusFinger && (
+            <div
+              className="pointer-events-none absolute top-0 left-0 w-[340px] h-[340px] -ml-[170px] -mt-[170px] rounded-full transition-opacity duration-300"
+              style={{
+                transform: `translate3d(${activeFocusFinger.x}px, ${activeFocusFinger.y}px, 0) scale(${
+                  arenaPhase === 'winner' ? 1.85 : 1.05
+                })`,
+                opacity: arenaPhase === 'winner' ? 0.55 : 0.34,
+                background: `radial-gradient(circle, ${activeFocusFinger.palette.primary} 0%, ${activeFocusFinger.palette.secondary}44 42%, transparent 72%)`,
+                willChange: 'transform, opacity',
+              }}
+            />
+          )}
+
+          {/* Top Floating HUD */}
           <div
             className="absolute top-0 inset-x-0 pt-safe px-4 z-20 flex items-center justify-between pointer-events-auto"
             onTouchStart={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mt-3 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md text-xs font-semibold flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <div className="mt-3 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md text-xs font-semibold flex items-center gap-2 border border-white/10">
+              <span
+                className="w-2 h-2 rounded-full animate-pulse"
+                style={{
+                  backgroundColor:
+                    arenaPhase === 'winner' && activeFocusFinger
+                      ? activeFocusFinger.palette.primary
+                      : '#34d399',
+                }}
+              />
               <span>
                 {arenaPhase === 'waiting'
                   ? `请将至少 2 根手指按住屏幕（当前 ${displayedFingers.length} 指，桌面端可点击添加触点）`
-                  : arenaPhase === 'countdown'
-                    ? `保持不动！${(countdownMs / 1000).toFixed(1)}s 后锁定采样`
-                    : arenaPhase === 'jumping'
-                      ? '正在请求 RANDOM.ORG 决胜…'
-                      : `🎉 ${displayedFingers[winnerIdx ?? 0]?.slotLabel ?? 1} 号触点获胜！`}
+                  : arenaPhase === 'countdown' ? (
+                      <>
+                        保持不动！<span ref={countdownHudRef} className="font-mono-num font-bold">3.0s</span> 后锁定采样
+                      </>
+                    )
+                  : arenaPhase === 'jumping'
+                    ? '正在请求 RANDOM.ORG 决胜…'
+                    : `🎉 ${displayedFingers[winnerIdx ?? 0]?.slotLabel ?? 1} 号触点获胜！`}
               </span>
             </div>
 
@@ -375,26 +457,34 @@ export const FingerGame: React.FC = () => {
             </div>
           </div>
 
-          {/* Center Countdown Ring Watermark */}
+          {/* Center 60-120Hz Smooth Countdown Ring */}
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             {arenaPhase === 'countdown' && (
-              <div className="relative w-36 h-36 flex items-center justify-center">
+              <div className="relative w-40 h-40 flex items-center justify-center">
                 <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
-                  <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="6" />
+                  <defs>
+                    <linearGradient id="fingerCountdownGrad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stopColor="#38bdf8" />
+                      <stop offset="50%" stopColor="#34d399" />
+                      <stop offset="100%" stopColor="#f472b6" />
+                    </linearGradient>
+                  </defs>
+                  <circle cx="60" cy="60" r={RING_RADIUS} fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="6" />
                   <circle
+                    ref={countdownCircleRef}
                     cx="60"
                     cy="60"
-                    r="52"
+                    r={RING_RADIUS}
                     fill="none"
-                    stroke="#34d399"
-                    strokeWidth="6"
+                    stroke="url(#fingerCountdownGrad)"
+                    strokeWidth="6.5"
                     strokeLinecap="round"
-                    strokeDasharray={2 * Math.PI * 52}
-                    strokeDashoffset={2 * Math.PI * 52 * (1 - countdownRatio)}
+                    strokeDasharray={RING_CIRCUMFERENCE}
+                    strokeDashoffset={0}
                   />
                 </svg>
-                <span className="absolute font-mono-num text-3xl font-bold">
-                  {Math.ceil(countdownMs / 1000)}
+                <span className="absolute font-mono-num text-4xl font-black tracking-tight text-white">
+                  {countdownSec}
                 </span>
               </div>
             )}
@@ -407,41 +497,114 @@ export const FingerGame: React.FC = () => {
             )}
           </div>
 
-          {/* Finger Touch Halos */}
+          {/* GPU-Composited Multi-Ring Luminous Finger Auras */}
           {displayedFingers.map((pt, idx) => {
             const isHighlighted = highlightIdx === idx;
             const isWinner = arenaPhase === 'winner' && winnerIdx === idx;
             const isEliminated = arenaPhase === 'winner' && winnerIdx !== idx;
+            const { primary, secondary } = pt.palette;
+            const ringScale = isWinner ? 1.32 : isHighlighted ? 1.16 : isEliminated ? 0.68 : 1;
 
             return (
               <div
                 key={pt.id}
-                className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none transition-opacity duration-300"
+                ref={(el) => {
+                  if (el) fingerNodeRefs.current.set(pt.id, el);
+                  else fingerNodeRefs.current.delete(pt.id);
+                }}
+                className="absolute top-0 left-0 pointer-events-none"
                 style={{
-                  left: `${pt.x}px`,
-                  top: `${pt.y}px`,
-                  opacity: isEliminated ? 0.26 : 1,
+                  transform: `translate3d(${pt.x}px, ${pt.y}px, 0)`,
+                  willChange: 'transform',
                 }}
               >
-                {/* Outer Pulse Ring */}
+                {/* Centered 128x128 GPU-scaled aura assembly */}
                 <div
-                  className={`rounded-full flex items-center justify-center transition-all duration-150 ${
-                    isWinner ? 'w-34 h-34 animate-pulse' : isHighlighted ? 'w-28 h-28' : 'w-24 h-24'
-                  }`}
+                  className="relative w-32 h-32 -ml-16 -mt-16 flex items-center justify-center transition-[transform,opacity] duration-200 ease-out"
                   style={{
-                    border: `4px solid ${isEliminated ? '#52525b' : pt.color}`,
-                    boxShadow:
-                      isWinner || isHighlighted
-                        ? `0 0 32px ${pt.color}, inset 0 0 18px ${pt.color}`
-                        : `0 0 14px ${pt.color}66`,
-                    background: isWinner ? `${pt.color}33` : 'rgba(255,255,255,0.04)',
+                    transform: `scale(${ringScale})`,
+                    opacity: isEliminated ? 0.2 : 1,
+                    willChange: 'transform, opacity',
                   }}
                 >
+                  {/* Winner Expanding Shockwave Rings */}
+                  {isWinner && (
+                    <>
+                      <div
+                        className="absolute inset-2 rounded-full finger-shockwave"
+                        style={{ border: `2.5px solid ${primary}` }}
+                      />
+                      <div
+                        className="absolute inset-2 rounded-full finger-shockwave"
+                        style={{
+                          border: `2px solid ${secondary}`,
+                          animationDelay: '0.45s',
+                        }}
+                      />
+                    </>
+                  )}
+
+                  {/* Breathing Pulse Ripple (active during waiting / countdown / highlight) */}
+                  {!isEliminated && (
+                    <div
+                      className="absolute inset-3 rounded-full finger-ripple"
+                      style={{
+                        border: `2px solid ${isHighlighted || isWinner ? '#ffffff' : primary}`,
+                      }}
+                    />
+                  )}
+
+                  {/* Soft Luminous Glow Core */}
                   <div
-                    className="w-12 h-12 rounded-full flex items-center justify-center font-mono-num font-black text-base shadow-lg"
+                    className="absolute inset-2 rounded-full"
                     style={{
-                      backgroundColor: isEliminated ? '#3f3f46' : pt.color,
-                      color: '#ffffff',
+                      background: `radial-gradient(circle, ${primary}66 0%, ${secondary}28 52%, transparent 74%)`,
+                    }}
+                  />
+
+                  {/* Outer Rotating Segmented Gradient Orbit Ring */}
+                  <svg
+                    viewBox="0 0 120 120"
+                    className="absolute inset-0 w-full h-full finger-orbit-cw"
+                  >
+                    <circle
+                      cx="60"
+                      cy="60"
+                      r="52"
+                      fill="none"
+                      stroke={isEliminated ? '#52525b' : primary}
+                      strokeWidth={isHighlighted || isWinner ? '4' : '3'}
+                      strokeLinecap="round"
+                      strokeDasharray="68 24 22 24"
+                    />
+                  </svg>
+
+                  {/* Inner Counter-Rotating Accent Ring */}
+                  <svg
+                    viewBox="0 0 120 120"
+                    className="absolute inset-0 w-full h-full finger-orbit-ccw"
+                  >
+                    <circle
+                      cx="60"
+                      cy="60"
+                      r="41"
+                      fill="none"
+                      stroke={isEliminated ? '#3f3f46' : secondary}
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeDasharray="36 28"
+                      opacity="0.9"
+                    />
+                  </svg>
+
+                  {/* Center Tactile Dual-Tone Orb */}
+                  <div
+                    className="relative w-14 h-14 rounded-full flex items-center justify-center font-mono-num font-black text-lg text-white"
+                    style={{
+                      background: isEliminated
+                        ? '#3f3f46'
+                        : `linear-gradient(135deg, ${primary} 0%, ${secondary} 100%)`,
+                      border: isHighlighted || isWinner ? '2.5px solid #ffffff' : '1.5px solid rgba(255,255,255,0.45)',
                     }}
                   >
                     {isWinner ? `👑${pt.slotLabel}` : pt.slotLabel}

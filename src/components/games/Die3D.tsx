@@ -32,36 +32,45 @@ const FACE_ROTATIONS: Record<number, string> = {
 const DieFaceSurface: React.FC<{ face: number; px: number; is3d?: boolean }> = ({ face, px, is3d }) => {
   const pips = PIP_POSITIONS[face] ?? [4];
   const isRed = face === 1 || face === 4;
-  const pipSize = face === 1 ? Math.round(px * 0.28) : Math.round(px * 0.185);
+  const pipSize = face === 1 ? Math.round(px * 0.3) : Math.round(px * 0.19);
 
   return (
     <div
-      className="w-full h-full grid grid-cols-3 grid-rows-3 place-items-center select-none"
+      className="w-full h-full grid grid-cols-3 grid-rows-3 place-items-center select-none relative overflow-hidden"
       style={{
         padding: `${Math.round(px * 0.14)}px`,
-        borderRadius: `${Math.round(px * 0.2)}px`,
-        background: 'linear-gradient(145deg, #ffffff 0%, #eef1f5 65%, #dce2ea 100%)',
-        border: '1px solid rgba(148, 163, 184, 0.55)',
+        borderRadius: `${Math.round(px * 0.21)}px`,
+        background: 'linear-gradient(145deg, #fffefb 0%, #f6f1e6 58%, #e2d8c5 100%)',
+        border: '1px solid rgba(161, 145, 118, 0.5)',
         boxShadow: is3d
-          ? 'inset 0 1px 2px rgba(255,255,255,0.9), inset 0 -2px 4px rgba(15,23,42,0.12)'
-          : '0 3px 0 #b8c2cf, 0 5px 10px rgba(15,23,42,0.16), inset 0 1px 1px #ffffff',
+          ? 'inset 0 2px 3px rgba(255,255,255,0.95), inset 0 -3px 6px rgba(68,53,34,0.18)'
+          : '0 3px 0 #bfb39c, 0 6px 12px rgba(0,0,0,0.28), inset 0 1.5px 2px #ffffff',
       }}
     >
+      {/* Subtle ivory resin specular highlight */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(ellipse at 25% 18%, rgba(255,255,255,0.72) 0%, rgba(255,255,255,0) 55%)',
+        }}
+      />
       {Array.from({ length: 9 }).map((_, idx) => {
         const active = pips.includes(idx);
         return (
           <span
             key={idx}
-            className="rounded-full"
+            className="rounded-full relative z-10"
             style={
               active
                 ? {
                     width: `${pipSize}px`,
                     height: `${pipSize}px`,
                     background: isRed
-                      ? 'radial-gradient(circle at 35% 35%, #ef4444, #b91c1c)'
-                      : 'radial-gradient(circle at 35% 35%, #334155, #0f172a)',
-                    boxShadow: 'inset 0 1.5px 2px rgba(0,0,0,0.55), 0 1px 0 rgba(255,255,255,0.75)',
+                      ? 'radial-gradient(circle at 62% 65%, #ef4444 0%, #b91c1c 58%, #7f1d1d 100%)'
+                      : 'radial-gradient(circle at 62% 65%, #3f3f46 0%, #18181b 60%, #09090b 100%)',
+                    boxShadow:
+                      'inset 0 1.8px 2.5px rgba(0,0,0,0.65), 0 1px 0.8px rgba(255,255,255,0.85)',
                   }
                 : { width: `${pipSize}px`, height: `${pipSize}px`, opacity: 0 }
             }
@@ -99,7 +108,7 @@ export const DieVisual: React.FC<DieProps> = ({
   }
 
   // True 6-face 3D CSS Cube
-  const baseTilt = 'rotateX(-16deg) rotateY(18deg)';
+  const baseTilt = 'rotateX(-18deg) rotateY(20deg)';
   const targetTransform = rolling
     ? 'rotateX(395deg) rotateY(560deg) rotateZ(180deg)'
     : `${baseTilt} ${FACE_ROTATIONS[clamped]}`;
@@ -115,13 +124,23 @@ export const DieVisual: React.FC<DieProps> = ({
 
   return (
     <div
-      className="inline-flex items-center justify-center shrink-0"
+      className="relative inline-flex items-center justify-center shrink-0"
       style={{
-        width: `${px + 10}px`,
-        height: `${px + 10}px`,
-        perspective: '520px',
+        width: `${px + 12}px`,
+        height: `${px + 12}px`,
+        perspective: '540px',
       }}
     >
+      {/* Grounded contact shadow on felt */}
+      <div
+        className="pointer-events-none absolute -bottom-1.5 rounded-full"
+        style={{
+          width: `${px * 0.92}px`,
+          height: `${Math.round(px * 0.24)}px`,
+          background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.46) 0%, rgba(0,0,0,0) 75%)',
+          filter: 'blur(2px)',
+        }}
+      />
       <div
         className="relative preserve-3d transition-transform duration-500 ease-out"
         style={{

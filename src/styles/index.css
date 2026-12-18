@@ -66,3 +66,64 @@
   background-size: 12px 8px;
   background-repeat: repeat-x;
 }
+
+/* 手指决胜高帧率 GPU 合成动画（仅使用 transform / opacity） */
+@keyframes finger-orbit-cw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes finger-orbit-ccw {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes finger-ripple {
+  0% {
+    transform: scale(0.86);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.62);
+    opacity: 0;
+  }
+}
+
+@keyframes finger-shockwave {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(3.4);
+    opacity: 0;
+  }
+}
+
+.finger-orbit-cw {
+  animation: finger-orbit-cw 5.5s linear infinite;
+  will-change: transform;
+}
+
+.finger-orbit-ccw {
+  animation: finger-orbit-ccw 3.8s linear infinite;
+  will-change: transform;
+}
+
+.finger-ripple {
+  animation: finger-ripple 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.finger-shockwave {
+  animation: finger-shockwave 1.15s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
