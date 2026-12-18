@@ -127,3 +127,248 @@
   animation: finger-shockwave 1.15s cubic-bezier(0.16, 1, 0.3, 1) infinite;
   will-change: transform, opacity;
 }
+
+/* ==========================================
+   拟物手握骰盅动画（单节点确定性关键帧，零重影）
+   ========================================== */
+.dice-stage-rig {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  width: 244px;
+  height: 178px;
+  margin-left: -94px;
+  z-index: 30;
+  pointer-events: none;
+  transform-origin: 40% 74%;
+  will-change: transform, opacity;
+}
+
+.dice-stage-rig .shake-waves {
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.dice-stage.is-placing .dice-stage-rig {
+  transform: translate(48px, -172px) rotate(14deg);
+  opacity: 0;
+}
+
+.dice-stage.is-placing .dice-stage-dice {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+}
+
+.dice-stage.is-covering .dice-stage-rig {
+  animation: v2-cup-cover 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.dice-stage.is-covering .dice-stage-dice {
+  animation: v2-dice-tuck 0.52s ease forwards;
+}
+
+.dice-stage.is-shaking .dice-stage-rig {
+  animation: v2-cup-shake 0.34s ease-in-out infinite;
+}
+
+.dice-stage.is-shaking .dice-stage-rig .shake-waves {
+  opacity: 1;
+}
+
+.dice-stage.is-shaking .dice-stage-dice {
+  opacity: 0;
+  transform: scale(0.55) translateY(6px);
+}
+
+.dice-stage.is-shaking .dice-stage-tray-ring {
+  animation: v2-tray-pulse 0.34s ease-in-out infinite;
+}
+
+.dice-stage.is-lifting .dice-stage-rig {
+  animation: v2-cup-lift 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.dice-stage.is-lifting .dice-stage-dice {
+  animation: v2-dice-reveal-pop 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+
+.dice-stage.is-done .dice-stage-rig {
+  transform: translate(58px, -176px) rotate(22deg);
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.dice-stage.is-done .dice-stage-dice {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+}
+
+@keyframes v2-cup-cover {
+  0% {
+    transform: translate(46px, -168px) rotate(14deg);
+    opacity: 0.15;
+  }
+  72% {
+    transform: translate(0, 4px) rotate(-2deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes v2-dice-tuck {
+  0%,
+  46% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.6) translateY(6px);
+  }
+}
+
+@keyframes v2-cup-shake {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  20% {
+    transform: translate(-22px, -14px) rotate(-14deg);
+  }
+  50% {
+    transform: translate(22px, -6px) rotate(14deg);
+  }
+  80% {
+    transform: translate(-14px, -18px) rotate(-10deg);
+  }
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+}
+
+@keyframes v2-tray-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.045);
+  }
+}
+
+@keyframes v2-cup-lift {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(58px, -176px) rotate(22deg);
+    opacity: 0.12;
+  }
+}
+
+@keyframes v2-dice-reveal-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.68) translateY(12px);
+  }
+  72% {
+    opacity: 1;
+    transform: scale(1.05) translateY(-3px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* ==========================================
+   拟物手弹/手抛硬币动画（无接缝圆盘拇指关节）
+   ========================================== */
+.coin-flick-rig {
+  position: absolute;
+  bottom: -2px;
+  left: 50%;
+  width: 228px;
+  height: 142px;
+  margin-left: -62px;
+  z-index: 25;
+  pointer-events: none;
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.36s ease;
+  will-change: transform, opacity;
+}
+
+.coin-flick-rig .flick-thumb {
+  transform-origin: 128px 76px;
+}
+
+.coin-flick-rig .flick-sparks {
+  opacity: 0;
+}
+
+.coin-stage.is-launching .coin-flick-rig .flick-thumb {
+  animation: v2-thumb-flick 0.46s cubic-bezier(0.2, 0.9, 0.3, 1.2) forwards;
+}
+
+.coin-stage.is-launching .coin-flick-rig .flick-sparks {
+  animation: v2-sparks-burst 0.46s ease-out forwards;
+}
+
+.coin-stage.is-launching.is-multi-toss .coin-flick-rig {
+  animation: v2-hand-toss-up 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.coin-stage.is-airborne .coin-flick-rig {
+  transform: translate(34px, 84px) rotate(14deg);
+  opacity: 0.16;
+}
+
+.coin-stage.is-landed .coin-flick-rig {
+  transform: translate(42px, 122px) rotate(18deg);
+  opacity: 0;
+}
+
+@keyframes v2-thumb-flick {
+  0% {
+    transform: rotate(-28deg);
+  }
+  38% {
+    transform: rotate(-33deg);
+  }
+  74% {
+    transform: rotate(5deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes v2-hand-toss-up {
+  0% {
+    transform: translate(6px, 14px) rotate(8deg);
+  }
+  55% {
+    transform: translate(-4px, -16px) rotate(-10deg);
+  }
+  100% {
+    transform: translate(8px, 6px) rotate(4deg);
+  }
+}
+
+@keyframes v2-sparks-burst {
+  0%,
+  40% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.42) translateY(-12px);
+  }
+}

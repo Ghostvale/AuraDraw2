@@ -2,6 +2,14 @@
 
 本项目遵循 [语义化版本（Semantic Versioning）](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PATCH`（`x.x.x`）规则。
 
+## [2.2.1] - 2026-12-19
+
+### 修复
+- **骰盅摇骰双盅重影与阶段跳变修复（`DiceGame` / `index.css`）**：移除 `AnimatePresence` 内随阶段切换 `key` 导致的双骰盅叠影与位置突变，改为单 DOM 节点确定性 CSS 阶段关键帧（`placing → covering → shaking → lifting → done`），并在提盅前完成 3D 骰子最终点数切换，消除开盅瞬间骰子补转卡顿。
+
+### 优化
+- **拟物侧视角手势重构（`DiceGame` / `CoinGame`）**：参考归档 `archive/v1-rust-leptos` 版本的精细解剖手型，重写握持皮革镶铜骰盅的右手（虎口跨顶、远端三指扣壁、前景食指与拇指环抱、白衬衫与西装袖口）以及弹/抛硬币右手（三指内收、食指回勾托台、掌根无接缝圆盘关节联动大拇指上弹），并与 1 枚弹币、3 枚扇形齐抛、5 枚喷泉抛洒动画无缝衔接。
+
 ## [2.2.0] - 2026-12-18
 
 ### 优化

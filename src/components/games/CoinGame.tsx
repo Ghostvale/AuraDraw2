@@ -1,4 +1,4 @@
-import React, { useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertCircle, Box, Layers, Sparkles, Trash2 } from 'lucide-react';
 import {
@@ -22,98 +22,146 @@ interface CoinRecord {
 
 type TossPhase = 'launching' | 'airborne' | 'landed';
 
-/** 1 枚硬币专属：拟物「拇指弹币」手势矢量 */
-const ThumbFlickHand: React.FC<{ flicked: boolean }> = ({ flicked }) => {
+/**
+ * 拟物侧视角「弹/抛硬币右手」（源自归档 v1 精细解剖手型）：
+ * 三指自然内收 + 食指回勾托台 + 掌根无接缝圆盘关节联动大拇指上弹 + 白衬衫与西装袖口。
+ */
+const CoinFlickHand: React.FC = () => {
   const uid = useId().replace(/:/g, '');
+
   return (
     <svg
-      width="136"
-      height="108"
-      viewBox="0 0 150 118"
-      className="block select-none overflow-visible"
-      style={{ filter: 'drop-shadow(0 8px 14px rgba(0,0,0,0.38))' }}
+      className="w-full h-full block select-none overflow-visible"
+      viewBox="0 0 240 150"
+      fill="none"
+      aria-hidden="true"
+      style={{ filter: 'drop-shadow(0 10px 16px rgba(0,0,0,0.36))' }}
     >
       <defs>
-        <linearGradient id={`handSkin-${uid}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#f3c5a2" />
-          <stop offset="55%" stopColor="#dd9d74" />
-          <stop offset="100%" stopColor="#a96a44" />
-        </linearGradient>
-        <linearGradient id={`thumbSkin-${uid}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#f7cfb0" />
-          <stop offset="100%" stopColor="#c9855c" />
+        <linearGradient id={`palmFill-${uid}`} x1="90" y1="20" x2="165" y2="125" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ffc79c" />
+          <stop offset="60%" stopColor="#f8b080" />
+          <stop offset="100%" stopColor="#e89462" />
         </linearGradient>
       </defs>
 
-      {/* 手腕与握拳掌部 */}
-      <path
-        d="M96 118 L96 84 C96 66 78 58 60 62 C44 65 36 78 40 94 C44 108 58 118 76 118 Z"
-        fill={`url(#handSkin-${uid})`}
-        stroke="#8c5433"
-        strokeWidth="1.2"
-      />
-      {/* 蜷曲的食指（硬币依托在食指侧与拇指间） */}
-      <path
-        d="M44 74 C36 62 46 48 64 50 C78 51 86 58 84 68 C74 68 58 70 44 74 Z"
-        fill={`url(#handSkin-${uid})`}
-        stroke="#8c5433"
-        strokeWidth="1.2"
-      />
-      {/* 其余蜷曲手指轮廓 */}
-      <rect x="46" y="75" width="32" height="12" rx="6" fill="#d5946b" stroke="#8c5433" strokeWidth="1" />
-      <rect x="50" y="87" width="29" height="11" rx="5.5" fill="#c9875e" stroke="#8c5433" strokeWidth="1" />
+      {/* 弹射瞬间的动感金光弧线（由 CSS 在 is-launching 阶段触发） */}
+      <g className="flick-sparks" strokeLinecap="round" fill="none">
+        <path d="M 46 42 C 42 26, 46 10, 54 0" stroke="#fde68a" strokeWidth="2.4" />
+        <path d="M 55 46 C 52 32, 55 18, 62 8" stroke="#f59e0b" strokeWidth="2" />
+        <path d="M 30 52 C 24 58, 24 67, 30 73" stroke="#fde68a" strokeWidth="2.2" />
+      </g>
 
-      {/* 向上弹起的大拇指（随 flicked 角度迅猛弹出） */}
-      <motion.g
-        style={{ transformOrigin: '78px 66px' }}
-        animate={flicked ? { rotate: -34, y: -10 } : { rotate: 12, y: 0 }}
-        transition={{ type: 'spring', stiffness: 520, damping: 22 }}
-      >
+      {/* 掌根与手腕底板 */}
+      <path
+        d="M 102 60
+           L 146 69
+           L 166 74
+           L 161 124
+           C 146 123, 134 124, 118 126
+           C 98 128, 80 125, 72 120
+           L 72 72
+           Z"
+        fill={`url(#palmFill-${uid})`}
+        stroke="#6b341f"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M 74 118 C 92 123, 116 122, 136 117 C 144 115, 150 108, 153 102 L 162 114 L 161 124 C 146 123, 134 124, 118 126 C 98 128, 80 125, 74 118 Z"
+        fill="#da7e55"
+      />
+      <path
+        d="M 94 72 C 104 74, 108 82, 105 90 C 109 96, 108 104, 103 109 C 106 114, 103 120, 95 122 L 86 120 L 86 72 Z"
+        fill="#b85b37"
+      />
+
+      {/* 三根自然内收的手指（小指 / 无名指 / 中指 + 指甲高光） */}
+      <g stroke="#6b341f" strokeWidth="1.25" strokeLinejoin="round">
+        <path d="M 69 105 L 93 105 C 100 105, 103 110, 102 115 C 101 120, 95 122, 88 122 L 70 121 C 62 120, 60 110, 69 105 Z" fill="#f39e72" />
+        <path d="M 91 108 C 96 108, 99 110, 99 114 C 99 117, 96 119, 91 119 Z" fill="#ffd4b5" stroke="#c46d47" strokeWidth="0.9" />
+        <path d="M 60 89 L 95 89 C 103 89, 106 94, 105 99 C 104 104, 98 106, 90 106 L 61 106 C 52 105, 51 92, 60 89 Z" fill="#f8a77b" />
+        <path d="M 93 92 C 98 92, 101 94, 101 98 C 101 101, 98 103, 93 103 Z" fill="#ffd4b5" stroke="#c46d47" strokeWidth="0.9" />
+        <path d="M 56 73 L 93 73 C 101 73, 104 78, 103 83 C 102 88, 96 90, 88 90 L 57 90 C 48 89, 47 76, 56 73 Z" fill="#ffb183" />
+        <path d="M 91 76 C 96 76, 99 78, 99 82 C 99 85, 96 87, 91 87 Z" fill="#ffd4b5" stroke="#c46d47" strokeWidth="0.9" />
+      </g>
+
+      {/* 微曲食指托台（硬币弹起支点） */}
+      <g>
         <path
-          d="M78 68 C68 62 60 50 61 36 C62 28 72 26 77 34 C82 42 86 54 88 66 Z"
-          fill={`url(#thumbSkin-${uid})`}
-          stroke="#8c5433"
-          strokeWidth="1.2"
+          d="M 105 60
+             C 92 60, 78 59, 68 56
+             C 62 52, 50 51, 41 54
+             C 34 57, 33 66, 40 70
+             C 48 74, 68 74, 98 74
+             Z"
+          fill={`url(#palmFill-${uid})`}
+          stroke="#6b341f"
+          strokeWidth="1.3"
+          strokeLinejoin="round"
         />
-        {/* 拇指甲盖高光 */}
-        <ellipse cx="67" cy="36" rx="4.2" ry="6" transform="rotate(-8 67 36)" fill="#fce3d2" opacity="0.82" />
-      </motion.g>
+        <path d="M 39 68 C 48 72, 70 72, 99 72 L 99 74 C 68 74, 48 74, 40 70 Z" fill="#d97c54" />
+        <path d="M 52 53 C 64 52, 71 56, 70 63 C 69 69, 60 70, 50 67" fill="#ffc299" stroke="#9e5031" strokeWidth="1.2" strokeLinecap="round" />
+        <path d="M 57 55 C 63 55, 67 57, 67 61 C 67 65, 63 66, 57 65 Z" fill="#ffd9be" stroke="#c46d47" strokeWidth="0.9" />
+      </g>
 
-      {/* 弹币瞬间冲击弧光 */}
-      {flicked && (
-        <motion.g
-          initial={{ opacity: 0.9, scale: 0.7 }}
-          animate={{ opacity: 0, scale: 1.35 }}
-          transition={{ duration: 0.32, ease: 'easeOut' }}
-          style={{ transformOrigin: '66px 26px' }}
-          stroke="#fde68a"
-          strokeWidth="2.2"
+      {/* 可动大拇指（以 (128, 76) 为圆盘关节枢轴，蓄力收指与上弹全程无接缝） */}
+      <g className="flick-thumb">
+        <path
+          d="M 146 69
+             C 138 57, 130 47, 119 39
+             C 111 33, 107 23, 103 14
+             C 100 10, 94 11, 91 17
+             C 88 25, 89 36, 95 45
+             C 101 54, 103 63, 103 72
+             A 22 22 0 0 0 146 69 Z"
+          fill={`url(#palmFill-${uid})`}
+        />
+        <path
+          d="M 146 69
+             C 138 57, 130 47, 119 39
+             C 111 33, 107 23, 103 14
+             C 100 10, 94 11, 91 17
+             C 88 25, 89 36, 95 45
+             C 101 54, 103 63, 103 71"
+          stroke="#6b341f"
+          strokeWidth="1.3"
           strokeLinecap="round"
+          strokeLinejoin="round"
           fill="none"
-        >
-          <path d="M52 24 L46 14" />
-          <path d="M66 18 L66 6" />
-          <path d="M80 24 L86 14" />
-        </motion.g>
-      )}
+        />
+        <path d="M 143 68 C 135 56, 127 47, 117 39 C 109 33, 105 24, 101 15" stroke="#ffe5ce" strokeWidth="2" strokeLinecap="round" fill="none" />
+        <path d="M 91 20 C 89 28, 91 37, 97 45 C 102 52, 104 60, 104 68 L 101 68 C 101 60, 98 52, 93 45 C 88 37, 88 27, 91 20 Z" fill="#e0865e" />
+      </g>
+
+      {/* 虎口鱼际折线（压在圆盘关节上方，进一步遮蔽旋转接缝） */}
+      <path d="M 103 61 C 104 76, 110 89, 122 96" stroke="#b85d3b" strokeWidth="1.5" strokeLinecap="round" fill="none" />
+
+      {/* 白衬衫袖口 + 深炭灰西装袖管（与骰盅右手视觉完全统一） */}
+      <path d="M 165 70 L 179 72 L 175 106 L 161 104 Z" fill="#f8fafc" />
+      <path d="M 161 104 L 175 106 L 172 131 L 158 129 Z" fill="#cbd5e1" />
+      <path d="M 165 70 L 179 72 L 172 131 L 158 129 Z" stroke="#64748b" strokeWidth="1.2" strokeLinejoin="round" fill="none" />
+      <path d="M 179 69 L 236 73 L 236 109 L 175 106 Z" fill="#27272a" />
+      <path d="M 175 106 L 236 109 L 236 142 L 171 136 Z" fill="#18181b" />
+      <path d="M 236 73 L 179 69 L 171 136 L 236 142" stroke="#09090b" strokeWidth="1.2" strokeLinejoin="round" fill="none" />
     </svg>
   );
 };
 
 // 3 枚硬币扇形弧线轨迹配置（左 / 中 / 右）
 const THREE_FAN_TRACKS = [
-  { x: -78, peakY: -62, tilt: -14, rotY: 540, rotX: 720, landDelay: 0 },
-  { x: 0, peakY: -92, tilt: 0, rotY: 360, rotX: 900, landDelay: 0.11 },
-  { x: 78, peakY: -62, tilt: 14, rotY: -540, rotX: 720, landDelay: 0.22 },
+  { x: -78, peakY: -64, tilt: -14, rotY: 540, rotX: 720, landDelay: 0 },
+  { x: 0, peakY: -94, tilt: 0, rotY: 360, rotX: 900, landDelay: 0.11 },
+  { x: 78, peakY: -64, tilt: 14, rotY: -540, rotX: 720, landDelay: 0.22 },
 ];
 
 // 5 枚硬币喷泉抛洒轨迹配置（5 点拱形瀑布落桌）
 const FIVE_CASCADE_TRACKS = [
-  { x: -102, peakY: -44, tilt: -20, rotY: 540, rotX: 720, landDelay: 0 },
-  { x: -52, peakY: -80, tilt: -10, rotY: -360, rotX: 900, landDelay: 0.085 },
-  { x: 0, peakY: -102, tilt: 0, rotY: 720, rotX: 1080, landDelay: 0.17 },
-  { x: 52, peakY: -80, tilt: 10, rotY: 360, rotX: 900, landDelay: 0.255 },
-  { x: 102, peakY: -44, tilt: 20, rotY: -540, rotX: 720, landDelay: 0.34 },
+  { x: -102, peakY: -46, tilt: -20, rotY: 540, rotX: 720, landDelay: 0 },
+  { x: -52, peakY: -82, tilt: -10, rotY: -360, rotX: 900, landDelay: 0.085 },
+  { x: 0, peakY: -104, tilt: 0, rotY: 720, rotX: 1080, landDelay: 0.17 },
+  { x: 52, peakY: -82, tilt: 10, rotY: 360, rotX: 900, landDelay: 0.255 },
+  { x: 102, peakY: -46, tilt: 20, rotY: -540, rotX: 720, landDelay: 0.34 },
 ];
 
 export const CoinGame: React.FC = () => {
@@ -130,9 +178,14 @@ export const CoinGame: React.FC = () => {
   // Toss modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [tossPhase, setTossPhase] = useState<TossPhase>('launching');
-  const [thumbFlicked, setThumbFlicked] = useState(false);
   const [landedFlips, setLandedFlips] = useState<(1 | 0)[] | null>(null);
   const runIdRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      runIdRef.current++;
+    };
+  }, []);
 
   const handleSelectCount = (n: 1 | 3 | 5) => {
     playClick(700);
@@ -151,37 +204,35 @@ export const CoinGame: React.FC = () => {
 
     setLoading(true);
     setLandedFlips(null);
-    setThumbFlicked(false);
     setTossPhase('launching');
     setModalOpen(true);
 
-    // Start RANDOM.ORG request immediately in parallel with launch choreography
+    // Start RANDOM.ORG request immediately in parallel with hand flick / toss choreography
     const apiPromise = generateSignedIntegers(activeCount, 0, 1, true);
 
     try {
       if (activeCount === 1) {
-        // 1 枚：手准备 -> 180ms 拇指迅猛弹起 -> 升空高抛
-        await new Promise((r) => setTimeout(r, 180));
-        if (runIdRef.current !== runId) return;
-        setThumbFlicked(true);
-        playCoinClink();
-        await new Promise((r) => setTimeout(r, 200));
+        // 1 枚：拇指蓄力回缩 -> 200ms 瞬间弹起硬币 + 金属银鸣 -> 460ms 切入高空翻转
+        window.setTimeout(() => {
+          if (runIdRef.current === runId) playCoinClink();
+        }, 200);
+        await new Promise((r) => setTimeout(r, 460));
       } else if (activeCount === 3) {
-        // 3 枚：三枚扇形齐抛，3 次清脆错落银鸣
-        [0, 80, 160].forEach((ms) => {
+        // 3 枚：右手上抛 + 三枚扇形齐飞，3 次清脆错落银鸣
+        [90, 170, 250].forEach((ms) => {
           window.setTimeout(() => {
             if (runIdRef.current === runId) playCoinClink();
           }, ms);
         });
-        await new Promise((r) => setTimeout(r, 340));
+        await new Promise((r) => setTimeout(r, 420));
       } else {
-        // 5 枚：五枚喷泉抛洒，5 连清脆金属脆响
-        [0, 65, 130, 195, 260].forEach((ms) => {
+        // 5 枚：右手上抛 + 五枚喷泉抛洒，5 连清脆金属脆响
+        [70, 135, 200, 265, 330].forEach((ms) => {
           window.setTimeout(() => {
             if (runIdRef.current === runId) playCoinClink();
           }, ms);
         });
-        await new Promise((r) => setTimeout(r, 360));
+        await new Promise((r) => setTimeout(r, 440));
       }
       if (runIdRef.current !== runId) return;
 
@@ -192,7 +243,7 @@ export const CoinGame: React.FC = () => {
 
       const flips = resp.data.map((v) => (v === 1 ? 1 : 0)) as (1 | 0)[];
       const airElapsed = Date.now() - airStart;
-      const minAirMs = activeCount === 1 ? 680 : activeCount === 3 ? 740 : 800;
+      const minAirMs = activeCount === 1 ? 660 : activeCount === 3 ? 720 : 780;
       if (airElapsed < minAirMs) {
         await new Promise((r) => setTimeout(r, minAirMs - airElapsed));
       }
@@ -206,13 +257,21 @@ export const CoinGame: React.FC = () => {
       if (activeCount === 1) {
         playCoinClink();
       } else if (activeCount === 3) {
-        [0, 110, 220].forEach((ms) => window.setTimeout(() => playCoinClink(), ms));
+        [0, 110, 220].forEach((ms) => {
+          window.setTimeout(() => {
+            if (runIdRef.current === runId) playCoinClink();
+          }, ms);
+        });
       } else {
-        [0, 85, 170, 255, 340].forEach((ms) => window.setTimeout(() => playCoinClink(), ms));
+        [0, 85, 170, 255, 340].forEach((ms) => {
+          window.setTimeout(() => {
+            if (runIdRef.current === runId) playCoinClink();
+          }, ms);
+        });
       }
       window.setTimeout(() => {
         if (runIdRef.current === runId) playRevealChord();
-      }, activeCount === 1 ? 120 : activeCount === 3 ? 280 : 380);
+      }, activeCount === 1 ? 130 : activeCount === 3 ? 280 : 380);
 
       const seq = seqRef.current++;
       setRecords((prev) => [
@@ -242,18 +301,18 @@ export const CoinGame: React.FC = () => {
   const modalActionLabel =
     count === 1
       ? tossPhase === 'launching'
-        ? '拇指蓄力弹币…'
+        ? '拇指蓄力弹起硬币…'
         : tossPhase === 'airborne'
           ? '单枚硬币高空翻滚中…'
           : '硬币已落定！'
       : count === 3
         ? tossPhase === 'launching'
-          ? '三枚硬币扇形齐抛…'
+          ? '右手扇形齐抛三枚硬币…'
           : tossPhase === 'airborne'
             ? '三钱空中回旋采样中…'
             : '三枚硬币依次落盘！'
         : tossPhase === 'launching'
-          ? '五枚硬币喷泉抛洒…'
+          ? '右手喷泉抛洒五枚硬币…'
           : tossPhase === 'airborne'
             ? '五枚硬币空中散射翻滚中…'
             : '五枚硬币瀑布落桌！';
@@ -402,7 +461,7 @@ export const CoinGame: React.FC = () => {
         })}
       </div>
 
-      {/* Coin Toss Modal (1 / 3 / 5 distinct choreography) */}
+      {/* Coin Toss Modal (v1 Anatomical Hand Rig + 1 / 3 / 5 distinct coin choreography) */}
       <AnimatePresence>
         {modalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -425,105 +484,92 @@ export const CoinGame: React.FC = () => {
               <div className="text-sm font-bold">{modalActionLabel}</div>
 
               <div
-                className="skin-well p-5 min-h-[240px] flex flex-col items-center justify-center relative overflow-hidden"
+                className={`coin-stage is-${tossPhase} ${count > 1 ? 'is-multi-toss' : ''} skin-well h-[264px] px-4 pb-6 flex flex-col items-center justify-end relative overflow-hidden`}
                 style={{
                   background:
-                    'radial-gradient(ellipse at 50% 45%, rgba(255,255,255,0.06) 0%, rgba(0,0,0,0.22) 100%)',
+                    'radial-gradient(circle at 50% 68%, rgba(245,158,11,0.14) 0%, rgba(15,23,42,0.34) 74%)',
                 }}
               >
-                {/* ================= 1 枚：拇指弹币 ================= */}
-                {count === 1 && tossPhase !== 'landed' && (
-                  <div className="relative w-full h-[210px] flex items-center justify-center">
-                    {/* Ground shadow pulsing with coin height */}
-                    <motion.div
-                      className="pointer-events-none absolute bottom-5 w-20 h-4 rounded-full"
-                      style={{
-                        background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) 75%)',
-                      }}
-                      animate={
-                        tossPhase === 'airborne'
-                          ? { scale: [0.55, 0.35, 0.65], opacity: [0.4, 0.2, 0.5] }
-                          : { scale: 0.9, opacity: 0.45 }
-                      }
-                      transition={{ repeat: Infinity, duration: 0.55, ease: 'easeInOut' }}
-                    />
+                {/* Elliptical Landing Pad */}
+                <div
+                  className="pointer-events-none absolute bottom-4 w-[264px] h-[54px] rounded-full"
+                  style={{
+                    background:
+                      'radial-gradient(ellipse at center, rgba(251,191,36,0.22) 0%, rgba(15,23,42,0.45) 74%)',
+                    border: '1.5px solid rgba(251,191,36,0.34)',
+                    boxShadow: '0 10px 24px rgba(0,0,0,0.28)',
+                  }}
+                />
 
-                    {/* Single Coin flicked straight up from thumbnail */}
+                {/* ================= 1 枚：单枚拇指弹币 ================= */}
+                {count === 1 && tossPhase !== 'landed' && (
+                  <div className="relative z-10 w-full h-full flex items-center justify-center">
                     <motion.div
                       key={`single-${tossPhase}`}
                       className="preserve-3d absolute"
                       initial={
                         tossPhase === 'launching'
-                          ? { y: 18, x: -4, rotateX: 72, rotateY: 0, scale: 0.88 }
-                          : { y: -14, x: 0, rotateX: 0, rotateY: 0, scale: 1 }
+                          ? { y: 24, x: -6, rotateX: 68, rotateY: 0, scale: 0.88 }
+                          : { y: -74, x: 0, rotateX: 0, rotateY: 0, scale: 1.04 }
                       }
                       animate={
                         tossPhase === 'launching'
-                          ? thumbFlicked
-                            ? { y: -62, x: 0, rotateX: 420, rotateY: 0, scale: 1.06 }
-                            : { y: 18, x: -4, rotateX: 72, rotateY: 0, scale: 0.88 }
+                          ? {
+                              y: [24, 24, -78],
+                              x: [-6, -6, 0],
+                              rotateX: [68, 72, 460],
+                              rotateY: 0,
+                              scale: [0.88, 0.88, 1.04],
+                            }
                           : {
-                              y: [-18, -82, -24],
+                              y: [-74, -108, -74],
                               rotateX: [0, 720, 1440],
-                              rotateY: [0, 30, 0],
-                              scale: [1, 1.12, 1],
+                              rotateY: [0, 24, 0],
+                              scale: [1.04, 1.12, 1.04],
                             }
                       }
                       transition={
                         tossPhase === 'airborne'
-                          ? { repeat: Infinity, duration: 0.58, ease: 'linear' }
-                          : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
+                          ? { repeat: Infinity, duration: 0.62, ease: 'linear' }
+                          : { duration: 0.44, times: [0, 0.44, 1], ease: [0.22, 1, 0.36, 1] }
                       }
                     >
                       <CoinVisual styleId={styleId} side={1} dimension="3d" size="lg" flipping={true} />
-                    </motion.div>
-
-                    {/* Thumb-Flick Hand anchored at bottom */}
-                    <motion.div
-                      className="pointer-events-none absolute -bottom-3"
-                      animate={
-                        tossPhase === 'airborne'
-                          ? { y: 26, opacity: 0.45, scale: 0.94 }
-                          : { y: 0, opacity: 1, scale: 1 }
-                      }
-                      transition={{ duration: 0.28 }}
-                    >
-                      <ThumbFlickHand flicked={thumbFlicked} />
                     </motion.div>
                   </div>
                 )}
 
                 {/* ================= 3 枚：扇形齐抛 ================= */}
                 {count === 3 && tossPhase !== 'landed' && (
-                  <div className="relative w-full h-[210px] flex items-center justify-center">
+                  <div className="relative z-10 w-full h-full flex items-center justify-center">
                     {THREE_FAN_TRACKS.map((track, idx) => (
                       <motion.div
                         key={`fan-${tossPhase}-${idx}`}
                         className="preserve-3d absolute"
-                        initial={{ x: 0, y: 58, rotateZ: 0, rotateX: 60, rotateY: 0, scale: 0.78 }}
+                        initial={{ x: -6, y: 36, rotateZ: 0, rotateX: 62, rotateY: 0, scale: 0.78 }}
                         animate={
                           tossPhase === 'launching'
                             ? {
-                                x: track.x,
-                                y: track.peakY * 0.65,
-                                rotateZ: track.tilt,
-                                rotateX: 360,
-                                rotateY: track.rotY * 0.4,
-                                scale: 0.96,
+                                x: [-6, track.x],
+                                y: [36, track.peakY * 0.78],
+                                rotateZ: [0, track.tilt],
+                                rotateX: [62, 420],
+                                rotateY: [0, track.rotY * 0.4],
+                                scale: [0.78, 0.96],
                               }
                             : {
-                                x: [track.x, track.x * 1.06, track.x],
-                                y: [track.peakY * 0.55, track.peakY, track.peakY * 0.55],
-                                rotateZ: [track.tilt, -track.tilt * 0.5, track.tilt],
+                                x: [track.x, track.x * 1.05, track.x],
+                                y: [track.peakY * 0.68, track.peakY, track.peakY * 0.68],
+                                rotateZ: [track.tilt, -track.tilt * 0.45, track.tilt],
                                 rotateX: [0, track.rotX],
                                 rotateY: [0, track.rotY],
-                                scale: [0.95, 1.06, 0.95],
+                                scale: [0.95, 1.05, 0.95],
                               }
                         }
                         transition={
                           tossPhase === 'airborne'
                             ? { repeat: Infinity, duration: 0.68, delay: idx * 0.06, ease: 'linear' }
-                            : { duration: 0.32, delay: idx * 0.05, ease: [0.22, 1, 0.36, 1] }
+                            : { duration: 0.38, delay: idx * 0.045, ease: [0.22, 1, 0.36, 1] }
                         }
                       >
                         <CoinVisual styleId={styleId} side={1} dimension="3d" size="md" flipping={true} />
@@ -534,26 +580,26 @@ export const CoinGame: React.FC = () => {
 
                 {/* ================= 5 枚：喷泉抛洒 ================= */}
                 {count === 5 && tossPhase !== 'landed' && (
-                  <div className="relative w-full h-[210px] flex items-center justify-center">
+                  <div className="relative z-10 w-full h-full flex items-center justify-center">
                     {FIVE_CASCADE_TRACKS.map((track, idx) => (
                       <motion.div
                         key={`cascade-${tossPhase}-${idx}`}
                         className="preserve-3d absolute"
-                        initial={{ x: 0, y: 66, rotateZ: 0, rotateX: 70, rotateY: 0, scale: 0.7 }}
+                        initial={{ x: -6, y: 42, rotateZ: 0, rotateX: 68, rotateY: 0, scale: 0.7 }}
                         animate={
                           tossPhase === 'launching'
                             ? {
-                                x: track.x,
-                                y: track.peakY * 0.72,
-                                rotateZ: track.tilt,
-                                rotateX: 360,
-                                rotateY: track.rotY * 0.5,
-                                scale: 0.92,
+                                x: [-6, track.x],
+                                y: [42, track.peakY * 0.78],
+                                rotateZ: [0, track.tilt],
+                                rotateX: [68, 420],
+                                rotateY: [0, track.rotY * 0.5],
+                                scale: [0.7, 0.92],
                               }
                             : {
                                 x: [track.x * 0.94, track.x * 1.04, track.x * 0.94],
-                                y: [track.peakY * 0.48, track.peakY, track.peakY * 0.48],
-                                rotateZ: [track.tilt, -track.tilt * 0.6, track.tilt],
+                                y: [track.peakY * 0.58, track.peakY, track.peakY * 0.58],
+                                rotateZ: [track.tilt, -track.tilt * 0.55, track.tilt],
                                 rotateX: [0, track.rotX],
                                 rotateY: [0, track.rotY],
                                 scale: [0.88, 1.02, 0.88],
@@ -562,7 +608,7 @@ export const CoinGame: React.FC = () => {
                         transition={
                           tossPhase === 'airborne'
                             ? { repeat: Infinity, duration: 0.64, delay: idx * 0.05, ease: 'linear' }
-                            : { duration: 0.34, delay: idx * 0.045, ease: [0.22, 1, 0.36, 1] }
+                            : { duration: 0.4, delay: idx * 0.04, ease: [0.22, 1, 0.36, 1] }
                         }
                       >
                         <CoinVisual styleId={styleId} side={1} dimension="3d" size="md" flipping={true} />
@@ -573,7 +619,7 @@ export const CoinGame: React.FC = () => {
 
                 {/* ================= 落定揭晓（1 / 3 / 5 差异化落桌节奏） ================= */}
                 {tossPhase === 'landed' && landedFlips && (
-                  <div className="space-y-4 w-full flex flex-col items-center">
+                  <div className="relative z-10 space-y-3.5 w-full flex flex-col items-center mb-2">
                     <div className="flex flex-wrap items-center justify-center gap-3.5 sm:gap-4">
                       {landedFlips.map((side, idx) => {
                         const delay =
@@ -586,23 +632,23 @@ export const CoinGame: React.FC = () => {
                           <motion.div
                             key={`landed-${idx}-${side}`}
                             initial={{
-                              scale: count === 1 ? 1.24 : 1.15,
+                              scale: count === 1 ? 1.18 : 1.12,
                               opacity: 0,
-                              y: count === 1 ? -64 : -42,
-                              rotateX: 68,
+                              y: count === 1 ? -96 : -68,
+                              rotateX: 64,
                               rotateY: 0,
                             }}
                             animate={{
                               scale: 1,
                               opacity: 1,
-                              y: [count === 1 ? -64 : -42, 0, -9, 0],
-                              rotateX: [68, 0, 10, 0],
+                              y: [count === 1 ? -96 : -68, 4, -10, 0],
+                              rotateX: [64, 0, 10, 0],
                               rotateY: 0,
                             }}
                             transition={{
-                              duration: 0.42,
+                              duration: 0.48,
                               delay,
-                              times: [0, 0.58, 0.8, 1],
+                              times: [0, 0.62, 0.82, 1],
                               ease: [0.22, 1, 0.36, 1],
                             }}
                             className="flex flex-col items-center gap-1.5"
@@ -634,6 +680,11 @@ export const CoinGame: React.FC = () => {
                     )}
                   </div>
                 )}
+
+                {/* Single Persistent Anatomical Hand Rig */}
+                <div className="coin-flick-rig">
+                  <CoinFlickHand />
+                </div>
               </div>
 
               {tossPhase === 'landed' && (
