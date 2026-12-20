@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Copy, ShieldCheck, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Copy, Hand, ShieldCheck, Trash2 } from 'lucide-react';
 import type { SignedMeta } from '../utils/randomSigned';
 import { copyToClipboard } from '../utils/clipboard';
 import { playClick } from '../utils/sound';
@@ -9,7 +9,13 @@ export interface SignatureCardProps {
   badge?: string;
   title?: string;
   subtitle?: string;
-  meta: SignedMeta;
+  meta?: SignedMeta;
+  /** 无数字签名（自选 / 本地手动）记录的时间显示 */
+  timeLabel?: string;
+  /** 无数字签名记录的顶部标记文案，默认「自选」 */
+  manualBadge?: string;
+  /** 无数字签名记录的底部说明文案 */
+  manualNote?: string;
   highlight?: boolean;
   onDelete?: () => void;
   children: React.ReactNode;
@@ -26,6 +32,9 @@ export const SignatureCard: React.FC<SignatureCardProps> = ({
   title,
   subtitle,
   meta,
+  timeLabel,
+  manualBadge = '自选',
+  manualNote = '手动自选 · 无需签名验签',
   highlight = false,
   onDelete,
   children,
@@ -34,6 +43,7 @@ export const SignatureCard: React.FC<SignatureCardProps> = ({
   const [copiedMode, setCopiedMode] = useState<'sig' | 'full' | null>(null);
 
   const handleCopy = async (kind: 'sig' | 'full') => {
+    if (!meta) return;
     playClick(780);
     const content =
       kind === 'sig'
@@ -52,6 +62,8 @@ export const SignatureCard: React.FC<SignatureCardProps> = ({
       setTimeout(() => setCopiedMode(null), 1800);
     }
   };
+
+  const displayTime = meta?.localTime ?? timeLabel ?? '';
 
   return (
     <article
@@ -79,12 +91,20 @@ export const SignatureCard: React.FC<SignatureCardProps> = ({
             #{seqNumber}
           </span>
           {badge && <span className="skin-badge text-xs font-semibold px-2.5 py-0.5">{badge}</span>}
+          {!meta && (
+            <span className="skin-badge-manual text-xs font-bold px-2 py-0.5 inline-flex items-center gap-1 shrink-0">
+              <Hand className="w-3 h-3" />
+              <span>{manualBadge}</span>
+            </span>
+          )}
           {title && <span className="text-sm font-semibold truncate">{title}</span>}
         </div>
 
-        <div className="text-xs font-mono-num" style={{ color: 'var(--fg-muted)' }}>
-          {meta.localTime}
-        </div>
+        {displayTime && (
+          <div className="text-xs font-mono-num" style={{ color: 'var(--fg-muted)' }}>
+            {displayTime}
+          </div>
+        )}
       </div>
 
       {/* Main Visual Content */}
@@ -96,49 +116,60 @@ export const SignatureCard: React.FC<SignatureCardProps> = ({
         </div>
       )}
 
-      {/* Footer Signature & Actions Bar */}
+      {/* Footer Signature / Manual Tag & Actions Bar */}
       <div
         className="mt-3.5 pt-3 flex flex-wrap items-center justify-between gap-2 text-xs"
         style={{ borderTop: '1px dashed var(--border-subtle)' }}
       >
-        <div className="flex items-center gap-1.5 min-w-0" style={{ color: 'var(--fg-muted)' }}>
-          <ShieldCheck className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--success)' }} />
-          <span className="font-mono-num truncate">
-            SN:{meta.serialNumber} · {shortenSignature(meta.signature)}
-          </span>
-        </div>
+        {meta ? (
+          <div className="flex items-center gap-1.5 min-w-0" style={{ color: 'var(--fg-muted)' }}>
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--success)' }} />
+            <span className="font-mono-num truncate">
+              SN:{meta.serialNumber} · {shortenSignature(meta.signature)}
+            </span>
+          </div>
+        ) : (
+          <div className="flex items-center gap-1.5 min-w-0" style={{ color: 'var(--fg-muted)' }}>
+            <Hand className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--warning)' }} />
+            <span className="truncate">{manualNote}</span>
+          </div>
+        )}
 
         <div className="flex items-center gap-1.5 shrink-0 ml-auto">
-          <button
-            type="button"
-            onClick={() => handleCopy('sig')}
-            className="skin-btn-ghost px-2.5 py-1 text-xs inline-flex items-center gap-1"
-            title="复制 Base64 数字签名"
-          >
-            {copiedMode === 'sig' ? (
-              <>
-                <Check className="w-3.5 h-3.5" style={{ color: 'var(--success)' }} />
-                <span>已复制</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-3.5 h-3.5" />
-                <span>复制签名</span>
-              </>
-            )}
-          </button>
+          {meta && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleCopy('sig')}
+                className="skin-btn-ghost px-2.5 py-1 text-xs inline-flex items-center gap-1"
+                title="复制 Base64 数字签名"
+              >
+                {copiedMode === 'sig' ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" style={{ color: 'var(--success)' }} />
+                    <span>已复制</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>复制签名</span>
+                  </>
+                )}
+              </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              playClick(660);
-              setExpanded((v) => !v);
-            }}
-            className="skin-btn-ghost px-2.5 py-1 text-xs inline-flex items-center gap-1"
-          >
-            <span>{expanded ? '收起' : '验签详情'}</span>
-            {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playClick(660);
+                  setExpanded((v) => !v);
+                }}
+                className="skin-btn-ghost px-2.5 py-1 text-xs inline-flex items-center gap-1"
+              >
+                <span>{expanded ? '收起' : '验签详情'}</span>
+                {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+            </>
+          )}
 
           {onDelete && (
             <button
@@ -160,7 +191,7 @@ export const SignatureCard: React.FC<SignatureCardProps> = ({
       </div>
 
       {/* Expandable Full Cryptographic Payload */}
-      {expanded && (
+      {meta && expanded && (
         <div className="mt-3 p-3 skin-well text-xs space-y-2 font-mono-num">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5" style={{ color: 'var(--fg-secondary)' }}>
             <div>方法: {meta.method}</div>

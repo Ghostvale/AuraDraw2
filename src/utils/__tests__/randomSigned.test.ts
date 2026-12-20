@@ -9,6 +9,7 @@ import {
   formatCoinResult,
   formatCompletionTime,
   formatDiceResult,
+  formatLocalTime,
   formatTicketPageText,
   formatWeightPercent,
   groupTicketPages,
@@ -95,9 +96,11 @@ describe('RANDOM.ORG Signed API validation & parsing', () => {
     expect(describeHttpStatusError(403, cf403)).toContain('Bot Fight Mode');
   });
 
-  it('formats UTC completionTime into local YYYY-MM-DD HH:MM:SS', () => {
+  it('formats UTC completionTime and local Date into YYYY-MM-DD HH:MM:SS', () => {
     const formatted = formatCompletionTime('2026-08-09 12:05:09Z');
     expect(formatted).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+    const localFormatted = formatLocalTime(new Date(2026, 11, 20, 9, 5, 7));
+    expect(localFormatted).toBe('2026-12-20 09:05:07');
   });
 });
 

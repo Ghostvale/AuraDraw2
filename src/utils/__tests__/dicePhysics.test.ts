@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildDeterministicDiceSpawn,
+  isDieSettled,
+  needsUnstickNudge,
+  normalizeSensorMotion,
+  quaternionForTopFace,
+  readDieTopFace,
+  rotateScreenXY,
+} from '../dicePhysics';
+
+describe('3D manual dice pure physics helpers', () => {
+  it('reads all 6 canonical top faces accurately from quaternions', () => {
+    for (let face = 1; face <= 6; face++) {
+      const q = quaternionForTopFace(face);
+      const reading = readDieTopFace(q);
+      expect(reading.face).toBe(face);
+      expect(reading.alignment).toBeCloseTo(1, 5);
+    }
+  });
+
+  it('detects settled flat dice vs cocked/stacked dice needing a nudge', () => {
+    const flatQ = quaternionForTopFace(4);
+    const zero = { x: 0, y: 0, z: 0 };
+    expect(isDieSettled(zero, zero, 0.5, 0.5, flatQ)).toBe(true);
+    expect(needsUnstickNudge(zero, zero, 0.5, 0.5, flatQ)).toBe(false);
+
+    // 45-degree cocked rotation around X axis -> alignment = cos(45°) ≈ 0.707 < 0.96
+    const angle = Math.PI / 4;
+    const cockedQ = { x: Math.sin(angle / 2), y: 0, z: 0, w: Math.cos(angle / 2) };
+    expect(isDieSettled(zero, zero, 0.5, 0.5, cockedQ)).toBe(false);
+    expect(needsUnstickNudge(zero, zero, 0.5, 0.5, cockedQ)).toBe(true);
+
+    // Stacked on top of another die (zPos too high)
+    expect(isDieSettled(zero, zero, 1.45, 0.5, flatQ)).toBe(false);
+    expect(needsUnstickNudge(zero, zero, 1.45, 0.5, flatQ)).toBe(true);
+
+    // Moving quickly -> neither settled nor stuck
+    expect(isDieSettled({ x: 2, y: 0, z: 0 }, zero, 0.5, 0.5, flatQ)).toBe(false);
+    expect(needsUnstickNudge({ x: 2, y: 0, z: 0 }, zero, 0.5, 0.5, cockedQ)).toBe(false);
+  });
+
+  it('generates deterministic non-overlapping spawns inside cup bounds', () => {
+    const spawns = buildDeterministicDiceSpawn(6, 3.2, 5.4, 1.0);
+    expect(spawns).toHaveLength(6);
+    spawns.forEach((s, idx) => {
+      expect(Math.abs(s.position.x)).toBeLessThan(3.2);
+      expect(Math.abs(s.position.y)).toBeLessThan(5.4);
+      expect(readDieTopFace(s.quaternion).face).toBe(idx + 1);
+    });
+  });
+
+  it('normalizes iOS and Android DeviceMotion signs and screen rotation consistently', () => {
+    // Phone flat face-up: Android reads +9.81 on Z, iOS reads -9.81 on Z; both must map to negative Z floor gravity
+    const androidFlat = normalizeSensorMotion({ x: 0, y: 0, z: 9.81 }, { x: 0, y: 0, z: 0 }, 0, false);
+    const iosFlat = normalizeSensorMotion({ x: 0, y: 0, z: -9.81 }, { x: 0, y: 0, z: 0 }, 0, true);
+    expect(androidFlat.gravity.z).toBeLessThan(-18);
+    expect(iosFlat.gravity.z).toBeLessThan(-18);
+    expect(androidFlat.gravity.z).toBeCloseTo(iosFlat.gravity.z, 3);
+
+    // Right tilt: Android reads negative X (-4), iOS reads positive X (+4); both should pull dice to +X
+    const androidTilt = normalizeSensorMotion({ x: -4, y: 0, z: 9 }, null, 0, false);
+    const iosTilt = normalizeSensorMotion({ x: 4, y: 0, z: -9 }, null, 0, true);
+    expect(androidTilt.gravity.x).toBeGreaterThan(0);
+    expect(iosTilt.gravity.x).toBeCloseTo(androidTilt.gravity.x, 3);
+
+    // 90° screen rotation swaps axes cleanly
+    expect(rotateScreenXY(3, 1, 90)).toEqual({ x: -1, y: 3 });
+    expect(rotateScreenXY(3, 1, 270)).toEqual({ x: 1, y: -3 });
+  });
+});

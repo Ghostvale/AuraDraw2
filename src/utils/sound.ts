@@ -92,6 +92,44 @@ export function playDiceTick(): void {
   osc.stop(now + 0.055);
 }
 
+let lastDiceImpactMs = 0;
+
+/** 3D 物理骰子碰撞声：按相对撞击速度与接触材质（象牙互撞 / 绒布皮革内壁）实时调制 */
+export function playDiceImpact(impactSpeed: number, surface: 'die' | 'wall'): void {
+  const nowMs = performance.now();
+  if (impactSpeed < 0.7 || nowMs - lastDiceImpactMs < 32) return;
+  lastDiceImpactMs = nowMs;
+
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const intensity = Math.min(1, Math.max(0.12, (impactSpeed - 0.6) / 11));
+
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  if (surface === 'die') {
+    osc.type = 'triangle';
+    const startFreq = 780 + intensity * 420;
+    osc.frequency.setValueAtTime(startFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(240, now + 0.032);
+    gain.gain.setValueAtTime(0.03 + intensity * 0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.04);
+  } else {
+    osc.type = 'sine';
+    const startFreq = 220 + intensity * 140;
+    osc.frequency.setValueAtTime(startFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(75, now + 0.048);
+    gain.gain.setValueAtTime(0.025 + intensity * 0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.052);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.055);
+  }
+}
+
 /** 幸运转盘棘轮拨片咔哒声 */
 export function playWheelTick(): void {
   playClick(920);

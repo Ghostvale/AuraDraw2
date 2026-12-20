@@ -125,14 +125,18 @@ export function describeHttpStatusError(status: number, text: string): string {
   return `随机数服务返回异常状态 HTTP ${status}。${previewText(text)} 请稍后重试。`;
 }
 
+export function formatLocalTime(date: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
 export function formatCompletionTime(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
   const iso = trimmed.replace(' ', 'T');
   const d = new Date(iso);
   if (!Number.isNaN(d.getTime())) {
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    return formatLocalTime(d);
   }
   return trimmed.replace(/[Zz]$/, '');
 }

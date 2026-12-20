@@ -440,6 +440,19 @@ html[data-skin="brutal"] .skin-badge {
   color: var(--fg-primary);
 }
 
+.skin-badge-manual {
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  color: var(--warning);
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+}
+
+html[data-skin="brutal"] .skin-badge-manual {
+  background: color-mix(in srgb, var(--warning) 24%, var(--bg-card));
+  border: 2px solid var(--border-strong);
+  color: var(--fg-primary);
+}
+
 .skin-input {
   background: var(--bg-well);
   color: var(--fg-primary);

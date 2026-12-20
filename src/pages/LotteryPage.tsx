@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertCircle, FastForward, Printer, Sparkles, Ticket, Trash2 } from 'lucide-react';
+import { AlertCircle, FastForward, Plus, Printer, Sparkles, Ticket, Trash2 } from 'lucide-react';
 import {
   clampAdvisoryDelayMs,
+  formatLocalTime,
   generateSignedLotto,
   generateSignedQixing,
   lotteryKindLabel,
@@ -13,6 +14,7 @@ import {
   type TicketEntry,
 } from '../utils/randomSigned';
 import { SignatureCard } from '../components/SignatureCard';
+import { ManualLotteryModal, type ManualLotteryPayload } from '../components/ManualLotteryModal';
 import { TicketPrinterModal } from '../components/TicketPrinterModal';
 import { playBallPop, playClick, playRevealChord } from '../utils/sound';
 
@@ -22,7 +24,9 @@ interface LotteryRecord {
   kind: LotteryKind;
   front: number[];
   back: number[];
-  resp: SignedSequencesResponse;
+  manual: boolean;
+  localTime: string;
+  resp?: SignedSequencesResponse;
 }
 
 export const LotteryPage: React.FC = () => {
@@ -48,7 +52,8 @@ export const LotteryPage: React.FC = () => {
   const [mixTick, setMixTick] = useState(0);
   const committedRef = useRef(false);
 
-  // Realistic Ticket Printer State
+  // Manual Self-Pick Modal & Multi-View Ticket Display Modal State
+  const [manualOpen, setManualOpen] = useState(false);
   const [printerOpen, setPrinterOpen] = useState(false);
 
   useEffect(() => {
@@ -73,6 +78,8 @@ export const LotteryPage: React.FC = () => {
         kind: payload.kind,
         front: payload.front,
         back: payload.back,
+        manual: false,
+        localTime: payload.resp.localTime,
         resp: payload.resp,
       },
       ...prev,
@@ -82,6 +89,22 @@ export const LotteryPage: React.FC = () => {
       setCooldown(true);
       setTimeout(() => setCooldown(false), delay);
     }
+  };
+
+  const handleAddManualRecord = (payload: ManualLotteryPayload) => {
+    const seq = seqRef.current++;
+    setRecords((prev) => [
+      {
+        id: `manual-${Date.now()}-${seq}`,
+        seqNumber: seq,
+        kind: payload.kind,
+        front: payload.front,
+        back: payload.back,
+        manual: true,
+        localTime: formatLocalTime(),
+      },
+      ...prev,
+    ]);
   };
 
   useEffect(() => {
@@ -150,11 +173,11 @@ export const LotteryPage: React.FC = () => {
       kind: r.kind,
       front: r.front,
       back: r.back,
-      manual: false,
+      manual: r.manual,
       seqNumber: r.seqNumber,
-      serialNumber: r.resp.serialNumber,
-      completionTime: r.resp.localTime,
-      signature: r.resp.signature,
+      serialNumber: r.resp?.serialNumber,
+      completionTime: r.resp?.localTime ?? r.localTime,
+      signature: r.resp?.signature,
     }));
 
   const frontCount = stageKind === 'lotto' ? 5 : 6;
@@ -229,13 +252,13 @@ export const LotteryPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Primary Action Row: Draw + Realistic Ticket Printer */}
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+        {/* Primary Action Row: Draw + Manual Pick + Multi-View Ticket Display */}
+        <div className="grid grid-cols-2 sm:grid-cols-12 gap-2.5 sm:gap-3">
           <button
             type="button"
             disabled={loading || cooldown}
             onClick={handleStartDraw}
-            className="sm:col-span-8 skin-btn-primary py-3 px-5 text-base flex items-center justify-center gap-2"
+            className="col-span-2 sm:col-span-6 skin-btn-primary py-3 px-4 text-base flex items-center justify-center gap-2"
           >
             <Sparkles className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             <span>
@@ -250,13 +273,27 @@ export const LotteryPage: React.FC = () => {
           <button
             type="button"
             onClick={() => {
+              playClick(740);
+              setManualOpen(true);
+            }}
+            className="col-span-1 sm:col-span-3 skin-btn-ghost py-3 px-3 text-sm font-bold flex items-center justify-center gap-1.5"
+          >
+            <Plus className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+            <span>自选号码</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={records.length === 0}
+            onClick={() => {
               playClick(780);
               setPrinterOpen(true);
             }}
-            className="sm:col-span-4 skin-btn-ghost py-3 px-4 text-sm font-bold flex items-center justify-center gap-2"
+            className="col-span-1 sm:col-span-3 skin-btn-ghost py-3 px-3 text-sm font-bold flex items-center justify-center gap-1.5"
+            title={records.length === 0 ? '请先摇奖或添加自选号码' : '多样式票面展示与全屏亮号'}
           >
             <Printer className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-            <span>打票 / 亮号 {records.length > 0 ? `(${records.length} 注)` : '(可自选)'}</span>
+            <span>打票展示{records.length > 0 ? ` (${records.length})` : ''}</span>
           </button>
         </div>
 
@@ -308,7 +345,7 @@ export const LotteryPage: React.FC = () => {
             <Ticket className="w-7 h-7 mx-auto opacity-45" style={{ color: 'var(--accent)' }} />
             <p className="text-sm font-semibold">尚无摇奖号码</p>
             <p className="text-xs" style={{ color: 'var(--fg-muted)' }}>
-              点击上方「开始摇奖」获取 RANDOM.ORG 签名号码，随后可点击「打票 / 亮号」体验热敏出票或全屏亮号。
+              点击上方「开始摇奖」获取 RANDOM.ORG 签名号码，或点击「自选号码」手动录入；随后可点击「打票展示」查看拟真热敏票、大字打票单或全屏亮号。
             </p>
           </div>
         ) : (
@@ -319,6 +356,9 @@ export const LotteryPage: React.FC = () => {
                 seqNumber={rec.seqNumber}
                 badge={lotteryKindLabel(rec.kind)}
                 meta={rec.resp}
+                timeLabel={rec.localTime}
+                manualBadge="自选"
+                manualNote="手动自选号码 · 无需签名验签"
                 highlight={idx === 0}
                 onDelete={() => setRecords((prev) => prev.filter((item) => item.id !== rec.id))}
               >
@@ -528,11 +568,18 @@ export const LotteryPage: React.FC = () => {
         )}
       </AnimatePresence>
 
-      {/* Two-Step Realistic Thermal Ticket Printer Modal */}
+      {/* Manual Self-Pick Ball Picker Modal */}
+      <ManualLotteryModal
+        open={manualOpen}
+        defaultKind={kind}
+        onAdd={handleAddManualRecord}
+        onClose={() => setManualOpen(false)}
+      />
+
+      {/* Multi-View Ticket Display Modal (Thermal / Large Print / Fullscreen / Print Animation) */}
       <TicketPrinterModal
         open={printerOpen}
-        initialEntries={ticketEntries}
-        defaultManualKind={kind}
+        entries={ticketEntries}
         onClose={() => setPrinterOpen(false)}
       />
     </div>

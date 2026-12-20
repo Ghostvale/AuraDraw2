@@ -1,0 +1,359 @@
+import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { CheckCircle2, Hand, Plus, RotateCcw, X } from 'lucide-react';
+import {
+  formatTicketNumber,
+  lotteryKindLabel,
+  validateCustomLotto,
+  validateCustomQixing,
+  type LotteryKind,
+} from '../utils/randomSigned';
+import { playClick, playRevealChord } from '../utils/sound';
+
+export interface ManualLotteryPayload {
+  kind: LotteryKind;
+  front: number[];
+  back: number[];
+}
+
+interface ManualLotteryModalProps {
+  open: boolean;
+  defaultKind: LotteryKind;
+  onAdd: (entry: ManualLotteryPayload) => void;
+  onClose: () => void;
+}
+
+export const ManualLotteryModal: React.FC<ManualLotteryModalProps> = ({
+  open,
+  defaultKind,
+  onAdd,
+  onClose,
+}) => {
+  const [manualKind, setManualKind] = useState<LotteryKind>(defaultKind);
+  const [lottoFront, setLottoFront] = useState<number[]>([]);
+  const [lottoBack, setLottoBack] = useState<number[]>([]);
+  const [qixingDigits, setQixingDigits] = useState<number[]>([0, 0, 0, 0, 0, 0]);
+  const [qixingBack, setQixingBack] = useState<number>(0);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [addedCount, setAddedCount] = useState(0);
+  const [lastAddedText, setLastAddedText] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setManualKind(defaultKind);
+    setLottoFront([]);
+    setLottoBack([]);
+    setQixingDigits([0, 0, 0, 0, 0, 0]);
+    setQixingBack(0);
+    setFormError(null);
+    setAddedCount(0);
+    setLastAddedText(null);
+  }, [open, defaultKind]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  const handleToggleLottoFront = (n: number) => {
+    playClick(720);
+    setFormError(null);
+    setLottoFront((prev) => {
+      if (prev.includes(n)) return prev.filter((x) => x !== n);
+      if (prev.length >= 5) return prev;
+      return [...prev, n];
+    });
+  };
+
+  const handleToggleLottoBack = (n: number) => {
+    playClick(760);
+    setFormError(null);
+    setLottoBack((prev) => {
+      if (prev.includes(n)) return prev.filter((x) => x !== n);
+      if (prev.length >= 2) return prev;
+      return [...prev, n];
+    });
+  };
+
+  const handleResetSelection = () => {
+    playClick(600);
+    setFormError(null);
+    if (manualKind === 'lotto') {
+      setLottoFront([]);
+      setLottoBack([]);
+    } else {
+      setQixingDigits([0, 0, 0, 0, 0, 0]);
+      setQixingBack(0);
+    }
+  };
+
+  const handleSubmit = () => {
+    setFormError(null);
+    try {
+      if (manualKind === 'lotto') {
+        const valid = validateCustomLotto(lottoFront, lottoBack);
+        playRevealChord();
+        onAdd({ kind: 'lotto', front: valid.front, back: valid.back });
+        setAddedCount((c) => c + 1);
+        setLastAddedText(
+          `${lotteryKindLabel('lotto')} ${valid.front.map((n) => formatTicketNumber(n, 'lotto')).join(' ')} + ${valid.back.map((n) => formatTicketNumber(n, 'lotto')).join(' ')}`
+        );
+        setLottoFront([]);
+        setLottoBack([]);
+      } else {
+        const valid = validateCustomQixing(qixingDigits, [qixingBack]);
+        playRevealChord();
+        onAdd({ kind: 'qixing', front: valid.front, back: valid.back });
+        setAddedCount((c) => c + 1);
+        setLastAddedText(
+          `${lotteryKindLabel('qixing')} ${valid.front.join(' ')} + ${valid.back[0]}`
+        );
+      }
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const hasLottoSelection = lottoFront.length > 0 || lottoBack.length > 0;
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/65 backdrop-blur-xs"
+            onClick={onClose}
+          />
+
+          <motion.div
+            initial={{ opacity: 0, y: 40, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 30, scale: 0.98 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+            className="relative z-10 w-full sm:max-w-xl skin-card p-4 sm:p-6 pb-safe max-h-[92dvh] overflow-y-auto rounded-b-none sm:rounded-b-[var(--radius-card)]"
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <div className="flex items-center gap-2">
+                <Hand className="w-5 h-5" style={{ color: 'var(--warning)' }} />
+                <h2 className="font-display font-bold text-lg">添加自选号码</h2>
+                <span className="skin-badge-manual text-[11px] font-bold px-2 py-0.5">
+                  无需签名
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  playClick(580);
+                  onClose();
+                }}
+                className="skin-btn-ghost w-8 h-8 flex items-center justify-center"
+                aria-label="关闭自选选号盘"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              {/* Kind Switcher + Reset */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex gap-1.5 p-1 skin-well">
+                  {(['lotto', 'qixing'] as LotteryKind[]).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => {
+                        playClick(680);
+                        setManualKind(k);
+                        setFormError(null);
+                      }}
+                      className={`px-3 py-1 text-xs font-bold cursor-pointer ${
+                        manualKind === k ? 'skin-btn-primary' : ''
+                      }`}
+                      style={manualKind === k ? undefined : { color: 'var(--fg-secondary)' }}
+                    >
+                      {lotteryKindLabel(k)}
+                    </button>
+                  ))}
+                </div>
+
+                {(manualKind === 'qixing' || hasLottoSelection) && (
+                  <button
+                    type="button"
+                    onClick={handleResetSelection}
+                    className="skin-btn-ghost px-2.5 py-1 text-xs inline-flex items-center gap-1"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>重置已选</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Interactive Ball Picker */}
+              {manualKind === 'lotto' ? (
+                <div className="space-y-3.5">
+                  <div>
+                    <div className="text-xs font-semibold mb-1.5 flex justify-between">
+                      <span>前区：点选 5 个号码 (1–35)</span>
+                      <span className="font-mono-num" style={{ color: 'var(--accent)' }}>
+                        已选 {lottoFront.length}/5
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-7 sm:grid-cols-9 gap-1.5">
+                      {Array.from({ length: 35 }, (_, i) => i + 1).map((n) => {
+                        const active = lottoFront.includes(n);
+                        return (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => handleToggleLottoFront(n)}
+                            className={`h-8 text-xs font-mono-num font-bold cursor-pointer transition-all ${
+                              active ? 'lotto-ball-front scale-105' : 'skin-well opacity-80 hover:opacity-100'
+                            }`}
+                          >
+                            {n}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-xs font-semibold mb-1.5 flex justify-between">
+                      <span>后区：点选 2 个号码 (1–12)</span>
+                      <span className="font-mono-num" style={{ color: 'var(--accent-secondary)' }}>
+                        已选 {lottoBack.length}/2
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-6 sm:grid-cols-12 gap-1.5">
+                      {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => {
+                        const active = lottoBack.includes(n);
+                        return (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => handleToggleLottoBack(n)}
+                            className={`h-8 text-xs font-mono-num font-bold cursor-pointer transition-all ${
+                              active ? 'lotto-ball-back scale-105' : 'skin-well opacity-80 hover:opacity-100'
+                            }`}
+                          >
+                            {n}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="text-xs font-semibold flex items-center justify-between gap-2">
+                    <span>前区 6 位（每位 0–9，按位点选）：</span>
+                    <span className="font-mono-num" style={{ color: 'var(--accent)' }}>
+                      {qixingDigits.join(' ')} + {qixingBack}
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {qixingDigits.map((val, pos) => (
+                      <div key={pos} className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-mono-num w-10 shrink-0" style={{ color: 'var(--fg-muted)' }}>
+                          第{pos + 1}位
+                        </span>
+                        <div className="grid grid-cols-10 gap-1 flex-1">
+                          {Array.from({ length: 10 }, (_, d) => d).map((d) => (
+                            <button
+                              key={d}
+                              type="button"
+                              onClick={() => {
+                                playClick(720);
+                                setFormError(null);
+                                setQixingDigits((prev) => prev.map((v, idx) => (idx === pos ? d : v)));
+                              }}
+                              className={`h-7 text-xs font-mono-num font-bold cursor-pointer ${
+                                val === d ? 'lotto-ball-front' : 'skin-well opacity-80'
+                              }`}
+                            >
+                              {d}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div>
+                    <div className="text-xs font-semibold mb-1.5">后区特别号 (0–14)：</div>
+                    <div className="grid grid-cols-8 sm:grid-cols-15 gap-1">
+                      {Array.from({ length: 15 }, (_, d) => d).map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => {
+                            playClick(760);
+                            setFormError(null);
+                            setQixingBack(d);
+                          }}
+                          className={`h-7 text-xs font-mono-num font-bold cursor-pointer ${
+                            qixingBack === d ? 'lotto-ball-back' : 'skin-well opacity-80'
+                          }`}
+                        >
+                          {d}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {formError && (
+                <div className="text-xs font-semibold" style={{ color: 'var(--danger)' }}>
+                  {formError}
+                </div>
+              )}
+
+              {addedCount > 0 && lastAddedText && (
+                <div
+                  className="skin-well px-3 py-2 text-xs flex items-center gap-2"
+                  style={{ color: 'var(--success)' }}
+                >
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span className="truncate">
+                    已加入记录（本次 +{addedCount} 注）：<strong className="font-mono-num">{lastAddedText}</strong>
+                  </span>
+                </div>
+              )}
+
+              {/* Footer Actions */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={handleSubmit}
+                  className="sm:col-span-8 skin-btn-primary py-2.5 px-4 text-sm flex items-center justify-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>加入记录（标记自选）</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playClick(640);
+                    onClose();
+                  }}
+                  className="sm:col-span-4 skin-btn-ghost py-2.5 px-4 text-sm font-bold"
+                >
+                  {addedCount > 0 ? '完成返回' : '取消'}
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+};

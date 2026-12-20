@@ -1,0 +1,1153 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import * as CANNON from 'cannon-es';
+import {
+  Check,
+  Eye,
+  EyeOff,
+  Hand,
+  RotateCcw,
+  Smartphone,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import {
+  DIE_FACE_NORMALS,
+  buildDeterministicDiceSpawn,
+  clampNumber,
+  detectAppleMobile,
+  isDieSettled,
+  needsUnstickNudge,
+  normalizeSensorMotion,
+  readDieTopFace,
+  requestDeviceMotionPermission,
+  type SensorPermissionState,
+} from '../../utils/dicePhysics';
+import { playClick, playDiceImpact, playRevealChord } from '../../utils/sound';
+
+export interface ManualDiceArenaProps {
+  count: number;
+  initialSensorState: SensorPermissionState;
+  onAdopt: (rolls: number[]) => void;
+  onClose: () => void;
+}
+
+type ArenaPhase = 'idle' | 'rolling' | 'settled';
+
+const PIP_LAYOUT: Record<number, [number, number][]> = {
+  1: [[0.5, 0.5]],
+  2: [
+    [0.27, 0.27],
+    [0.73, 0.73],
+  ],
+  3: [
+    [0.26, 0.26],
+    [0.5, 0.5],
+    [0.74, 0.74],
+  ],
+  4: [
+    [0.27, 0.27],
+    [0.73, 0.27],
+    [0.27, 0.73],
+    [0.73, 0.73],
+  ],
+  5: [
+    [0.26, 0.26],
+    [0.74, 0.26],
+    [0.5, 0.5],
+    [0.26, 0.74],
+    [0.74, 0.74],
+  ],
+  6: [
+    [0.27, 0.24],
+    [0.73, 0.24],
+    [0.27, 0.5],
+    [0.73, 0.5],
+    [0.27, 0.76],
+    [0.73, 0.76],
+  ],
+};
+
+function createDieFaceTexture(face: number): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  // Warm ivory resin base with subtle edge vignette so rounded corners blend cleanly
+  const bg = ctx.createRadialGradient(size * 0.35, size * 0.3, size * 0.08, size * 0.5, size * 0.5, size * 0.78);
+  bg.addColorStop(0, '#fffefb');
+  bg.addColorStop(0.68, '#f4ede0');
+  bg.addColorStop(1, '#dfd3bd');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, size, size);
+
+  const isRed = face === 1 || face === 4;
+  const radius = face === 1 ? size * 0.145 : size * 0.086;
+  const coords = PIP_LAYOUT[face] ?? PIP_LAYOUT[1];
+
+  for (const [nx, ny] of coords) {
+    const cx = nx * size;
+    const cy = ny * size;
+
+    // Bright catchlight rim at bottom-right of sunken concave dimple
+    ctx.beginPath();
+    ctx.arc(cx + radius * 0.1, cy + radius * 0.12, radius * 1.06, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.fill();
+
+    // Recessed pip fill
+    const pipGrad = ctx.createRadialGradient(
+      cx + radius * 0.26,
+      cy + radius * 0.28,
+      radius * 0.12,
+      cx,
+      cy,
+      radius
+    );
+    if (isRed) {
+      pipGrad.addColorStop(0, '#ef4444');
+      pipGrad.addColorStop(0.58, '#b91c1c');
+      pipGrad.addColorStop(1, '#7f1d1d');
+    } else {
+      pipGrad.addColorStop(0, '#3f3f46');
+      pipGrad.addColorStop(0.6, '#18181b');
+      pipGrad.addColorStop(1, '#09090b');
+    }
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fillStyle = pipGrad;
+    ctx.fill();
+
+    // Inner top-left shadow arc for depth
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 0.94, Math.PI * 0.9, Math.PI * 1.85);
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.lineWidth = Math.max(2, radius * 0.16);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createFeltTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const grad = ctx.createRadialGradient(size * 0.5, size * 0.46, size * 0.05, size * 0.5, size * 0.5, size * 0.68);
+  grad.addColorStop(0, '#226c4e');
+  grad.addColorStop(0.62, '#144632');
+  grad.addColorStop(1, '#0a261b');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Deterministic fine baize felt weave grain (zero Math.random)
+  const img = ctx.getImageData(0, 0, size, size);
+  const data = img.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const px = (i >> 2) % size;
+    const py = (i >> 2) / size | 0;
+    const hash = Math.sin(px * 12.9898 + py * 78.233) * 43758.5453;
+    const delta = ((hash - Math.floor(hash)) - 0.5) * 14;
+    data[i] = clampNumber(data[i] + delta, 0, 255);
+    data[i + 1] = clampNumber(data[i + 1] + delta, 0, 255);
+    data[i + 2] = clampNumber(data[i + 2] + delta, 0, 255);
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // Subtle stitched gold inner ring mark on felt center
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.16)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([7, 7]);
+  ctx.beginPath();
+  ctx.arc(size * 0.5, size * 0.5, size * 0.31, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+interface PhysicsBridge {
+  triggerShakeImpulse: (strength?: number) => void;
+  applyPointerFlick: (vxWorld: number, vyWorld: number) => void;
+  resetLayout: () => void;
+}
+
+const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
+  count,
+  initialSensorState,
+  onAdopt,
+  onClose,
+}) => {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const bridgeRef = useRef<PhysicsBridge | null>(null);
+
+  const [phase, setPhase] = useState<ArenaPhase>('idle');
+  const [settledRolls, setSettledRolls] = useState<number[]>([]);
+  const [blindCovered, setBlindCovered] = useState(false);
+  const [lidPulse, setLidPulse] = useState(false);
+  const [sensorState, setSensorState] = useState<SensorPermissionState>(initialSensorState);
+  const [sensorActive, setSensorActive] = useState(false);
+
+  const phaseRef = useRef<ArenaPhase>('idle');
+  const blindCoveredRef = useRef(false);
+  const lidPulseTimerRef = useRef<number | null>(null);
+  const deviceMotionHandlerRef = useRef<((ev: DeviceMotionEvent) => void) | null>(null);
+
+  phaseRef.current = phase;
+  blindCoveredRef.current = blindCovered;
+
+  // Sync permission state resolved asynchronously from parent click gesture
+  useEffect(() => {
+    setSensorState(initialSensorState);
+  }, [initialSensorState]);
+
+  // Attach/detach DeviceMotion listener independently so granting permission never rebuilds WebGL
+  useEffect(() => {
+    if (sensorState !== 'granted') return;
+    const listener = (ev: DeviceMotionEvent) => {
+      deviceMotionHandlerRef.current?.(ev);
+    };
+    window.addEventListener('devicemotion', listener);
+    return () => window.removeEventListener('devicemotion', listener);
+  }, [sensorState]);
+
+  const pulseLidFeedback = useCallback(() => {
+    if (!blindCoveredRef.current) return;
+    setLidPulse(true);
+    if (lidPulseTimerRef.current) window.clearTimeout(lidPulseTimerRef.current);
+    lidPulseTimerRef.current = window.setTimeout(() => setLidPulse(false), 110);
+  }, []);
+
+  // Screen Wake Lock + Escape key close while fullscreen cup is open
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    let wakeLock: { release: () => Promise<void> } | null = null;
+    const nav = navigator as Navigator & {
+      wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+    };
+    nav.wakeLock?.request('screen').then((lock) => {
+      wakeLock = lock;
+    }).catch(() => {});
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      wakeLock?.release().catch(() => {});
+      if (lidPulseTimerRef.current) window.clearTimeout(lidPulseTimerRef.current);
+    };
+  }, [onClose]);
+
+  // Main Three.js + cannon-es 3D rigid body cup simulation
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const isAppleMobile = detectAppleMobile();
+    const clampedCount = Math.min(6, Math.max(1, Math.round(count)));
+
+    // --- Three.js Renderer, Scene & Camera ---
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#090d0b');
+
+    const CAM_Z = 15.2;
+    const FOV_DEG = 36;
+    const camera = new THREE.PerspectiveCamera(FOV_DEG, 1, 0.5, 50);
+    camera.position.set(0, 0, CAM_Z);
+    camera.lookAt(0, 0, 0);
+
+    // Studio overhead lights
+    const hemiLight = new THREE.HemisphereLight('#fffdf8', '#173828', 0.95);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight('#fff9eb', 1.85);
+    keyLight.position.set(3.2, 4.4, 14.5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 26;
+    keyLight.shadow.camera.left = -8;
+    keyLight.shadow.camera.right = 8;
+    keyLight.shadow.camera.top = 8;
+    keyLight.shadow.camera.bottom = -8;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight('#fbbf24', 0.38);
+    rimLight.position.set(-5, -4, 9);
+    scene.add(rimLight);
+
+    // Compute cup geometry from viewport dimensions
+    const computeCupBounds = (w: number, h: number) => {
+      const aspect = Math.max(0.35, w / Math.max(1, h));
+      const visHalfH = CAM_Z * Math.tan((FOV_DEG * Math.PI) / 360);
+      const visHalfW = visHalfH * aspect;
+      const halfW = Math.min(visHalfW * 0.87, 4.9);
+      const halfH = Math.min(visHalfH * 0.76, 4.3);
+      const dieSize = clampNumber(Math.min(halfW * 2, halfH * 2) * 0.255, 0.84, 1.24);
+      const cupHeight = dieSize * 4.4;
+      return { halfW, halfH, dieSize, cupHeight };
+    };
+
+    const initW = container.clientWidth || window.innerWidth;
+    const initH = container.clientHeight || window.innerHeight;
+    let bounds = computeCupBounds(initW, initH);
+
+    // --- Visual Cup Floor & Leather/Brass Rim ---
+    const feltTex = createFeltTexture();
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: feltTex,
+      roughness: 0.92,
+      metalness: 0.02,
+    });
+    const floorGeo = new THREE.PlaneGeometry(1, 1);
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.receiveShadow = true;
+    scene.add(floorMesh);
+
+    const leatherMat = new THREE.MeshStandardMaterial({
+      color: '#2c1a11',
+      roughness: 0.72,
+      metalness: 0.08,
+    });
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: '#d4a13c',
+      roughness: 0.34,
+      metalness: 0.76,
+    });
+
+    const wallGeo = new THREE.BoxGeometry(1, 1, 1);
+    const wallMeshes = [
+      new THREE.Mesh(wallGeo, leatherMat), // left
+      new THREE.Mesh(wallGeo, leatherMat), // right
+      new THREE.Mesh(wallGeo, leatherMat), // top
+      new THREE.Mesh(wallGeo, leatherMat), // bottom
+    ];
+    const trimMeshes = [
+      new THREE.Mesh(wallGeo, brassMat),
+      new THREE.Mesh(wallGeo, brassMat),
+      new THREE.Mesh(wallGeo, brassMat),
+      new THREE.Mesh(wallGeo, brassMat),
+    ];
+    wallMeshes.forEach((m) => {
+      m.receiveShadow = true;
+      m.castShadow = true;
+      scene.add(m);
+    });
+    trimMeshes.forEach((m) => scene.add(m));
+
+    // --- Cannon-es Physics World ---
+    const world = new CANNON.World({
+      gravity: new CANNON.Vec3(0, 0, -26),
+    });
+    world.broadphase = new CANNON.SAPBroadphase(world);
+    (world.solver as CANNON.GSSolver).iterations = 10;
+
+    const diePhysMat = new CANNON.Material('die');
+    const feltPhysMat = new CANNON.Material('felt');
+    const wallPhysMat = new CANNON.Material('wall');
+
+    world.addContactMaterial(
+      new CANNON.ContactMaterial(diePhysMat, diePhysMat, { friction: 0.26, restitution: 0.48 })
+    );
+    world.addContactMaterial(
+      new CANNON.ContactMaterial(diePhysMat, feltPhysMat, { friction: 0.48, restitution: 0.34 })
+    );
+    world.addContactMaterial(
+      new CANNON.ContactMaterial(diePhysMat, wallPhysMat, { friction: 0.22, restitution: 0.54 })
+    );
+
+    const makeStaticPlane = (mat: CANNON.Material, eulerX: number, eulerY: number, eulerZ: number) => {
+      const body = new CANNON.Body({ mass: 0, material: mat });
+      body.addShape(new CANNON.Plane());
+      body.quaternion.setFromEuler(eulerX, eulerY, eulerZ);
+      world.addBody(body);
+      return body;
+    };
+
+    const floorBody = makeStaticPlane(feltPhysMat, 0, 0, 0);
+    const ceilingBody = makeStaticPlane(wallPhysMat, Math.PI, 0, 0);
+    const leftWallBody = makeStaticPlane(wallPhysMat, 0, Math.PI / 2, 0);
+    const rightWallBody = makeStaticPlane(wallPhysMat, 0, -Math.PI / 2, 0);
+    const bottomWallBody = makeStaticPlane(wallPhysMat, -Math.PI / 2, 0, 0);
+    const topWallBody = makeStaticPlane(wallPhysMat, Math.PI / 2, 0, 0);
+
+    // Sync cup visual walls & physical planes with current viewport
+    const syncViewportBounds = (w: number, h: number) => {
+      camera.aspect = Math.max(0.35, w / Math.max(1, h));
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      bounds = computeCupBounds(w, h);
+
+      const { halfW, halfH, dieSize, cupHeight } = bounds;
+      floorBody.position.set(0, 0, 0);
+      ceilingBody.position.set(0, 0, cupHeight);
+      leftWallBody.position.set(-halfW, 0, 0);
+      rightWallBody.position.set(halfW, 0, 0);
+      bottomWallBody.position.set(0, -halfH, 0);
+      topWallBody.position.set(0, halfH, 0);
+
+      floorMesh.scale.set(halfW * 2 + 0.3, halfH * 2 + 0.3, 1);
+
+      const wallThick = 0.46;
+      const wallH = dieSize * 1.5;
+      const trimThick = 0.055;
+      const trimZ = wallH + 0.01;
+
+      // Left & Right leather walls
+      wallMeshes[0].scale.set(wallThick, halfH * 2 + wallThick * 2, wallH);
+      wallMeshes[0].position.set(-halfW - wallThick / 2, 0, wallH / 2);
+      wallMeshes[1].scale.set(wallThick, halfH * 2 + wallThick * 2, wallH);
+      wallMeshes[1].position.set(halfW + wallThick / 2, 0, wallH / 2);
+
+      // Top & Bottom leather walls
+      wallMeshes[2].scale.set(halfW * 2 + wallThick * 2, wallThick, wallH);
+      wallMeshes[2].position.set(0, halfH + wallThick / 2, wallH / 2);
+      wallMeshes[3].scale.set(halfW * 2 + wallThick * 2, wallThick, wallH);
+      wallMeshes[3].position.set(0, -halfH - wallThick / 2, wallH / 2);
+
+      // Brushed brass inner top trim
+      trimMeshes[0].scale.set(trimThick, halfH * 2 + trimThick * 2, trimThick);
+      trimMeshes[0].position.set(-halfW - trimThick / 2, 0, trimZ);
+      trimMeshes[1].scale.set(trimThick, halfH * 2 + trimThick * 2, trimThick);
+      trimMeshes[1].position.set(halfW + trimThick / 2, 0, trimZ);
+      trimMeshes[2].scale.set(halfW * 2 + trimThick * 2, trimThick, trimThick);
+      trimMeshes[2].position.set(0, halfH + trimThick / 2, trimZ);
+      trimMeshes[3].scale.set(halfW * 2 + trimThick * 2, trimThick, trimThick);
+      trimMeshes[3].position.set(0, -halfH - trimThick / 2, trimZ);
+    };
+
+    syncViewportBounds(initW, initH);
+
+    // --- 3D Rounded Dice Meshes + Rigid Bodies ---
+    const dieSize = bounds.dieSize;
+    const halfDie = dieSize / 2;
+    const dieGeo = new RoundedBoxGeometry(dieSize, dieSize, dieSize, 4, dieSize * 0.14);
+    const vertsPerSide = dieGeo.attributes.position.count / 6;
+    dieGeo.clearGroups();
+    for (let s = 0; s < 6; s++) {
+      dieGeo.addGroup(s * vertsPerSide, vertsPerSide, s);
+    }
+
+    const faceTextures: THREE.CanvasTexture[] = [];
+    const faceMaterials: THREE.MeshStandardMaterial[] = DIE_FACE_NORMALS.map((spec) => {
+      const tex = createDieFaceTexture(spec.face);
+      faceTextures.push(tex);
+      return new THREE.MeshStandardMaterial({
+        map: tex,
+        roughness: 0.24,
+        metalness: 0.04,
+      });
+    });
+
+    interface DieEntity {
+      mesh: THREE.Mesh;
+      body: CANNON.Body;
+    }
+
+    const dice: DieEntity[] = [];
+    const dieBodiesSet = new Set<CANNON.Body>();
+    const spawns = buildDeterministicDiceSpawn(clampedCount, bounds.halfW, bounds.halfH, dieSize);
+
+    for (let i = 0; i < clampedCount; i++) {
+      const mesh = new THREE.Mesh(dieGeo, faceMaterials);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+
+      const body = new CANNON.Body({
+        mass: 1,
+        material: diePhysMat,
+        shape: new CANNON.Box(new CANNON.Vec3(halfDie, halfDie, halfDie)),
+        linearDamping: 0.22,
+        angularDamping: 0.24,
+      });
+
+      const sp = spawns[i];
+      body.position.set(sp.position.x, sp.position.y, sp.position.z);
+      body.quaternion.set(sp.quaternion.x, sp.quaternion.y, sp.quaternion.z, sp.quaternion.w);
+      body.addEventListener('collide', (ev: { body: CANNON.Body; contact: CANNON.ContactEquation }) => {
+        const impactSpeed = Math.abs(ev.contact.getImpactVelocityAlongNormal());
+        if (impactSpeed < 0.75) return;
+        const isDieHit = dieBodiesSet.has(ev.body);
+        playDiceImpact(impactSpeed, isDieHit ? 'die' : 'wall');
+        if (impactSpeed > 4.2) {
+          pulseLidFeedback();
+          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            navigator.vibrate(10);
+          }
+        }
+      });
+
+      world.addBody(body);
+      dieBodiesSet.add(body);
+      dice.push({ mesh, body });
+    }
+
+    // --- State Tracking for Rolling / Settling / Anti-Cocked Self-Rescue ---
+    let hasInteracted = false;
+    let settledAccumMs = 0;
+    let stuckAccumMs = 0;
+    let shakeSeq = 0;
+
+    const enterRollingState = () => {
+      hasInteracted = true;
+      settledAccumMs = 0;
+      stuckAccumMs = 0;
+      if (phaseRef.current !== 'rolling') {
+        phaseRef.current = 'rolling';
+        setPhase('rolling');
+      }
+    };
+
+    const clampDieSpeeds = (body: CANNON.Body) => {
+      const maxLin = 23;
+      const linLen = body.velocity.length();
+      if (linLen > maxLin) body.velocity.scale(maxLin / linLen, body.velocity);
+
+      const maxAng = 28;
+      const angLen = body.angularVelocity.length();
+      if (angLen > maxAng) body.angularVelocity.scale(maxAng / angLen, body.angularVelocity);
+    };
+
+    // Deterministic, time-phase-driven physical tumble impulse (zero Math.random!)
+    const triggerShakeImpulse = (strength = 1) => {
+      shakeSeq += 1;
+      const phaseBase = (performance.now() * 0.017 + shakeSeq * 1.91) % (Math.PI * 2);
+      enterRollingState();
+      pulseLidFeedback();
+
+      dice.forEach(({ body }, idx) => {
+        const theta = phaseBase + idx * 1.37;
+        const phi = phaseBase * 1.63 + idx * 2.11;
+        const speedXY = (6.8 + (idx % 3) * 1.35) * strength;
+        const upZ = (8.6 + ((idx + shakeSeq) % 3) * 1.45) * strength;
+
+        body.velocity.set(
+          body.velocity.x * 0.3 + Math.cos(theta) * speedXY,
+          body.velocity.y * 0.3 + Math.sin(theta) * speedXY,
+          Math.max(4.5, upZ)
+        );
+        body.angularVelocity.set(
+          Math.cos(phi) * 15 * strength,
+          Math.sin(phi * 1.2) * 16 * strength,
+          Math.cos(theta - phi) * 12 * strength
+        );
+        clampDieSpeeds(body);
+      });
+    };
+
+    const applyPointerFlick = (vxWorld: number, vyWorld: number) => {
+      const mag = Math.hypot(vxWorld, vyWorld);
+      if (mag < 0.8) return;
+      enterRollingState();
+      const clampedMag = Math.min(mag, 16);
+      const scale = clampedMag / mag;
+      const ix = vxWorld * scale;
+      const iy = vyWorld * scale;
+
+      dice.forEach(({ body }, idx) => {
+        const spread = (idx - (dice.length - 1) / 2) * 0.65;
+        body.velocity.x += ix * 0.75 + spread;
+        body.velocity.y += iy * 0.75 - spread * 0.4;
+        body.velocity.z += clampNumber(clampedMag * 0.42, 2.2, 7.2);
+        // Rolling torque orthogonal to flick direction
+        body.angularVelocity.x -= iy * 1.35;
+        body.angularVelocity.y += ix * 1.35;
+        body.angularVelocity.z += (idx % 2 === 0 ? 1 : -1) * clampedMag * 0.45;
+        clampDieSpeeds(body);
+      });
+    };
+
+    const resetLayout = () => {
+      const freshSpawns = buildDeterministicDiceSpawn(clampedCount, bounds.halfW, bounds.halfH, dieSize);
+      dice.forEach(({ body }, i) => {
+        const sp = freshSpawns[i];
+        body.position.set(sp.position.x, sp.position.y, sp.position.z);
+        body.quaternion.set(sp.quaternion.x, sp.quaternion.y, sp.quaternion.z, sp.quaternion.w);
+        body.velocity.set(0, 0, 0);
+        body.angularVelocity.set(0, 0, 0);
+      });
+      hasInteracted = false;
+      settledAccumMs = 0;
+      stuckAccumMs = 0;
+      phaseRef.current = 'idle';
+      setPhase('idle');
+      setSettledRolls([]);
+    };
+
+    bridgeRef.current = { triggerShakeImpulse, applyPointerFlick, resetLayout };
+
+    // --- Real Mobile DeviceMotion (Accelerometer + Gyroscope) Listener ---
+    const lowPassG = { x: 0, y: 0, z: isAppleMobile ? -9.81 : 9.81, initialized: false };
+    let sensorMarkedActive = false;
+
+    const onDeviceMotion = (ev: DeviceMotionEvent) => {
+      const ag = ev.accelerationIncludingGravity;
+      const lin = ev.acceleration;
+      if (!ag && !lin) return;
+
+      if (!sensorMarkedActive && ((ag?.x ?? 0) !== 0 || (ag?.y ?? 0) !== 0 || (ag?.z ?? 0) !== 0)) {
+        sensorMarkedActive = true;
+        setSensorActive(true);
+      }
+
+      // Low-pass filter fallback if device does not report calibrated linear acceleration
+      let effectiveLinear: { x?: number; y?: number; z?: number } | null = null;
+      if (lin && (lin.x !== null || lin.y !== null || lin.z !== null)) {
+        effectiveLinear = { x: lin.x ?? 0, y: lin.y ?? 0, z: lin.z ?? 0 };
+      } else if (ag) {
+        const rx = ag.x ?? 0;
+        const ry = ag.y ?? 0;
+        const rz = ag.z ?? (isAppleMobile ? -9.81 : 9.81);
+        if (!lowPassG.initialized) {
+          lowPassG.x = rx;
+          lowPassG.y = ry;
+          lowPassG.z = rz;
+          lowPassG.initialized = true;
+        } else {
+          lowPassG.x = lowPassG.x * 0.84 + rx * 0.16;
+          lowPassG.y = lowPassG.y * 0.84 + ry * 0.16;
+          lowPassG.z = lowPassG.z * 0.84 + rz * 0.16;
+        }
+        effectiveLinear = {
+          x: rx - lowPassG.x,
+          y: ry - lowPassG.y,
+          z: rz - lowPassG.z,
+        };
+      }
+
+      const screenAngle =
+        typeof window.screen?.orientation?.angle === 'number' ? window.screen.orientation.angle : 0;
+
+      const { gravity, shakeAccel, shakeMagnitude } = normalizeSensorMotion(
+        ag ? { x: ag.x ?? 0, y: ag.y ?? 0, z: ag.z ?? 0 } : null,
+        effectiveLinear,
+        screenAngle,
+        isAppleMobile
+      );
+
+      // Smoothly transfer phone tilt to cup gravity
+      world.gravity.x = world.gravity.x * 0.72 + gravity.x * 0.28;
+      world.gravity.y = world.gravity.y * 0.72 + gravity.y * 0.28;
+      world.gravity.z = world.gravity.z * 0.72 + gravity.z * 0.28;
+
+      const rotRate = ev.rotationRate;
+      const rotMag =
+        rotRate && (rotRate.alpha !== null || rotRate.beta !== null || rotRate.gamma !== null)
+          ? Math.hypot(rotRate.alpha ?? 0, rotRate.beta ?? 0, rotRate.gamma ?? 0)
+          : 0;
+
+      // Apply real shake impulse + gyro spin torque above hand-tremor deadzone
+      if (shakeMagnitude > 2.1 || rotMag > 95) {
+        enterRollingState();
+        const dtScale = 0.16;
+        const rx = ((rotRate?.beta ?? 0) * Math.PI) / 180;
+        const ry = ((rotRate?.gamma ?? 0) * Math.PI) / 180;
+        const rz = ((rotRate?.alpha ?? 0) * Math.PI) / 180;
+
+        dice.forEach(({ body }, idx) => {
+          const offset = (idx - (dice.length - 1) / 2) * 0.08;
+          body.velocity.x += shakeAccel.x * dtScale * (1 + offset);
+          body.velocity.y += shakeAccel.y * dtScale * (1 - offset);
+          // Upward toss impulse when shaking vigorously in any axis
+          const liftBoost = Math.max(0, shakeAccel.z * dtScale) + (shakeMagnitude > 6.5 ? shakeMagnitude * 0.07 : 0);
+          body.velocity.z += liftBoost;
+
+          body.angularVelocity.x += clampNumber(-shakeAccel.y * 0.28 + rx * 0.45, -14, 14);
+          body.angularVelocity.y += clampNumber(shakeAccel.x * 0.28 + ry * 0.45, -14, 14);
+          body.angularVelocity.z += clampNumber(rz * 0.35, -10, 10);
+          clampDieSpeeds(body);
+        });
+      }
+    };
+
+    deviceMotionHandlerRef.current = onDeviceMotion;
+
+    const onResize = () => {
+      if (!mountRef.current) return;
+      syncViewportBounds(mountRef.current.clientWidth || window.innerWidth, mountRef.current.clientHeight || window.innerHeight);
+    };
+    window.addEventListener('resize', onResize);
+
+    // --- 60-120Hz Render & Physics Loop ---
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const animate = (now: number) => {
+      const dtMs = Math.min(50, Math.max(1, now - lastTime));
+      lastTime = now;
+
+      world.step(1 / 120, dtMs / 1000, 4);
+
+      // Sync Three.js meshes & safety containment inside cup walls
+      const { halfW, halfH, cupHeight } = bounds;
+      const limitX = Math.max(0.2, halfW - halfDie);
+      const limitY = Math.max(0.2, halfH - halfDie);
+      const limitZ = Math.max(halfDie + 0.5, cupHeight - halfDie);
+
+      let allSettled = true;
+      let anyStuck = false;
+
+      for (let i = 0; i < dice.length; i++) {
+        const { mesh, body } = dice[i];
+
+        // Hard safety containment against extreme sensor spikes
+        if (body.position.x < -limitX) {
+          body.position.x = -limitX;
+          body.velocity.x = Math.abs(body.velocity.x) * 0.45;
+        } else if (body.position.x > limitX) {
+          body.position.x = limitX;
+          body.velocity.x = -Math.abs(body.velocity.x) * 0.45;
+        }
+        if (body.position.y < -limitY) {
+          body.position.y = -limitY;
+          body.velocity.y = Math.abs(body.velocity.y) * 0.45;
+        } else if (body.position.y > limitY) {
+          body.position.y = limitY;
+          body.velocity.y = -Math.abs(body.velocity.y) * 0.45;
+        }
+        if (body.position.z < halfDie * 0.85) {
+          body.position.z = halfDie;
+          body.velocity.z = Math.abs(body.velocity.z) * 0.25;
+        } else if (body.position.z > limitZ) {
+          body.position.z = limitZ;
+          body.velocity.z = -Math.abs(body.velocity.z) * 0.4;
+        }
+
+        mesh.position.set(body.position.x, body.position.y, body.position.z);
+        mesh.quaternion.set(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w);
+
+        if (hasInteracted) {
+          const settled = isDieSettled(body.velocity, body.angularVelocity, body.position.z, halfDie, body.quaternion);
+          if (!settled) {
+            allSettled = false;
+            if (needsUnstickNudge(body.velocity, body.angularVelocity, body.position.z, halfDie, body.quaternion)) {
+              anyStuck = true;
+            }
+          }
+        }
+      }
+
+      if (hasInteracted && phaseRef.current === 'rolling') {
+        if (allSettled) {
+          settledAccumMs += dtMs;
+          stuckAccumMs = 0;
+          if (settledAccumMs >= 420) {
+            const values = dice.map(({ body }) => readDieTopFace(body.quaternion).face);
+            phaseRef.current = 'settled';
+            setSettledRolls(values);
+            setPhase('settled');
+            if (!blindCoveredRef.current) {
+              playRevealChord();
+            } else {
+              playClick(860);
+            }
+          }
+        } else {
+          settledAccumMs = 0;
+          if (anyStuck) {
+            stuckAccumMs += dtMs;
+            if (stuckAccumMs >= 280) {
+              stuckAccumMs = 0;
+              // Deterministic tiny nudge to topple cocked/stacked dice cleanly onto felt
+              dice.forEach(({ body }, idx) => {
+                if (needsUnstickNudge(body.velocity, body.angularVelocity, body.position.z, halfDie, body.quaternion)) {
+                  const dir = idx % 2 === 0 ? 1 : -1;
+                  body.velocity.x += -Math.sign(body.position.x || dir) * 1.4;
+                  body.velocity.y += -Math.sign(body.position.y || -dir) * 1.4;
+                  body.velocity.z += 1.2;
+                  body.angularVelocity.x += dir * 4.5;
+                  body.angularVelocity.y -= dir * 4.5;
+                }
+              });
+            }
+          } else {
+            stuckAccumMs = 0;
+          }
+        }
+      }
+
+      renderer.render(scene, camera);
+      rafId = window.requestAnimationFrame(animate);
+    };
+
+    rafId = window.requestAnimationFrame(animate);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      deviceMotionHandlerRef.current = null;
+      window.removeEventListener('resize', onResize);
+      bridgeRef.current = null;
+
+      dieGeo.dispose();
+      floorGeo.dispose();
+      wallGeo.dispose();
+      feltTex.dispose();
+      floorMat.dispose();
+      leatherMat.dispose();
+      brassMat.dispose();
+      faceTextures.forEach((t) => t.dispose());
+      faceMaterials.forEach((m) => m.dispose());
+      renderer.dispose();
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
+    };
+  }, [count, pulseLidFeedback]);
+
+  // Pointer drag / flick interaction on the open transparent dice cup
+  const dragRef = useRef<{ x: number; y: number; t: number; active: boolean }>({
+    x: 0,
+    y: 0,
+    t: 0,
+    active: false,
+  });
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (blindCovered) return;
+    dragRef.current = { x: e.clientX, y: e.clientY, t: performance.now(), active: true };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (blindCovered || !dragRef.current.active) return;
+    const now = performance.now();
+    const dt = Math.max(8, now - dragRef.current.t);
+    const dx = e.clientX - dragRef.current.x;
+    const dy = e.clientY - dragRef.current.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist > 14) {
+      // Convert screen px/ms to world impulse (invert Y because screen Y points down while 3D +Y points up)
+      const vx = (dx / dt) * 6.5;
+      const vy = (-dy / dt) * 6.5;
+      bridgeRef.current?.applyPointerFlick(vx, vy);
+      dragRef.current = { x: e.clientX, y: e.clientY, t: now, active: true };
+    }
+  };
+
+  const handlePointerUp = () => {
+    dragRef.current.active = false;
+  };
+
+  const handleEnableSensorClick = async () => {
+    playClick(760);
+    const next = await requestDeviceMotionPermission();
+    setSensorState(next);
+  };
+
+  const handleToggleBlindCover = () => {
+    if (blindCovered) {
+      playClick(820);
+      setBlindCovered(false);
+      if (phase === 'settled') {
+        playRevealChord();
+      }
+    } else {
+      playClick(640);
+      setBlindCovered(true);
+    }
+  };
+
+  const handleOpenLidReveal = () => {
+    playClick(840);
+    setBlindCovered(false);
+    if (phase === 'settled') {
+      playRevealChord();
+    }
+  };
+
+  const handleAdopt = () => {
+    if (settledRolls.length === 0) return;
+    playRevealChord();
+    onAdopt(settledRolls);
+  };
+
+  const settledSum = settledRolls.reduce((acc, v) => acc + v, 0);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 text-white select-none overflow-hidden bg-[#090d0b]"
+      style={{ touchAction: 'none' }}
+    >
+      {/* Fullscreen Three.js 3D Physics Dice Cup Canvas */}
+      <div
+        ref={mountRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing"
+      />
+
+      {/* Blind-Shake Leather & Brass Cup Lid Overlay (盖盖盲摇) */}
+      <div
+        onClick={() => {
+          if (blindCovered) handleOpenLidReveal();
+        }}
+        className={`absolute inset-0 z-10 flex flex-col items-center justify-center px-6 transition-all duration-300 ease-out ${
+          blindCovered ? 'opacity-100 pointer-events-auto translate-y-0' : 'opacity-0 pointer-events-none -translate-y-full'
+        }`}
+        style={{
+          background:
+            'radial-gradient(circle at 50% 42%, #4a2e1f 0%, #2a180f 55%, #120905 100%)',
+        }}
+      >
+        {/* Embossed Leather & Brass Circular Cup Lid */}
+        <div
+          className={`w-64 h-64 sm:w-72 sm:h-72 rounded-full flex flex-col items-center justify-center text-center p-6 transition-transform duration-75 ${
+            lidPulse ? 'scale-[1.03] -rotate-2' : 'scale-100 rotate-0'
+          }`}
+          style={{
+            background:
+              'radial-gradient(circle at 36% 28%, #5b3926 0%, #311c12 65%, #1c100a 100%)',
+            border: '4px solid rgba(217, 155, 46, 0.72)',
+            boxShadow:
+              '0 22px 50px rgba(0,0,0,0.72), inset 0 4px 16px rgba(255,228,175,0.22), inset 0 -10px 24px rgba(0,0,0,0.6)',
+          }}
+        >
+          <div
+            className="w-52 h-52 sm:w-56 sm:h-56 rounded-full flex flex-col items-center justify-center gap-3 px-4"
+            style={{ border: '1.5px dashed rgba(251, 191, 36, 0.36)' }}
+          >
+            <div
+              className="w-12 h-12 rounded-full flex items-center justify-center"
+              style={{
+                background: 'rgba(251, 191, 36, 0.14)',
+                border: '1.5px solid rgba(251, 191, 36, 0.5)',
+                color: '#fde68a',
+              }}
+            >
+              <EyeOff className="w-6 h-6" />
+            </div>
+
+            <div className="font-display font-bold text-lg tracking-wide text-amber-100">
+              {phase === 'rolling'
+                ? '骰盅盲摇中…'
+                : phase === 'settled'
+                  ? '骰子已落定'
+                  : `已盖盅（${count} 颗骰子）`}
+            </div>
+
+            <p className="text-xs leading-relaxed text-amber-200/80">
+              {phase === 'rolling'
+                ? '正在实时计算 3D 物理碰撞，停稳后即可开盖'
+                : phase === 'settled'
+                  ? '轻点此处或下方「开盖揭晓」查看结果'
+                  : '晃动手机或点击下方「用力摇盅」，随时轻点开盖'}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Top Floating HUD */}
+      <div
+        className="absolute top-0 inset-x-0 pt-safe px-3.5 sm:px-5 z-20 flex flex-col gap-2 pointer-events-none"
+      >
+        <div className="mt-3 flex items-center justify-between gap-2">
+          {/* Status Pill */}
+          <div className="pointer-events-auto px-3 py-1.5 rounded-full bg-black/55 backdrop-blur-md text-xs font-semibold flex items-center gap-2 border border-white/15 max-w-[66%] sm:max-w-none">
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${phase === 'rolling' ? 'animate-ping' : 'animate-pulse'}`}
+              style={{
+                backgroundColor:
+                  phase === 'settled' ? '#34d399' : phase === 'rolling' ? '#fbbf24' : '#38bdf8',
+              }}
+            />
+            <span className="truncate">
+              {blindCovered
+                ? phase === 'settled'
+                  ? '盲摇已停稳 · 点击开盖揭晓'
+                  : phase === 'rolling'
+                    ? '盖盅物理碰撞中…'
+                    : `盲摇模式 · ${count} 颗 3D 骰子`
+                : phase === 'rolling'
+                  ? '3D 物理滚动碰撞中…'
+                  : phase === 'settled'
+                    ? `停稳：${settledRolls.join(' · ')}（合计 ${settledSum} 点）`
+                    : sensorActive
+                      ? `晃动或倾斜手机摇骰（${count} 颗 · 也可划屏）`
+                      : `晃动手机或划屏拨动骰子（${count} 颗）`}
+            </span>
+          </div>
+
+          {/* Right Controls: Blind Cover Toggle + Exit */}
+          <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleBlindCover}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer border transition ${
+                blindCovered
+                  ? 'bg-amber-500/90 text-zinc-950 border-amber-300'
+                  : 'bg-black/55 hover:bg-black/75 text-white border-white/15 backdrop-blur-md'
+              }`}
+            >
+              {blindCovered ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+              <span>{blindCovered ? '开盖' : '盖盖盲摇'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playClick(600);
+                onClose();
+              }}
+              className="w-8 h-8 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/15 flex items-center justify-center cursor-pointer"
+              aria-label="退出手动摇骰"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* iOS Motion Permission Banner (if not yet granted on entry) */}
+        {sensorState === 'needs-permission' && (
+          <div className="pointer-events-auto flex justify-center">
+            <button
+              type="button"
+              onClick={handleEnableSensorClick}
+              className="px-3.5 py-1.5 rounded-full bg-amber-500 text-zinc-950 text-xs font-bold inline-flex items-center gap-1.5 shadow-lg cursor-pointer"
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>点击开启手机陀螺仪体感摇骰</span>
+            </button>
+          </div>
+        )}
+
+        {sensorState === 'denied' && (
+          <div className="pointer-events-auto flex justify-center">
+            <div className="px-3 py-1 rounded-full bg-black/60 border border-white/10 text-[11px] text-amber-200/90">
+              未获得传感器权限，仍可使用划屏拨动或下方「摇一摇」物理掷骰
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Floating Action Dock */}
+      <div className="absolute bottom-0 inset-x-0 pb-safe px-4 z-20 pointer-events-none">
+        <div className="max-w-md mx-auto mb-3 pointer-events-auto">
+          {/* Open View + Settled: Explicit Result Adoption Card */}
+          {!blindCovered && phase === 'settled' && settledRolls.length > 0 ? (
+            <div className="rounded-2xl bg-black/70 backdrop-blur-md border border-white/15 p-3.5 space-y-3 shadow-2xl">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {settledRolls.map((v, i) => (
+                    <span
+                      key={i}
+                      className="w-8 h-8 rounded-lg bg-[#f6f1e6] text-zinc-900 font-mono-num font-black text-sm flex items-center justify-center shadow-sm"
+                      style={{ color: v === 1 || v === 4 ? '#b91c1c' : '#18181b' }}
+                    >
+                      {v}
+                    </span>
+                  ))}
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-xs font-mono-num font-bold shrink-0">
+                  合计 {settledSum} 点
+                </span>
+              </div>
+
+              <div className="grid grid-cols-12 gap-2">
+                <button
+                  type="button"
+                  onClick={handleAdopt}
+                  className="col-span-7 py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-zinc-950 font-bold text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+                >
+                  <Check className="w-4 h-4 stroke-[2.5]" />
+                  <span>采纳并加入记录</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playClick(740);
+                    bridgeRef.current?.triggerShakeImpulse(1.08);
+                  }}
+                  className="col-span-5 py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 active:scale-[0.98] text-white font-bold text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>再摇一次</span>
+                </button>
+              </div>
+              <div className="text-center text-[11px] text-white/60">
+                标记为「自选」无签名记录 · 继续晃动手机或划屏可重摇
+              </div>
+            </div>
+          ) : blindCovered ? (
+            /* Blind Cover Bottom Dock */
+            <div className="flex items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  playClick(740);
+                  bridgeRef.current?.triggerShakeImpulse(1.12);
+                }}
+                className="flex-1 py-3 px-4 rounded-2xl bg-white/15 hover:bg-white/25 active:scale-[0.98] backdrop-blur-md border border-white/15 text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer transition"
+              >
+                <Sparkles className="w-4 h-4 text-amber-300" />
+                <span>用力摇盅</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleOpenLidReveal}
+                className={`flex-1 py-3 px-4 rounded-2xl font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition ${
+                  phase === 'settled'
+                    ? 'bg-amber-400 hover:bg-amber-300 text-zinc-950 shadow-lg'
+                    : 'bg-black/60 hover:bg-black/75 text-amber-200 border border-amber-300/40 backdrop-blur-md'
+                }`}
+              >
+                <Eye className="w-4 h-4" />
+                <span>开盖揭晓</span>
+              </button>
+            </div>
+          ) : (
+            /* Open Transparent View Idle / Rolling Bottom Dock */
+            <div className="flex items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  playClick(760);
+                  bridgeRef.current?.triggerShakeImpulse(1.08);
+                }}
+                className="flex-1 py-3 px-4 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-zinc-950 font-bold text-sm inline-flex items-center justify-center gap-2 shadow-lg cursor-pointer transition"
+              >
+                <Hand className="w-4 h-4" />
+                <span>用力摇一摇</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleBlindCover}
+                className="py-3 px-4 rounded-2xl bg-black/60 hover:bg-black/75 active:scale-[0.98] backdrop-blur-md border border-white/15 text-white font-bold text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+              >
+                <EyeOff className="w-4 h-4 text-amber-300" />
+                <span>盖盖盲摇</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default ManualDiceArena;

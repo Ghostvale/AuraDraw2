@@ -1,21 +1,30 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertCircle, Box, FastForward, Layers, Sparkles, Trash2 } from 'lucide-react';
+import { AlertCircle, Box, FastForward, Layers, Smartphone, Sparkles, Trash2 } from 'lucide-react';
 import {
   formatDiceResult,
+  formatLocalTime,
   generateSignedIntegers,
   type SignedIntegersResponse,
 } from '../../utils/randomSigned';
+import {
+  requestDeviceMotionPermission,
+  type SensorPermissionState,
+} from '../../utils/dicePhysics';
 import { DieVisual, type VisualDimension } from './Die3D';
 import { SignatureCard } from '../SignatureCard';
 import { playClick, playDiceTick, playRevealChord } from '../../utils/sound';
+
+const ManualDiceArena = lazy(() => import('./ManualDiceArena'));
 
 interface DiceRecord {
   id: string;
   seqNumber: number;
   rolls: number[];
   dimension: VisualDimension;
-  resp: SignedIntegersResponse;
+  manual: boolean;
+  localTime: string;
+  resp?: SignedIntegersResponse;
 }
 
 type CupPhase = 'placing' | 'covering' | 'shaking' | 'lifting' | 'done';
@@ -175,6 +184,10 @@ export const DiceGame: React.FC = () => {
   const [records, setRecords] = useState<DiceRecord[]>([]);
   const seqRef = useRef(1);
 
+  // Manual 3D Physics Cup Arena State (lazy-loaded)
+  const [manualArenaOpen, setManualArenaOpen] = useState(false);
+  const [sensorPermission, setSensorPermission] = useState<SensorPermissionState>('needs-permission');
+
   // Dice Cup Modal Stage
   const [modalOpen, setModalOpen] = useState(false);
   const [cupPhase, setCupPhase] = useState<CupPhase>('placing');
@@ -217,10 +230,40 @@ export const DiceGame: React.FC = () => {
         seqNumber: seq,
         rolls: payload.rolls,
         dimension: dim,
+        manual: false,
+        localTime: payload.resp.localTime,
         resp: payload.resp,
       },
       ...prev,
     ]);
+  };
+
+  const handleOpenManualArena = () => {
+    if (loading) return;
+    setError(null);
+    playClick(780);
+    setManualArenaOpen(true);
+    // Synchronously request iOS DeviceMotion permission inside user click gesture
+    requestDeviceMotionPermission().then((state) => {
+      setSensorPermission(state);
+    });
+  };
+
+  const handleAdoptManualRolls = (rolls: number[]) => {
+    const seq = seqRef.current++;
+    setStageValues(rolls);
+    setRecords((prev) => [
+      {
+        id: `dice-manual-${Date.now()}-${seq}`,
+        seqNumber: seq,
+        rolls,
+        dimension,
+        manual: true,
+        localTime: formatLocalTime(),
+      },
+      ...prev,
+    ]);
+    setManualArenaOpen(false);
   };
 
   const handleRoll = async () => {
@@ -376,15 +419,27 @@ export const DiceGame: React.FC = () => {
           </span>
         </div>
 
-        <button
-          type="button"
-          disabled={loading}
-          onClick={handleRoll}
-          className="skin-btn-primary w-full py-3 text-base flex items-center justify-center gap-2"
-        >
-          <Sparkles className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          <span>{loading ? '骰盅摇晃采样中…' : `扣盅摇骰（${count} 颗）`}</span>
-        </button>
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <button
+            type="button"
+            disabled={loading}
+            onClick={handleRoll}
+            className="sm:col-span-7 skin-btn-primary py-3 px-4 text-base flex items-center justify-center gap-2"
+          >
+            <Sparkles className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <span>{loading ? '骰盅摇晃采样中…' : `扣盅摇骰（${count} 颗）`}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={loading}
+            onClick={handleOpenManualArena}
+            className="sm:col-span-5 skin-btn-ghost py-3 px-4 text-sm sm:text-base font-bold flex items-center justify-center gap-2"
+          >
+            <Smartphone className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+            <span>手动摇骰 · 3D 物理</span>
+          </button>
+        </div>
 
         {error && (
           <div className="text-xs sm:text-sm flex items-start gap-2" style={{ color: 'var(--danger)' }}>
@@ -424,6 +479,9 @@ export const DiceGame: React.FC = () => {
               badge={`${rec.rolls.length} 颗骰子`}
               subtitle={formatDiceResult(rec.rolls)}
               meta={rec.resp}
+              timeLabel={rec.localTime}
+              manualBadge="自选"
+              manualNote="3D 物理手动摇骰 · 无需签名验签"
               highlight={idx === 0}
               onDelete={() => setRecords((prev) => prev.filter((x) => x.id !== rec.id))}
             >
@@ -544,6 +602,24 @@ export const DiceGame: React.FC = () => {
           </div>
         )}
       </AnimatePresence>
+      {/* Fullscreen 3D Physics Manual Dice Cup (Lazy-Loaded) */}
+      {manualArenaOpen && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-[#090d0b] text-white flex flex-col items-center justify-center gap-3">
+              <Sparkles className="w-7 h-7 animate-spin text-amber-300" />
+              <span className="text-sm font-semibold text-amber-100">正在加载 3D 物理骰盅…</span>
+            </div>
+          }
+        >
+          <ManualDiceArena
+            count={count}
+            initialSensorState={sensorPermission}
+            onAdopt={handleAdoptManualRolls}
+            onClose={() => setManualArenaOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

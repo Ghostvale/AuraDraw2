@@ -333,7 +333,7 @@ export function renderTicketCanvas(
   ctx.fillStyle = '#71717a';
   ctx.font = '10px -apple-system, "PingFang SC", sans-serif';
   ctx.fillText(
-    `AuraDraw 2.0 拟真纪念票面 · ${lotteryKindLabel(page.kind)} · RANDOM.ORG 大气熵源`,
+    `AuraDraw 2.0 拟真纪念票面 · ${lotteryKindLabel(page.kind)} · ${randomCount > 0 ? 'RANDOM.ORG 大气熵源' : '手动自选号码'}`,
     marginX + 16,
     barY + barH + 18
   );
