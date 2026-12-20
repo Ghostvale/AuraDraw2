@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildDeterministicDiceSpawn,
+  computeDieSize,
   isDieSettled,
   needsUnstickNudge,
   normalizeSensorMotion,
@@ -48,6 +49,29 @@ describe('3D manual dice pure physics helpers', () => {
       expect(Math.abs(s.position.y)).toBeLessThan(5.4);
       expect(readDieTopFace(s.quaternion).face).toBe(idx + 1);
     });
+  });
+
+  it('scales die size safely by preset and prevents wall-to-wall jamming on narrow portrait viewports', () => {
+    // Portrait iPhone cup bounds (~390x844 -> halfW ≈ 1.98, halfH ≈ 3.75)
+    const sm = computeDieSize(1.98, 3.75, 6, 'sm');
+    const md = computeDieSize(1.98, 3.75, 6, 'md');
+    const lg = computeDieSize(1.98, 3.75, 6, 'lg');
+    expect(sm).toBeLessThan(md);
+    expect(md).toBeLessThan(lg);
+    // 3 dice across in 6-dice mode must leave clear room inside total width (2 * 1.98 = 3.96)
+    expect(md * 3).toBeLessThan(1.98 * 2 - 0.8);
+    expect(lg * 3).toBeLessThan(1.98 * 2 - 0.4);
+
+    // Narrow viewport spawns with 6 dice should never overlap or clip walls
+    const spawns = buildDeterministicDiceSpawn(6, 1.98, 3.75, md);
+    for (let i = 0; i < spawns.length; i++) {
+      expect(Math.abs(spawns[i].position.x) + md / 2).toBeLessThanOrEqual(1.98);
+      for (let j = i + 1; j < spawns.length; j++) {
+        const dx = spawns[i].position.x - spawns[j].position.x;
+        const dy = spawns[i].position.y - spawns[j].position.y;
+        expect(Math.hypot(dx, dy)).toBeGreaterThan(md * 1.02);
+      }
+    }
   });
 
   it('normalizes iOS and Android DeviceMotion signs and screen rotation consistently', () => {

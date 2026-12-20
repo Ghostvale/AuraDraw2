@@ -337,7 +337,7 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
-    setPhase('view');
+    setPhase(pages.length > 0 ? 'printing' : 'view');
     setPrintingTicketIdx(0);
     setFeedPercent(0);
     setPrintedPagesCount(0);
@@ -345,7 +345,7 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
     setFullscreenIdx(null);
     setCopiedIdx(null);
     setPreviewPngUrl(null);
-  }, [open]);
+  }, [open, pages.length]);
 
   // Escape closes modal when fullscreen overlay is not active
   useEffect(() => {
@@ -388,7 +388,6 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
             setFeedPercent(0);
           } else {
             playRevealChord();
-            setTicketStyle('thermal');
             setPhase('view');
             setActiveViewTab(0);
           }
@@ -416,7 +415,6 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
     playPaperTear();
     setPrintedPagesCount(pages.length);
     setFeedPercent(100);
-    setTicketStyle('thermal');
     setPhase('view');
   };
 
@@ -536,7 +534,7 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
                         transform: `translateY(${-(100 - feedPercent)}%)`,
                       }}
                     >
-                      <ThermalTicketPaper
+                      <TicketPaper
                         page={currentPrintingPage}
                         pageIndex={printingTicketIdx}
                         totalPages={pages.length}
@@ -596,15 +594,6 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
 
                   {/* Secondary Display Modes */}
                   <div className="flex flex-wrap items-center gap-2 ml-auto">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenFullscreen(safeTab)}
-                      className="skin-btn-ghost px-3 py-1.5 text-xs font-bold inline-flex items-center gap-1.5"
-                    >
-                      <Maximize2 className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-                      <span>全屏亮号</span>
-                    </button>
-
                     <button
                       type="button"
                       onClick={startPrintingAnimation}
@@ -709,6 +698,7 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
             open={fullscreenIdx !== null}
             pages={pages}
             initialPageIndex={fullscreenIdx ?? 0}
+            ticketStyle={ticketStyle}
             onClose={() => setFullscreenIdx(null)}
           />
         </div>

@@ -16,12 +16,14 @@ import {
   DIE_FACE_NORMALS,
   buildDeterministicDiceSpawn,
   clampNumber,
+  computeDieSize,
   detectAppleMobile,
   isDieSettled,
   needsUnstickNudge,
   normalizeSensorMotion,
   readDieTopFace,
   requestDeviceMotionPermission,
+  type DieSizePreset,
   type SensorPermissionState,
 } from '../../utils/dicePhysics';
 import { playClick, playDiceImpact, playRevealChord } from '../../utils/sound';
@@ -179,6 +181,7 @@ function createFeltTexture(): THREE.CanvasTexture {
 interface PhysicsBridge {
   triggerShakeImpulse: (strength?: number) => void;
   applyPointerFlick: (vxWorld: number, vyWorld: number) => void;
+  setSizePreset: (preset: DieSizePreset) => void;
   resetLayout: () => void;
 }
 
@@ -195,16 +198,20 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
   const [settledRolls, setSettledRolls] = useState<number[]>([]);
   const [blindCovered, setBlindCovered] = useState(false);
   const [lidPulse, setLidPulse] = useState(false);
+  const [sizePreset, setSizePreset] = useState<DieSizePreset>('md');
+  const [webglError, setWebglError] = useState<string | null>(null);
   const [sensorState, setSensorState] = useState<SensorPermissionState>(initialSensorState);
   const [sensorActive, setSensorActive] = useState(false);
 
   const phaseRef = useRef<ArenaPhase>('idle');
   const blindCoveredRef = useRef(false);
+  const sizePresetRef = useRef<DieSizePreset>('md');
   const lidPulseTimerRef = useRef<number | null>(null);
   const deviceMotionHandlerRef = useRef<((ev: DeviceMotionEvent) => void) | null>(null);
 
   phaseRef.current = phase;
   blindCoveredRef.current = blindCovered;
+  sizePresetRef.current = sizePreset;
 
   // Sync permission state resolved asynchronously from parent click gesture
   useEffect(() => {
@@ -259,7 +266,14 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
     const clampedCount = Math.min(6, Math.max(1, Math.round(count)));
 
     // --- Three.js Renderer, Scene & Camera ---
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    } catch (err) {
+      setWebglError(err instanceof Error ? err.message : '当前设备暂不支持 WebGL 3D 渲染');
+      return;
+    }
+    setWebglError(null);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -297,21 +311,22 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
     rimLight.position.set(-5, -4, 9);
     scene.add(rimLight);
 
-    // Compute cup geometry from viewport dimensions
-    const computeCupBounds = (w: number, h: number) => {
+    // Compute cup geometry from viewport dimensions and active size preset
+    const computeCupBounds = (w: number, h: number, preset: DieSizePreset) => {
       const aspect = Math.max(0.35, w / Math.max(1, h));
       const visHalfH = CAM_Z * Math.tan((FOV_DEG * Math.PI) / 360);
       const visHalfW = visHalfH * aspect;
       const halfW = Math.min(visHalfW * 0.87, 4.9);
       const halfH = Math.min(visHalfH * 0.76, 4.3);
-      const dieSize = clampNumber(Math.min(halfW * 2, halfH * 2) * 0.255, 0.84, 1.24);
-      const cupHeight = dieSize * 4.4;
+      const dieSize = computeDieSize(halfW, halfH, clampedCount, preset);
+      const cupHeight = Math.max(3.6, dieSize * 4.4);
       return { halfW, halfH, dieSize, cupHeight };
     };
 
     const initW = container.clientWidth || window.innerWidth;
     const initH = container.clientHeight || window.innerHeight;
-    let bounds = computeCupBounds(initW, initH);
+    let activePreset: DieSizePreset = sizePresetRef.current;
+    let bounds = computeCupBounds(initW, initH, activePreset);
 
     // --- Visual Cup Floor & Leather/Brass Rim ---
     const feltTex = createFeltTexture();
@@ -392,12 +407,12 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
     const bottomWallBody = makeStaticPlane(wallPhysMat, -Math.PI / 2, 0, 0);
     const topWallBody = makeStaticPlane(wallPhysMat, Math.PI / 2, 0, 0);
 
-    // Sync cup visual walls & physical planes with current viewport
+    // Sync cup visual walls & physical planes with current viewport & die size
     const syncViewportBounds = (w: number, h: number) => {
       camera.aspect = Math.max(0.35, w / Math.max(1, h));
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
-      bounds = computeCupBounds(w, h);
+      bounds = computeCupBounds(w, h, activePreset);
 
       const { halfW, halfH, dieSize, cupHeight } = bounds;
       floorBody.position.set(0, 0, 0);
@@ -439,10 +454,10 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
 
     syncViewportBounds(initW, initH);
 
-    // --- 3D Rounded Dice Meshes + Rigid Bodies ---
-    const dieSize = bounds.dieSize;
-    const halfDie = dieSize / 2;
-    const dieGeo = new RoundedBoxGeometry(dieSize, dieSize, dieSize, 4, dieSize * 0.14);
+    // --- 3D Rounded Dice Meshes + Rigid Bodies (Unit geometry scaled dynamically) ---
+    let currentDieSize = bounds.dieSize;
+    let currentHalfDie = currentDieSize / 2;
+    const dieGeo = new RoundedBoxGeometry(1, 1, 1, 4, 0.14);
     const vertsPerSide = dieGeo.attributes.position.count / 6;
     dieGeo.clearGroups();
     for (let s = 0; s < 6; s++) {
@@ -467,10 +482,11 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
 
     const dice: DieEntity[] = [];
     const dieBodiesSet = new Set<CANNON.Body>();
-    const spawns = buildDeterministicDiceSpawn(clampedCount, bounds.halfW, bounds.halfH, dieSize);
+    const spawns = buildDeterministicDiceSpawn(clampedCount, bounds.halfW, bounds.halfH, currentDieSize);
 
     for (let i = 0; i < clampedCount; i++) {
       const mesh = new THREE.Mesh(dieGeo, faceMaterials);
+      mesh.scale.setScalar(currentDieSize);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       scene.add(mesh);
@@ -478,7 +494,7 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
       const body = new CANNON.Body({
         mass: 1,
         material: diePhysMat,
-        shape: new CANNON.Box(new CANNON.Vec3(halfDie, halfDie, halfDie)),
+        shape: new CANNON.Box(new CANNON.Vec3(currentHalfDie, currentHalfDie, currentHalfDie)),
         linearDamping: 0.22,
         angularDamping: 0.24,
       });
@@ -579,8 +595,38 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
       });
     };
 
+    const applyCurrentDieSize = () => {
+      currentDieSize = bounds.dieSize;
+      currentHalfDie = currentDieSize / 2;
+      const limitX = Math.max(0.2, bounds.halfW - currentHalfDie);
+      const limitY = Math.max(0.2, bounds.halfH - currentHalfDie);
+
+      dice.forEach(({ mesh, body }) => {
+        mesh.scale.setScalar(currentDieSize);
+        body.shapes.length = 0;
+        body.shapeOffsets.length = 0;
+        body.shapeOrientations.length = 0;
+        body.addShape(new CANNON.Box(new CANNON.Vec3(currentHalfDie, currentHalfDie, currentHalfDie)));
+        body.updateMassProperties();
+        body.updateBoundingRadius();
+
+        body.position.x = clampNumber(body.position.x, -limitX, limitX);
+        body.position.y = clampNumber(body.position.y, -limitY, limitY);
+        body.position.z = Math.max(currentHalfDie + 0.02, body.position.z);
+        body.wakeUp();
+      });
+    };
+
+    const setSizePresetBridge = (preset: DieSizePreset) => {
+      activePreset = preset;
+      const w = mountRef.current?.clientWidth || window.innerWidth;
+      const h = mountRef.current?.clientHeight || window.innerHeight;
+      syncViewportBounds(w, h);
+      applyCurrentDieSize();
+    };
+
     const resetLayout = () => {
-      const freshSpawns = buildDeterministicDiceSpawn(clampedCount, bounds.halfW, bounds.halfH, dieSize);
+      const freshSpawns = buildDeterministicDiceSpawn(clampedCount, bounds.halfW, bounds.halfH, currentDieSize);
       dice.forEach(({ body }, i) => {
         const sp = freshSpawns[i];
         body.position.set(sp.position.x, sp.position.y, sp.position.z);
@@ -596,7 +642,12 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
       setSettledRolls([]);
     };
 
-    bridgeRef.current = { triggerShakeImpulse, applyPointerFlick, resetLayout };
+    bridgeRef.current = {
+      triggerShakeImpulse,
+      applyPointerFlick,
+      setSizePreset: setSizePresetBridge,
+      resetLayout,
+    };
 
     // --- Real Mobile DeviceMotion (Accelerometer + Gyroscope) Listener ---
     const lowPassG = { x: 0, y: 0, z: isAppleMobile ? -9.81 : 9.81, initialized: false };
@@ -687,6 +738,7 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
     const onResize = () => {
       if (!mountRef.current) return;
       syncViewportBounds(mountRef.current.clientWidth || window.innerWidth, mountRef.current.clientHeight || window.innerHeight);
+      applyCurrentDieSize();
     };
     window.addEventListener('resize', onResize);
 
@@ -702,9 +754,9 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
 
       // Sync Three.js meshes & safety containment inside cup walls
       const { halfW, halfH, cupHeight } = bounds;
-      const limitX = Math.max(0.2, halfW - halfDie);
-      const limitY = Math.max(0.2, halfH - halfDie);
-      const limitZ = Math.max(halfDie + 0.5, cupHeight - halfDie);
+      const limitX = Math.max(0.2, halfW - currentHalfDie);
+      const limitY = Math.max(0.2, halfH - currentHalfDie);
+      const limitZ = Math.max(currentHalfDie + 0.5, cupHeight - currentHalfDie);
 
       let allSettled = true;
       let anyStuck = false;
@@ -727,8 +779,8 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
           body.position.y = limitY;
           body.velocity.y = -Math.abs(body.velocity.y) * 0.45;
         }
-        if (body.position.z < halfDie * 0.85) {
-          body.position.z = halfDie;
+        if (body.position.z < currentHalfDie * 0.85) {
+          body.position.z = currentHalfDie;
           body.velocity.z = Math.abs(body.velocity.z) * 0.25;
         } else if (body.position.z > limitZ) {
           body.position.z = limitZ;
@@ -739,10 +791,10 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
         mesh.quaternion.set(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w);
 
         if (hasInteracted) {
-          const settled = isDieSettled(body.velocity, body.angularVelocity, body.position.z, halfDie, body.quaternion);
+          const settled = isDieSettled(body.velocity, body.angularVelocity, body.position.z, currentHalfDie, body.quaternion);
           if (!settled) {
             allSettled = false;
-            if (needsUnstickNudge(body.velocity, body.angularVelocity, body.position.z, halfDie, body.quaternion)) {
+            if (needsUnstickNudge(body.velocity, body.angularVelocity, body.position.z, currentHalfDie, body.quaternion)) {
               anyStuck = true;
             }
           }
@@ -772,7 +824,7 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
               stuckAccumMs = 0;
               // Deterministic tiny nudge to topple cocked/stacked dice cleanly onto felt
               dice.forEach(({ body }, idx) => {
-                if (needsUnstickNudge(body.velocity, body.angularVelocity, body.position.z, halfDie, body.quaternion)) {
+                if (needsUnstickNudge(body.velocity, body.angularVelocity, body.position.z, currentHalfDie, body.quaternion)) {
                   const dir = idx % 2 === 0 ? 1 : -1;
                   body.velocity.x += -Math.sign(body.position.x || dir) * 1.4;
                   body.velocity.y += -Math.sign(body.position.y || -dir) * 1.4;
@@ -883,7 +935,32 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
     onAdopt(settledRolls);
   };
 
+  const handleSelectSizePreset = (preset: DieSizePreset) => {
+    playClick(700);
+    setSizePreset(preset);
+    bridgeRef.current?.setSizePreset(preset);
+  };
+
   const settledSum = settledRolls.reduce((acc, v) => acc + v, 0);
+
+  if (webglError) {
+    return (
+      <div className="fixed inset-0 z-50 bg-[#090d0b] text-white flex flex-col items-center justify-center px-6 text-center gap-4">
+        <div className="text-base font-bold text-amber-200">3D 物理引擎初始化失败</div>
+        <p className="text-xs text-white/70 max-w-xs leading-relaxed">{webglError}</p>
+        <button
+          type="button"
+          onClick={() => {
+            playClick(600);
+            onClose();
+          }}
+          className="px-5 py-2.5 rounded-xl bg-amber-400 text-zinc-950 font-bold text-sm cursor-pointer"
+        >
+          返回摇骰子
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -1017,6 +1094,31 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
             >
               <X className="w-4 h-4" />
             </button>
+          </div>
+        </div>
+
+        {/* Die Size Preset Switcher (小 / 中 / 大) */}
+        <div className="pointer-events-auto flex items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1 px-1.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/15">
+            <span className="text-[11px] text-white/70 pl-1.5 pr-1 font-medium">骰子尺寸</span>
+            {([
+              { id: 'sm', label: '小' },
+              { id: 'md', label: '中' },
+              { id: 'lg', label: '大' },
+            ] as const).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handleSelectSizePreset(opt.id)}
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold cursor-pointer transition ${
+                  sizePreset === opt.id
+                    ? 'bg-amber-400 text-zinc-950'
+                    : 'text-white/80 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
         </div>
 

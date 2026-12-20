@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertCircle, Box, FastForward, Layers, Smartphone, Sparkles, Trash2 } from 'lucide-react';
 import {
@@ -15,7 +15,39 @@ import { DieVisual, type VisualDimension } from './Die3D';
 import { SignatureCard } from '../SignatureCard';
 import { playClick, playDiceTick, playRevealChord } from '../../utils/sound';
 
-const ManualDiceArena = lazy(() => import('./ManualDiceArena'));
+import ManualDiceArena from './ManualDiceArena';
+
+class ManualArenaErrorBoundary extends React.Component<
+  { onClose: () => void; children: React.ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="fixed inset-0 z-50 bg-[#090d0b] text-white flex flex-col items-center justify-center px-6 text-center gap-4">
+          <div className="text-base font-bold text-amber-200">3D 物理骰盅加载异常</div>
+          <p className="text-xs text-white/70 max-w-xs leading-relaxed">
+            当前页面渲染遇到异常，请点击下方按钮返回。
+          </p>
+          <button
+            type="button"
+            onClick={this.props.onClose}
+            className="px-5 py-2.5 rounded-xl bg-amber-400 text-zinc-950 font-bold text-sm cursor-pointer"
+          >
+            返回摇骰子
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 interface DiceRecord {
   id: string;
@@ -602,23 +634,16 @@ export const DiceGame: React.FC = () => {
           </div>
         )}
       </AnimatePresence>
-      {/* Fullscreen 3D Physics Manual Dice Cup (Lazy-Loaded) */}
+      {/* Fullscreen 3D Physics Manual Dice Cup (Direct static mount for iOS standalone PWA reliability) */}
       {manualArenaOpen && (
-        <Suspense
-          fallback={
-            <div className="fixed inset-0 z-50 bg-[#090d0b] text-white flex flex-col items-center justify-center gap-3">
-              <Sparkles className="w-7 h-7 animate-spin text-amber-300" />
-              <span className="text-sm font-semibold text-amber-100">正在加载 3D 物理骰盅…</span>
-            </div>
-          }
-        >
+        <ManualArenaErrorBoundary onClose={() => setManualArenaOpen(false)}>
           <ManualDiceArena
             count={count}
             initialSensorState={sensorPermission}
             onAdopt={handleAdoptManualRolls}
             onClose={() => setManualArenaOpen(false)}
           />
-        </Suspense>
+        </ManualArenaErrorBoundary>
       )}
     </div>
   );

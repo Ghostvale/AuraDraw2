@@ -125,6 +125,35 @@ export function needsUnstickNudge(
   return zPos > halfSize * 1.48 || readDieTopFace(q).alignment < SETTLE_ALIGNMENT_MIN;
 }
 
+export type DieSizePreset = 'sm' | 'md' | 'lg';
+
+export const DIE_SIZE_SCALES: Record<DieSizePreset, number> = {
+  sm: 0.76,
+  md: 1.0,
+  lg: 1.24,
+};
+
+/**
+ * 结合骰盅可视边界、骰子颗数与用户尺寸档位计算单颗骰子边长，
+ * 在竖屏小宽下自动给多骰留出翻滚余量，避免横排卡死或叠罗汉。
+ */
+export function computeDieSize(
+  halfW: number,
+  halfH: number,
+  count: number,
+  sizePreset: DieSizePreset = 'md'
+): number {
+  const clamped = Math.min(6, Math.max(1, Math.round(count)));
+  const cols = clamped <= 2 ? clamped : clamped <= 4 ? 2 : 3;
+  const minDim = Math.min(halfW * 2, halfH * 2);
+  const baseRatio = clamped <= 2 ? 0.23 : clamped <= 4 ? 0.205 : 0.18;
+  const baseSize = clampNumber(minDim * baseRatio, 0.54, 1.08);
+  const scale = DIE_SIZE_SCALES[sizePreset] ?? 1.0;
+  // 留出横向翻滚间隙，防止多颗骰子在窄屏贴墙卡死
+  const maxSafeWidth = (halfW * 2) / (cols + 0.55);
+  return clampNumber(baseSize * scale, 0.44, Math.min(1.22, maxSafeWidth));
+}
+
 export interface DieSpawnTransform {
   position: Vec3;
   quaternion: Quat;
@@ -143,8 +172,10 @@ export function buildDeterministicDiceSpawn(
   const clamped = Math.min(6, Math.max(1, Math.round(count)));
   const cols = clamped <= 2 ? clamped : clamped <= 4 ? 2 : 3;
   const rows = Math.ceil(clamped / cols);
-  const gapX = Math.min(dieSize * 1.65, (halfW * 1.5) / Math.max(1, cols));
-  const gapY = Math.min(dieSize * 1.65, (halfH * 1.4) / Math.max(1, rows));
+  const maxSpanX = Math.max(0, halfW - dieSize * 0.58) * 2;
+  const maxSpanY = Math.max(0, halfH - dieSize * 0.58) * 2;
+  const gapX = cols > 1 ? Math.min(dieSize * 1.55, maxSpanX / (cols - 1)) : 0;
+  const gapY = rows > 1 ? Math.min(dieSize * 1.55, maxSpanY / (rows - 1)) : 0;
   const startZ = dieSize * 0.65;
 
   const spawns: DieSpawnTransform[] = [];
