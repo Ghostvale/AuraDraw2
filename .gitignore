@@ -22,5 +22,5 @@
 .idea/
 .vscode/
 
-# ---- 本地会话记忆（AGENTS.md 已纳入版本控制） ----
-.memory
+# ---- 本地会话状态（AGENTS.md 与长期 ADR/项目概览已纳入版本控制） ----
+.memory/active.md
