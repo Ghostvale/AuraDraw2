@@ -1,11 +1,11 @@
 import React from 'react';
-import { Dices, Hash, Home, Moon, Settings2, Sun, Ticket, Volume2, VolumeX } from 'lucide-react';
+import { Dices, Hash, Home, Moon, ScrollText, Settings2, Sun, Ticket, Volume2, VolumeX } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { useTheme } from '../theme/ThemeContext';
 import { getSkinDefinition } from '../theme/skins';
 import { playClick } from '../utils/sound';
 
-export type RouteKey = 'home' | 'random' | 'lottery' | 'games';
+export type RouteKey = 'home' | 'random' | 'lottery' | 'games' | 'divination';
 
 interface NavBarProps {
   route: RouteKey;
@@ -18,6 +18,7 @@ const NAV_ITEMS: { key: RouteKey; label: string; shortLabel: string; icon: React
   { key: 'random', label: '真随机数', shortLabel: '随机数', icon: Hash },
   { key: 'lottery', label: '体彩中心', shortLabel: '彩票', icon: Ticket },
   { key: 'games', label: '趣味游戏', shortLabel: '游戏', icon: Dices },
+  { key: 'divination', label: '占卜问签', shortLabel: '占卜', icon: ScrollText },
 ];
 
 export const NavBar: React.FC<NavBarProps> = ({ route, onNavigate, onOpenSettings }) => {
@@ -70,7 +71,7 @@ export const NavBar: React.FC<NavBarProps> = ({ route, onNavigate, onOpenSetting
                     key={item.key}
                     type="button"
                     onClick={() => handleNav(item.key)}
-                    className={`px-3.5 py-1.5 text-sm font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                    className={`md:px-2.5 lg:px-3.5 py-1.5 text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
                       active ? 'skin-btn-primary' : 'hover:opacity-80'
                     }`}
                     style={
@@ -83,7 +84,8 @@ export const NavBar: React.FC<NavBarProps> = ({ route, onNavigate, onOpenSetting
                     }
                   >
                     <Icon className="w-4 h-4" />
-                    <span>{item.label}</span>
+                    <span className="lg:hidden">{item.shortLabel}</span>
+                    <span className="hidden lg:inline">{item.label}</span>
                   </button>
                 );
               })}
@@ -128,7 +130,7 @@ export const NavBar: React.FC<NavBarProps> = ({ route, onNavigate, onOpenSetting
                 title="主题风格与系统设置"
               >
                 <Settings2 className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-                <span className="hidden sm:inline font-semibold">{skinDef.name}</span>
+                <span className="hidden sm:inline md:hidden lg:inline font-semibold">{skinDef.name}</span>
               </button>
             </div>
           </div>
@@ -141,7 +143,7 @@ export const NavBar: React.FC<NavBarProps> = ({ route, onNavigate, onOpenSetting
         aria-label="移动端底部导航"
       >
         <div
-          className="skin-floating max-w-md mx-auto p-1.5 grid grid-cols-4 gap-1 pointer-events-auto"
+          className="skin-floating max-w-md mx-auto p-1.5 grid grid-cols-5 gap-1 pointer-events-auto"
           style={{ borderRadius: 'var(--radius-card)' }}
         >
           {NAV_ITEMS.map((item) => {

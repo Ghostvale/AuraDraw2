@@ -234,3 +234,80 @@ export function playRevealChord(): void {
     osc.stop(start + 0.3);
   });
 }
+
+let lastBambooShakeMs = 0;
+
+/** 签筒竹签碰撞清脆声（用于点击摇签与体感摇晃反馈） */
+export function playBambooShake(intensity = 0.7): void {
+  const nowMs = performance.now();
+  if (nowMs - lastBambooShakeMs < 70) return;
+  lastBambooShakeMs = nowMs;
+
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const vol = Math.min(1, Math.max(0.25, intensity));
+
+  // 中空竹管共振双音
+  const baseFreq = 980 + ((Math.round(nowMs) % 5) * 65);
+  [baseFreq, baseFreq * 1.48].forEach((freq, idx) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = idx === 0 ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.62, now + 0.042);
+    gain.gain.setValueAtTime((idx === 0 ? 0.075 : 0.04) * vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.048);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.052);
+  });
+
+  // 短促木击擦声
+  const dur = 0.036;
+  const len = Math.floor(ctx.sampleRate * dur);
+  const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    data[i] = (Math.sin(i * 19.31) * 43758.5453) % 1;
+  }
+  const noise = ctx.createBufferSource();
+  noise.buffer = buffer;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(1950, now);
+  filter.Q.value = 3.2;
+
+  const nGain = ctx.createGain();
+  nGain.gain.setValueAtTime(0.055 * vol, now);
+  nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+  noise.connect(filter).connect(nGain).connect(ctx.destination);
+  noise.start(now);
+}
+
+/** 单支竹签滑出筒口轻落桌面声 */
+export function playBambooDrop(): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  const hits = [
+    { delay: 0, freq: 1120, amp: 0.09 },
+    { delay: 0.11, freq: 890, amp: 0.055 },
+  ];
+  hits.forEach(({ delay, freq, amp }) => {
+    const t = now + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, t);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.42, t + 0.065);
+    gain.gain.setValueAtTime(amp, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.08);
+  });
+}

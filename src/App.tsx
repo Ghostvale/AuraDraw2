@@ -6,12 +6,14 @@ import { HomePage } from './pages/HomePage';
 import { RandomPage } from './pages/RandomPage';
 import { LotteryPage } from './pages/LotteryPage';
 import { GamesPage } from './pages/GamesPage';
+import { DivinationPage } from './pages/DivinationPage';
 
 function parseHashRoute(hash: string): RouteKey {
   const clean = hash.replace(/^#\/?/, '').split('?')[0].toLowerCase();
   if (clean === 'random') return 'random';
   if (clean === 'lottery' || clean === 'game') return 'lottery';
   if (clean === 'games') return 'games';
+  if (clean === 'divination' || clean.startsWith('divination/')) return 'divination';
   return 'home';
 }
 
@@ -23,6 +25,8 @@ function routeToHash(route: RouteKey): string {
       return '#/lottery';
     case 'games':
       return '#/games';
+    case 'divination':
+      return '#/divination';
     case 'home':
     default:
       return '#/';
@@ -30,12 +34,15 @@ function routeToHash(route: RouteKey): string {
 }
 
 export const App: React.FC = () => {
+  const [hash, setHash] = useState<string>(() => window.location.hash);
   const [route, setRoute] = useState<RouteKey>(() => parseHashRoute(window.location.hash));
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     const onHashChange = () => {
-      setRoute(parseHashRoute(window.location.hash));
+      const nextHash = window.location.hash;
+      setHash(nextHash);
+      setRoute(parseHashRoute(nextHash));
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
@@ -46,6 +53,7 @@ export const App: React.FC = () => {
     if (window.location.hash !== targetHash) {
       window.location.hash = targetHash;
     }
+    setHash(targetHash);
     setRoute(next);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -71,6 +79,9 @@ export const App: React.FC = () => {
           </div>
           <div className={route === 'games' ? 'block' : 'hidden'}>
             <GamesPage />
+          </div>
+          <div className={route === 'divination' ? 'block' : 'hidden'}>
+            <DivinationPage hash={hash} isActive={route === 'divination'} />
           </div>
         </main>
 

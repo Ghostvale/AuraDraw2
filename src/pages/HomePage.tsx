@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Dices, ExternalLink, Hash, Palette, Printer, Radio, ShieldCheck, Sparkles, Ticket } from 'lucide-react';
+import { ArrowRight, Dices, ExternalLink, Hash, Palette, Printer, Radio, ScrollText, ShieldCheck, Sparkles, Ticket } from 'lucide-react';
 import type { RouteKey } from '../components/NavBar';
 import { useTheme } from '../theme/ThemeContext';
 import { SKIN_LIST } from '../theme/skins';
@@ -110,8 +110,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenSettings }
         </div>
       </section>
 
-      {/* 3 Primary Feature Bento Entry Cards */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* 4 Primary Feature Bento Entry Cards */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Module 1: True Random Integer */}
         <button
           type="button"
@@ -226,6 +226,47 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenSettings }
 
           <div className="flex items-center justify-between pt-2 text-xs font-bold" style={{ color: 'var(--accent)' }}>
             <span>开启趣味游戏</span>
+            <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+          </div>
+        </button>
+
+        {/* Module 4: Divination & Fortune Lots */}
+        <button
+          type="button"
+          onClick={() => go('divination')}
+          className="skin-card p-5 text-left flex flex-col justify-between gap-4 group cursor-pointer transition-transform hover:-translate-y-0.5"
+        >
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div
+                className="w-11 h-11 flex items-center justify-center"
+                style={{
+                  background: 'var(--accent-secondary-soft)',
+                  color: 'var(--accent-secondary)',
+                  borderRadius: 'var(--radius-control)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                <ScrollText className="w-5 h-5" />
+              </div>
+              <span className="text-xs font-mono-num px-2 py-0.5 skin-badge">
+                60 签真随机
+              </span>
+            </div>
+
+            <div>
+              <h2 className="font-display font-bold text-lg">占卜问签</h2>
+              <p className="text-xs sm:text-sm mt-1 leading-relaxed" style={{ color: 'var(--fg-secondary)' }}>
+                4 套材质签筒、体感摇签与点击双模式，真随机抽取 60 支原创古风签并附完整白话解签与验签证明。
+              </p>
+            </div>
+          </div>
+
+          <div
+            className="flex items-center justify-between pt-2 text-xs font-bold"
+            style={{ color: 'var(--accent-secondary)' }}
+          >
+            <span>进入求签问卜</span>
             <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
           </div>
         </button>
