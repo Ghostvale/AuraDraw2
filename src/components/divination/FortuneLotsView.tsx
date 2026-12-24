@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  ChevronRight,
   FastForward,
   ScrollText,
   Smartphone,
@@ -10,13 +11,20 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_FORTUNE_TUBE_STYLE,
+  DEFAULT_ORACLE_SYSTEM_ID,
   FORTUNE_TIER_META,
   FORTUNE_TUBE_STYLES,
-  TOTAL_FORTUNE_LOTS,
+  ORACLE_SYSTEM_MAP,
   buildDivinationLotHash,
-  getFortuneStick,
-  type FortuneStick,
+  getCachedOracleLot,
+  getOracleSystemMeta,
+  isOracleSystemId,
+  loadOracleDataset,
+  preloadOracleSystem,
+  type FortuneTier,
   type FortuneTubeStyleId,
+  type OracleLot,
+  type OracleSystemId,
 } from '../../utils/fortuneLots';
 import {
   createShakeDetectorState,
@@ -33,6 +41,7 @@ import {
 } from '../../utils/randomSigned';
 import { SignatureCard } from '../SignatureCard';
 import { LotTubeArtwork, type LotTubePhase } from './LotTubeArtwork';
+import { OracleSystemSheet } from './OracleSystemSheet';
 import {
   playBambooDrop,
   playBambooShake,
@@ -40,6 +49,7 @@ import {
   playRevealChord,
 } from '../../utils/sound';
 
+export const LOT_SYSTEM_STORAGE_KEY = 'auradraw_oracle_system';
 export const LOT_STYLE_STORAGE_KEY = 'auradraw_lot_style';
 export const LOT_RECORDS_STORAGE_KEY = 'auradraw_lot_records';
 const MAX_STORED_RECORDS = 30;
@@ -49,10 +59,36 @@ const EJECT_DURATION_MS = 650;
 export interface StoredLotRecord {
   id: string;
   seqNumber: number;
+  systemId: OracleSystemId;
   lotNo: number;
   styleId: FortuneTubeStyleId;
   localTime: string;
   resp: SignedIntegersResponse;
+  // 轻量签文快照（向下兼容旧 sessionStorage 记录）
+  codeLabel?: string;
+  tier?: FortuneTier;
+  tierLabel?: string;
+  title?: string;
+  subtitle?: string;
+  poemPreview?: string[];
+  keywords?: [string, string, string];
+}
+
+function isValidTier(value: unknown): value is FortuneTier {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(FORTUNE_TIER_META, value);
+}
+
+function readStoredSystem(): OracleSystemId {
+  if (typeof window === 'undefined') return DEFAULT_ORACLE_SYSTEM_ID;
+  try {
+    const raw = window.localStorage.getItem(LOT_SYSTEM_STORAGE_KEY);
+    if (isOracleSystemId(raw)) {
+      return raw;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_ORACLE_SYSTEM_ID;
 }
 
 function readStoredStyle(): FortuneTubeStyleId {
@@ -68,6 +104,63 @@ function readStoredStyle(): FortuneTubeStyleId {
   return DEFAULT_FORTUNE_TUBE_STYLE;
 }
 
+function normalizeStoredRecord(raw: unknown): StoredLotRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = raw as Record<string, unknown>;
+  if (
+    typeof item.id !== 'string' ||
+    typeof item.lotNo !== 'number' ||
+    !Number.isInteger(item.lotNo) ||
+    typeof item.seqNumber !== 'number' ||
+    !item.resp ||
+    typeof item.resp !== 'object' ||
+    typeof (item.resp as { signature?: unknown }).signature !== 'string'
+  ) {
+    return null;
+  }
+
+  const systemId: OracleSystemId = isOracleSystemId(item.systemId)
+    ? item.systemId
+    : DEFAULT_ORACLE_SYSTEM_ID;
+  const maxLots = ORACLE_SYSTEM_MAP[systemId].totalLots;
+  if (item.lotNo < 1 || item.lotNo > maxLots) {
+    return null;
+  }
+
+  const styleId: FortuneTubeStyleId =
+    typeof item.styleId === 'string' && FORTUNE_TUBE_STYLES.some((s) => s.id === item.styleId)
+      ? (item.styleId as FortuneTubeStyleId)
+      : DEFAULT_FORTUNE_TUBE_STYLE;
+
+  const poemPreview = Array.isArray(item.poemPreview)
+    ? item.poemPreview.filter((line): line is string => typeof line === 'string')
+    : undefined;
+
+  const keywords =
+    Array.isArray(item.keywords) &&
+    item.keywords.length === 3 &&
+    item.keywords.every((kw) => typeof kw === 'string')
+      ? (item.keywords as [string, string, string])
+      : undefined;
+
+  return {
+    id: item.id,
+    seqNumber: item.seqNumber,
+    systemId,
+    lotNo: item.lotNo,
+    styleId,
+    localTime: typeof item.localTime === 'string' ? item.localTime : '',
+    resp: item.resp as SignedIntegersResponse,
+    codeLabel: typeof item.codeLabel === 'string' ? item.codeLabel : undefined,
+    tier: isValidTier(item.tier) ? item.tier : undefined,
+    tierLabel: typeof item.tierLabel === 'string' ? item.tierLabel : undefined,
+    title: typeof item.title === 'string' ? item.title : undefined,
+    subtitle: typeof item.subtitle === 'string' ? item.subtitle : undefined,
+    poemPreview: poemPreview && poemPreview.length > 0 ? poemPreview : undefined,
+    keywords,
+  };
+}
+
 export function readStoredLotRecords(): StoredLotRecord[] {
   if (typeof window === 'undefined') return [];
   try {
@@ -75,16 +168,12 @@ export function readStoredLotRecords(): StoredLotRecord[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is StoredLotRecord =>
-        item &&
-        typeof item === 'object' &&
-        typeof item.id === 'string' &&
-        typeof item.lotNo === 'number' &&
-        typeof item.seqNumber === 'number' &&
-        item.resp &&
-        typeof item.resp.signature === 'string'
-    );
+    const result: StoredLotRecord[] = [];
+    for (const entry of parsed) {
+      const normalized = normalizeStoredRecord(entry);
+      if (normalized) result.push(normalized);
+    }
+    return result;
   } catch {
     return [];
   }
@@ -102,8 +191,12 @@ function writeStoredLotRecords(records: readonly StoredLotRecord[]): void {
   }
 }
 
+function fallbackLotCode(lotNo: number): string {
+  return `第 ${String(lotNo).padStart(lotNo >= 100 ? 3 : 2, '0')} 签`;
+}
+
 interface PendingDraw {
-  stick: FortuneStick;
+  lot: OracleLot;
   resp: SignedIntegersResponse;
   styleId: FortuneTubeStyleId;
 }
@@ -113,20 +206,24 @@ interface FortuneLotsViewProps {
 }
 
 export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) => {
+  const [systemId, setSystemId] = useState<OracleSystemId>(readStoredSystem);
+  const [systemSheetOpen, setSystemSheetOpen] = useState(false);
   const [tubeStyle, setTubeStyle] = useState<FortuneTubeStyleId>(readStoredStyle);
   const [records, setRecords] = useState<StoredLotRecord[]>(readStoredLotRecords);
   const [phase, setPhase] = useState<LotTubePhase>('idle');
-  const [revealedStick, setRevealedStick] = useState<FortuneStick | null>(null);
+  const [revealedLot, setRevealedLot] = useState<OracleLot | null>(null);
   const [pendingReady, setPendingReady] = useState(false);
   const [cooldown, setCooldown] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // 体感摇签状态（方案 A：传感器仅驱动动效与触发阈值，签号 100% 来自 RANDOM.ORG）
+  // 体感摇签状态（传感器仅驱动动效与触发阈值，签号 100% 来自 RANDOM.ORG）
   const [motionEnabled, setMotionEnabled] = useState(false);
   const [motionHint, setMotionHint] = useState<string | null>(null);
   const [tiltX, setTiltX] = useState(0);
   const [tiltY, setTiltY] = useState(0);
   const [energy, setEnergy] = useState(0);
+
+  const systemMeta = getOracleSystemMeta(systemId);
 
   const seqRef = useRef<number>(
     records.reduce((max, r) => Math.max(max, r.seqNumber), 0) + 1
@@ -168,6 +265,19 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
 
   useEffect(() => {
     try {
+      window.localStorage.setItem(LOT_SYSTEM_STORAGE_KEY, systemId);
+    } catch {
+      // ignore storage errors
+    }
+  }, [systemId]);
+
+  useEffect(() => {
+    if (!isActive) return;
+    preloadOracleSystem(systemId);
+  }, [isActive, systemId]);
+
+  useEffect(() => {
+    try {
       window.localStorage.setItem(LOT_STYLE_STORAGE_KEY, tubeStyle);
     } catch {
       // ignore storage errors
@@ -187,7 +297,7 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
       clearAnimTimers();
       pendingRef.current = null;
       setPendingReady(false);
-      setRevealedStick(pending.stick);
+      setRevealedLot(pending.lot);
       setPhase('revealed');
       drawingRef.current = false;
       playRevealChord();
@@ -196,10 +306,18 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
       const newRecord: StoredLotRecord = {
         id: `${Date.now()}-${seq}`,
         seqNumber: seq,
-        lotNo: pending.stick.id,
+        systemId: pending.lot.systemId,
+        lotNo: pending.lot.id,
         styleId: pending.styleId,
         localTime: pending.resp.localTime || formatLocalTime(),
         resp: pending.resp,
+        codeLabel: pending.lot.codeLabel,
+        tier: pending.lot.tier,
+        tierLabel: pending.lot.tierLabel,
+        title: pending.lot.title,
+        subtitle: pending.lot.subtitle,
+        poemPreview: pending.lot.poem.slice(0, 4),
+        keywords: pending.lot.keywords,
       };
       setRecords((prev) => [newRecord, ...prev].slice(0, MAX_STORED_RECORDS));
 
@@ -234,7 +352,7 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
       pendingRef.current = null;
       setPendingReady(false);
       setError(null);
-      setRevealedStick(null);
+      setRevealedLot(null);
       setEnergy(0);
       setTiltX(0);
       setTiltY(0);
@@ -248,17 +366,27 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
         playBambooShake(0.68);
       }, 145);
 
+      const systemSnapshot = systemId;
+      const metaSnapshot = getOracleSystemMeta(systemSnapshot);
       const styleSnapshot = tubeStyle;
       const startedAt = Date.now();
 
       try {
-        const resp = await generateSignedInteger(1, TOTAL_FORTUNE_LOTS);
+        const [resp, dataset] = await Promise.all([
+          generateSignedInteger(1, metaSnapshot.totalLots),
+          loadOracleDataset(systemSnapshot),
+        ]);
         if (runId !== runIdRef.current) return;
 
         const lotNo = resp.data[0];
-        const stick = getFortuneStick(lotNo);
-        if (!stick) {
-          throw new Error(`返回的签号越界（${String(lotNo)}），预期范围为 1–${TOTAL_FORTUNE_LOTS}。`);
+        if (!Number.isInteger(lotNo) || lotNo < 1 || lotNo > metaSnapshot.totalLots) {
+          throw new Error(
+            `返回的签号越界（${String(lotNo)}），预期范围为 1–${metaSnapshot.totalLots}。`
+          );
+        }
+        const lot = dataset.lots[lotNo - 1];
+        if (!lot || lot.id !== lotNo) {
+          throw new Error(`未找到「${metaSnapshot.name}」第 ${lotNo} 签，请重试。`);
         }
 
         const elapsed = Date.now() - startedAt;
@@ -272,8 +400,8 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
           rattleIntervalRef.current = null;
         }
 
-        pendingRef.current = { stick, resp, styleId: styleSnapshot };
-        setRevealedStick(stick);
+        pendingRef.current = { lot, resp, styleId: styleSnapshot };
+        setRevealedLot(lot);
         setPendingReady(true);
         setPhase('ejecting');
         playBambooDrop();
@@ -286,14 +414,14 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
         clearAnimTimers();
         pendingRef.current = null;
         setPendingReady(false);
-        setRevealedStick(null);
+        setRevealedLot(null);
         setPhase('idle');
         drawingRef.current = false;
         detectorRef.current = createShakeDetectorState();
         setError(err instanceof Error ? err.message : String(err));
       }
     },
-    [clearAnimTimers, cooldown, finalizeDraw, tubeStyle]
+    [clearAnimTimers, cooldown, finalizeDraw, systemId, tubeStyle]
   );
 
   const startDrawRef = useRef(startDraw);
@@ -349,7 +477,7 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
   };
 
   useEffect(() => {
-    if (!motionEnabled || !isActive) {
+    if (!motionEnabled || !isActive || systemSheetOpen) {
       detectorRef.current = createShakeDetectorState();
       setEnergy(0);
       setTiltX(0);
@@ -433,7 +561,26 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
       window.removeEventListener('devicemotion', onDeviceMotion);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [motionEnabled, isActive]);
+  }, [motionEnabled, isActive, systemSheetOpen]);
+
+  const handleSelectSystem = (
+    nextSystemId: OracleSystemId,
+    options: { applyRecommendedTube: boolean }
+  ) => {
+    const nextMeta = getOracleSystemMeta(nextSystemId);
+    if (nextSystemId !== systemId) {
+      setSystemId(nextSystemId);
+      setError(null);
+      setRevealedLot(null);
+      if (!drawingRef.current) {
+        setPhase('idle');
+      }
+      preloadOracleSystem(nextSystemId);
+    }
+    if (options.applyRecommendedTube) {
+      setTubeStyle(nextMeta.recommendedTubeStyle);
+    }
+  };
 
   const handleSkipReveal = () => {
     playClick(780);
@@ -448,15 +595,19 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
     playClick(540);
     setRecords([]);
     seqRef.current = 1;
-    setRevealedStick(null);
+    setRevealedLot(null);
     if (!drawingRef.current) {
       setPhase('idle');
     }
   };
 
-  const handleOpenInterpret = (lotNo: number, recordId: string) => {
+  const handleOpenInterpret = (
+    recordSystemId: OracleSystemId,
+    lotNo: number,
+    recordId: string
+  ) => {
     playClick(760);
-    window.location.hash = buildDivinationLotHash(lotNo, recordId);
+    window.location.hash = buildDivinationLotHash(recordSystemId, lotNo, recordId);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -465,51 +616,111 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      {/* 配置与签筒材质选择区 */}
-      <section className="skin-card p-4 sm:p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <ScrollText className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-            <h2 className="font-display font-bold text-base sm:text-lg">签筒材质</h2>
+      {/* 顶部紧凑「当前灵签体系」摘要卡 + 签筒材质 */}
+      <section className="skin-card p-4 sm:p-5 space-y-4">
+        <div className="oracle-system-summary flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <ScrollText className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+              <h2 className="font-display font-bold text-base sm:text-lg truncate">
+                {systemMeta.name}
+              </h2>
+              <span
+                className="lot-tier-seal text-[11px] font-bold px-2 py-0.5 shrink-0"
+                style={{ ['--lot-tier-color' as string]: systemMeta.accentColor }}
+              >
+                {systemMeta.badgeText}
+              </span>
+              <span
+                className="text-[11px] font-mono-num px-2 py-0.5 skin-well shrink-0"
+                style={{ color: 'var(--fg-muted)' }}
+              >
+                共 {systemMeta.totalLots} 签 · 大气噪声签发
+              </span>
+            </div>
+
+            <p className="text-xs sm:text-sm truncate m-0" style={{ color: 'var(--fg-secondary)' }}>
+              {systemMeta.tagline}
+            </p>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {systemMeta.focusAreas.map((area) => (
+                <span
+                  key={area}
+                  className="text-[11px] font-semibold px-2 py-0.5"
+                  style={{
+                    background: 'var(--bg-well)',
+                    color: 'var(--fg-muted)',
+                    borderRadius: 'var(--radius-pill)',
+                  }}
+                >
+                  {area}
+                </span>
+              ))}
+            </div>
           </div>
-          <span className="text-xs font-mono-num px-2.5 py-0.5 skin-well" style={{ color: 'var(--fg-muted)' }}>
-            共 {TOTAL_FORTUNE_LOTS} 签 · 大气噪声签发
-          </span>
+
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => {
+              playClick(720);
+              setSystemSheetOpen(true);
+            }}
+            className="skin-btn-primary px-4 py-2.5 text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 shrink-0"
+          >
+            <span>切换灵签体系 / 体系简介</span>
+            <ChevronRight className="w-4 h-4" />
+          </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          {FORTUNE_TUBE_STYLES.map((style) => {
-            const active = tubeStyle === style.id;
-            return (
-              <button
-                key={style.id}
-                type="button"
-                onClick={() => {
-                  playClick(720);
-                  setTubeStyle(style.id);
-                }}
-                className={`p-2.5 text-left flex items-center gap-2.5 cursor-pointer transition-all ${
-                  active ? 'skin-btn-primary' : 'skin-btn-ghost'
-                }`}
-              >
-                <span
-                  className="w-7 h-7 rounded-full shrink-0 border border-black/20"
-                  style={{
-                    background: `radial-gradient(circle at 30% 30%, ${style.accent}, ${style.swatch} 72%)`,
+        <div
+          className="pt-3.5 space-y-2.5"
+          style={{ borderTop: '1px solid var(--border-subtle)' }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold" style={{ color: 'var(--fg-muted)' }}>
+              签筒材质
+            </span>
+            <span className="text-[11px]" style={{ color: 'var(--fg-muted)' }}>
+              可自由搭配任意灵签体系
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {FORTUNE_TUBE_STYLES.map((style) => {
+              const active = tubeStyle === style.id;
+              return (
+                <button
+                  key={style.id}
+                  type="button"
+                  onClick={() => {
+                    playClick(720);
+                    setTubeStyle(style.id);
                   }}
-                />
-                <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-bold truncate">{style.label}</div>
-                  <div
-                    className="text-[11px] truncate opacity-80"
-                    style={active ? undefined : { color: 'var(--fg-muted)' }}
-                  >
-                    {style.subtitle}
+                  className={`p-2.5 text-left flex items-center gap-2.5 cursor-pointer transition-all ${
+                    active ? 'skin-btn-primary' : 'skin-btn-ghost'
+                  }`}
+                >
+                  <span
+                    className="w-7 h-7 rounded-full shrink-0 border border-black/20"
+                    style={{
+                      background: `radial-gradient(circle at 30% 30%, ${style.accent}, ${style.swatch} 72%)`,
+                    }}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-bold truncate">{style.label}</div>
+                    <div
+                      className="text-[11px] truncate opacity-80"
+                      style={active ? undefined : { color: 'var(--fg-muted)' }}
+                    >
+                      {style.subtitle}
+                    </div>
                   </div>
-                </div>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
@@ -521,44 +732,44 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
           tiltX={tiltX}
           tiltY={tiltY}
           energy={energy}
-          revealedStick={revealedStick}
+          revealedLot={revealedLot}
         />
 
         {/* 状态提示 */}
         <div className="text-center space-y-1 min-h-[2.4rem]">
           {phase === 'shaking' && (
-            <p className="text-sm font-semibold" style={{ color: 'var(--accent)' }}>
-              正在摇动签筒并向 RANDOM.ORG 请求真随机签号…
+            <p className="text-sm font-semibold oracle-accent-label">
+              正在摇动签筒并向 RANDOM.ORG 请求「{systemMeta.shortName}」真随机签号…
             </p>
           )}
           {phase === 'ejecting' && (
-            <p className="text-sm font-semibold" style={{ color: 'var(--accent)' }}>
+            <p className="text-sm font-semibold oracle-accent-label">
               签落已定，正在呈签…
             </p>
           )}
-          {phase === 'revealed' && revealedStick && (
+          {phase === 'revealed' && revealedLot && (
             <p className="text-sm font-semibold inline-flex flex-wrap items-center justify-center gap-1.5">
               <span>
-                求得 <strong>第 {String(revealedStick.id).padStart(2, '0')} 签</strong>
+                求得 <strong>{revealedLot.codeLabel}</strong>
               </span>
               <span
                 className="lot-tier-seal px-2 py-0.5 text-xs font-bold"
                 style={
                   {
-                    '--lot-tier-color': FORTUNE_TIER_META[revealedStick.tier].accentColor,
+                    '--lot-tier-color': FORTUNE_TIER_META[revealedLot.tier].accentColor,
                   } as React.CSSProperties
                 }
               >
-                {FORTUNE_TIER_META[revealedStick.tier].label}
+                {revealedLot.tierLabel}
               </span>
-              <span>《{revealedStick.title}》</span>
+              <span>《{revealedLot.title}》</span>
             </p>
           )}
           {phase === 'idle' && (
             <p className="text-xs sm:text-sm" style={{ color: 'var(--fg-secondary)' }}>
               {motionEnabled && energyPct > 0
                 ? `体感摇晃蓄力中：${energyPct}%`
-                : '静心默念所问之事，点击「诚心摇签」或开启体感轻甩手机出签。'}
+                : `静心默念所问之事，点击「诚心摇签」或开启体感轻甩手机出签（1–${systemMeta.totalLots}）。`}
             </p>
           )}
         </div>
@@ -626,12 +837,15 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
         )}
       </section>
 
-      {/* 结果与签历记录区 */}
+      {/* 结果与跨体系签历记录区 */}
       <section className="space-y-3">
         <div className="flex items-center justify-between px-1">
           <div className="flex items-center gap-2">
             <h3 className="font-display font-bold text-base">抽签记录</h3>
-            <span className="text-xs font-mono-num px-2 py-0.5 skin-well" style={{ color: 'var(--fg-muted)' }}>
+            <span
+              className="text-xs font-mono-num px-2 py-0.5 skin-well"
+              style={{ color: 'var(--fg-muted)' }}
+            >
               {records.length}
             </span>
           </div>
@@ -659,59 +873,97 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
         ) : (
           <div className="space-y-3">
             {records.map((record, idx) => {
-              const stick = getFortuneStick(record.lotNo);
-              if (!stick) return null;
-              const tierMeta = FORTUNE_TIER_META[stick.tier];
-              const lotLabel = `第 ${String(stick.id).padStart(2, '0')} 签`;
+              const recSystem = getOracleSystemMeta(record.systemId);
+              const cachedLot = getCachedOracleLot(record.systemId, record.lotNo);
+
+              const codeLabel =
+                record.codeLabel ?? cachedLot?.codeLabel ?? fallbackLotCode(record.lotNo);
+              const tier = record.tier ?? cachedLot?.tier;
+              const tierMeta = tier ? FORTUNE_TIER_META[tier] : null;
+              const tierLabel = record.tierLabel ?? cachedLot?.tierLabel ?? tierMeta?.label;
+              const title = record.title ?? cachedLot?.title;
+              const subtitle = record.subtitle ?? cachedLot?.subtitle;
+              const poemPreview = record.poemPreview ?? cachedLot?.poem.slice(0, 4);
+              const keywords = record.keywords ?? cachedLot?.keywords;
+              const tierColor = tierMeta?.accentColor ?? recSystem.accentColor;
+
+              const badgeText = tierLabel
+                ? `${recSystem.shortName} · ${tierLabel}`
+                : recSystem.shortName;
+              const cardTitle = title ? `${codeLabel} · 《${title}》` : codeLabel;
 
               return (
                 <SignatureCard
                   key={record.id}
                   seqNumber={record.seqNumber}
-                  badge={`${tierMeta.label} · ${stick.element}`}
-                  title={`${lotLabel} · 《${stick.title}》`}
+                  badge={badgeText}
+                  title={cardTitle}
                   meta={record.resp}
                   highlight={idx === 0}
                   onDelete={() => handleDeleteRecord(record.id)}
                 >
                   <div
                     className="lot-slip-paper p-3.5 sm:p-4 space-y-3"
-                    style={{ ['--lot-tier-color' as string]: tierMeta.accentColor }}
+                    style={{ ['--lot-tier-color' as string]: tierColor }}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <span
-                          className="text-xs font-bold px-2 py-0.5 lot-tier-seal"
-                          style={{ ['--lot-tier-color' as string]: tierMeta.accentColor }}
+                          className="text-[11px] font-bold px-2 py-0.5 skin-well shrink-0"
+                          style={{ color: 'var(--fg-secondary)' }}
                         >
-                          {tierMeta.label}
+                          {recSystem.shortName}
                         </span>
-                        <span className="font-mono-num text-xs font-bold" style={{ color: 'var(--fg-muted)' }}>
-                          {lotLabel}
+                        {tierLabel && (
+                          <span
+                            className="text-xs font-bold px-2 py-0.5 lot-tier-seal shrink-0"
+                            style={{ ['--lot-tier-color' as string]: tierColor }}
+                          >
+                            {tierLabel}
+                          </span>
+                        )}
+                        <span
+                          className="font-mono-num text-xs font-bold shrink-0"
+                          style={{ color: 'var(--fg-muted)' }}
+                        >
+                          {codeLabel}
                         </span>
-                        <span className="font-display font-bold text-base sm:text-lg">
-                          《{stick.title}》
-                        </span>
+                        {title && (
+                          <span className="font-display font-bold text-base sm:text-lg">
+                            《{title}》
+                          </span>
+                        )}
                       </div>
 
-                      <span className="text-[11px] font-semibold px-2 py-0.5 skin-well" style={{ color: 'var(--fg-secondary)' }}>
-                        五行 · {stick.element}
-                      </span>
+                      {subtitle && (
+                        <span
+                          className="text-[11px] font-semibold px-2 py-0.5 skin-well shrink-0"
+                          style={{ color: 'var(--fg-secondary)' }}
+                        >
+                          {subtitle}
+                        </span>
+                      )}
                     </div>
 
-                    {/* 四句签诗 */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 font-display text-sm sm:text-base tracking-wide leading-relaxed">
-                      {stick.poem.map((line, lineIdx) => (
-                        <p key={lineIdx} className="m-0">
-                          {line}
-                        </p>
-                      ))}
-                    </div>
+                    {/* 签诗预览（兼容旧记录缺失快照） */}
+                    {poemPreview && poemPreview.length > 0 ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 font-display text-sm sm:text-base tracking-wide leading-relaxed">
+                        {poemPreview.map((line, lineIdx) => (
+                          <p key={lineIdx} className="m-0">
+                            {line}
+                          </p>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs sm:text-sm m-0" style={{ color: 'var(--fg-muted)' }}>
+                        已保存 {recSystem.name} {codeLabel} 验签记录，点击右侧「解签」加载完整签诗与七模块详解。
+                      </p>
+                    )}
 
                     {/* 关键词与解签入口 */}
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {stick.keywords.map((kw) => (
+                        {keywords?.map((kw) => (
                           <span
                             key={kw}
                             className="text-[11px] font-semibold px-2 py-0.5"
@@ -729,7 +981,7 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
 
                       <button
                         type="button"
-                        onClick={() => handleOpenInterpret(stick.id, record.id)}
+                        onClick={() => handleOpenInterpret(record.systemId, record.lotNo, record.id)}
                         className="skin-btn-primary px-3.5 py-1.5 text-xs sm:text-sm inline-flex items-center gap-1.5 shrink-0"
                       >
                         <span>解签</span>
@@ -743,6 +995,15 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
           </div>
         )}
       </section>
+
+      {/* 灵签体系选择与选前简介弹窗 */}
+      <OracleSystemSheet
+        open={systemSheetOpen}
+        selectedSystemId={systemId}
+        currentTubeStyle={tubeStyle}
+        onClose={() => setSystemSheetOpen(false)}
+        onSelectSystem={handleSelectSystem}
+      />
     </div>
   );
 };

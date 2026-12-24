@@ -2,6 +2,17 @@
 
 本项目遵循 [语义化版本（Semantic Versioning）](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PATCH`（`x.x.x`）规则。
 
+## [2.5.0] - 2026-12-24
+
+### 新增
+- **7 大灵签体系全量上线（共 904 签）**：在原有「AuraDraw 原创灵签（60 签）」基础上，新增「黄大仙灵签（100 签）」「关帝灵签（100 签）」「观音灵签（100 签）」「月老灵签（100 签）」「妈祖灵签（60 签）」「诸葛神数（384 签）」6 套完整体系，全量通过唯一性与占位词校验，所有抽签继续 100% 由 RANDOM.ORG Signed API 按体系签数等概率真随机签发并附带 RSA-SHA512 验签摘要。
+- **体系选择器与选前简介弹窗（`OracleSystemSheet`）**：掷签页支持在 7 套体系间自由切换，提供各体系渊源、摇签礼仪、签等分布、聚焦领域与常见问答说明，并支持按体系推荐默认签筒风格。
+- **七模块深度解签视图（`LotInterpretView`）**：升级独立解签页路由至 `#/divination/lots/<systemId>/<lotNo>`（向下兼容旧版 `#/divination/lots/<lotNo>`），完整呈现签诗原文与古注（如仙机、东坡解、碧仙注、属行方位等）、典故与现代映射、结构化关键信号、白话详解与核心建议、分项运势、宜忌指南及本签专属问答。
+- **数据校验脚本与全量单测（`scripts/validate-oracles.mjs` / `oracleLoader.test.ts` / `fortuneLots.test.ts`）**：新增全量灵签结构与唯一性校验脚本（支持诸葛 4 分片合并），补齐 `oracleLoader` 缓存/去重/容错/超时单测与 7 套 904 签结构与路由回归测试。
+
+### 优化
+- **签文数据按需异步加载与主包瘦身（`oracleLoader.ts` / `public/data/oracles/*.json`）**：将 904 签拆分至 `public/data/oracles/` 下 7 份独立 JSON（带 `?v=2.5.0` 版本指纹、`max-age=86400, stale-while-revalidate=604800` 缓存策略与内存去重缓存），严格保持零 `React.lazy` 静态组件挂载（规避 iOS 主屏 PWA 挂起）；同时移除旧版 `src/data/fortuneLots.ts` 及废弃 API，避免主 JS 包体随签文体量膨胀。
+
 ## [2.4.1] - 2026-12-24
 
 ### 修复

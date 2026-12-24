@@ -70,3 +70,16 @@
 - **结论**：将 `DiceGame` 中的 `ManualDiceArena` 从 `React.lazy(() => import('./ManualDiceArena'))` 改为静态导入直连挂载，并外包本地 `ManualArenaErrorBoundary` + `WebGLRenderer` 初始化 `try/catch` 兜底。
 - **原因 / 踩坑记录**：iOS 主屏独立 `WKWebView` 对首次加载后的异步动态 `import()` 存在进程挂起/缓存快照错配导致 Promise 永不 resolve 的顽疾；静态合包后单文件 gzip 约 330 KB 且享有 Cloudflare `/assets/*` 1 年 `immutable` 强缓存，换取 iOS 主屏 PWA 点击即开、零卡死与离线可用。
 - **影响范围**：`src/components/games/DiceGame.tsx`、`src/components/games/ManualDiceArena.tsx`。
+
+## ADR-007: 7 大灵签体系（904 签）采用「静态元数据 + `public/data/oracles/*.json` 按需 `fetch`」架构
+- **日期**：2026-12-24
+- **背景**：占卜问签从原创 60 签扩展至 7 套体系共 904 签（原始 JSON 合计约 4.2 MB）。若将全部签文静态打入 JS bundle 会严重拖慢首屏下载与解析；若改用 `React.lazy` + 动态 `import()` 分包，则会触发 iOS 主屏独立 `WKWebView` 挂起卡死顽疾（违反 ADR-006）。
+- **结论**：
+  1. 静态保留轻量体系元数据 `src/data/oracleSystems.ts`（`ORACLE_SYSTEMS` / `ORACLE_SYSTEM_MAP`，供选择器、选前简介、路由边界校验零延迟同步读取）；
+  2. 将 7 套完整签文拆分为 `public/data/oracles/<systemId>.json` 静态资产，通过 `src/utils/oracleLoader.ts` 按需 `fetch` 加载，请求 URL 携带 `?v=${ORACLE_DATA_VERSION}` 版本指纹（当前 `2.5.0`），内置 `AbortController` 8 秒超时、JSON 与 Schema 严格校验、并发请求去重（`inFlightCache`）、内存成功缓存（`datasetCache`，失败绝不缓存以便用户重试）及静默预加载；
+  3. 同步更新 `public/_headers`，为 `/data/oracles/*` 配置 `Cache-Control: public, max-age=86400, stale-while-revalidate=604800`，同时严守 ADR-003 对 `/` 与 `/index.html` 的 `no-store` 防白屏策略与 `/assets/*` 的 1 年 `immutable` 缓存边界；
+  4. UI 组件（`DivinationPage`、`FortuneLotsView`、`LotInterpretView` 等）保持 100% 静态挂载，严禁引入 `React.lazy`。
+- **原因 / 踩坑记录**：
+  - 彻底移除旧版 `src/data/fortuneLots.ts`（约 97 KB）与废弃 `getFortuneStick` / `FortuneStick`，主 JS 产物仅保留应用逻辑与元数据；
+  - `tsconfig.json` 未安装 `@types/node`，在 Vitest Node 单测中直接读取 `public/data/oracles/*.json` 校验时需用局部 `@ts-expect-error` 声明以避免引入无谓依赖或触发 Vite `public/` 静态导入警告。
+- **影响范围**：`src/data/oracleSystems.ts`、`src/utils/oracleLoader.ts`、`src/utils/fortuneLots.ts`、`public/data/oracles/*.json`、`public/_headers`、`scripts/validate-oracles.mjs`、`src/utils/__tests__/fortuneLots.test.ts`、`src/utils/__tests__/oracleLoader.test.ts`。

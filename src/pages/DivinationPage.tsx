@@ -32,6 +32,7 @@ export const DivinationPage: React.FC<DivinationPageProps> = ({ hash, isActive }
       {/* 独立解签视图（命中 #/divination/lots/<lotNo> 时展示，掷签页保持挂载保活） */}
       {lotRoute && (
         <LotInterpretView
+          systemId={lotRoute.systemId}
           lotNo={lotRoute.lotNo}
           recordId={lotRoute.recordId}
           onBack={handleBackToLots}

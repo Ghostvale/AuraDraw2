@@ -1,48 +1,71 @@
-import { FORTUNE_STICKS } from '../data/fortuneLots';
+import {
+  DEFAULT_ORACLE_SYSTEM_ID,
+  getOracleSystemMeta,
+  isOracleSystemId,
+  ORACLE_SYSTEM_MAP,
+  ORACLE_SYSTEMS,
+} from '../data/oracleSystems';
+import {
+  clearOracleLoaderCache,
+  getCachedOracleDataset,
+  getCachedOracleLot,
+  loadOracleDataset,
+  loadOracleLot,
+  ORACLE_DATA_VERSION,
+  preloadOracleSystem,
+} from './oracleLoader';
+import type {
+  AspectLevel,
+  FortuneElement,
+  FortuneTier,
+  FortuneTubeStyleId,
+  OracleAllusion,
+  OracleAspectItem,
+  OracleFaqItem,
+  OracleInterpretation,
+  OracleLot,
+  OracleOriginalBlock,
+  OracleSignal,
+  OracleSystemDataset,
+  OracleSystemId,
+  OracleSystemMeta,
+  SignalTone,
+} from './oracleTypes';
+
+export {
+  clearOracleLoaderCache,
+  DEFAULT_ORACLE_SYSTEM_ID,
+  getCachedOracleDataset,
+  getCachedOracleLot,
+  getOracleSystemMeta,
+  isOracleSystemId,
+  loadOracleDataset,
+  loadOracleLot,
+  ORACLE_DATA_VERSION,
+  ORACLE_SYSTEM_MAP,
+  ORACLE_SYSTEMS,
+  preloadOracleSystem,
+};
+
+export type {
+  AspectLevel,
+  FortuneElement,
+  FortuneTier,
+  FortuneTubeStyleId,
+  OracleAllusion,
+  OracleAspectItem,
+  OracleFaqItem,
+  OracleInterpretation,
+  OracleLot,
+  OracleOriginalBlock,
+  OracleSignal,
+  OracleSystemDataset,
+  OracleSystemId,
+  OracleSystemMeta,
+  SignalTone,
+};
 
 export const TOTAL_FORTUNE_LOTS = 60;
-
-export type FortuneTier =
-  | 'shangshang'
-  | 'shangji'
-  | 'zhongji'
-  | 'zhongping'
-  | 'zhongxia'
-  | 'xiaxia';
-
-export type FortuneElement = '木' | '火' | '土' | '金' | '水';
-
-export type AspectLevel = '旺' | '顺' | '平' | '缓' | '慎';
-
-export type FortuneTubeStyleId = 'wood' | 'vermilion' | 'jade' | 'ink';
-
-export interface FortuneAspect {
-  level: AspectLevel;
-  text: string;
-}
-
-export interface FortuneStick {
-  id: number;
-  tier: FortuneTier;
-  element: FortuneElement;
-  title: string;
-  poem: [string, string, string, string];
-  keywords: [string, string, string];
-  summary: string;
-  plainMeaning: string;
-  advice: string;
-  aspects: {
-    career: FortuneAspect;
-    wealth: FortuneAspect;
-    love: FortuneAspect;
-    study: FortuneAspect;
-    health: FortuneAspect;
-    travel: FortuneAspect;
-  };
-  dos: [string, string];
-  donts: [string, string];
-  closingNote: string;
-}
 
 export interface FortuneTierMeta {
   id: FortuneTier;
@@ -145,7 +168,10 @@ export const FORTUNE_TUBE_STYLES: readonly FortuneTubeStyleMeta[] = [
 
 export const DEFAULT_FORTUNE_TUBE_STYLE: FortuneTubeStyleId = 'wood';
 
-export const ASPECT_LABELS: Record<keyof FortuneStick['aspects'], string> = {
+export const ASPECT_LABELS: Record<
+  'career' | 'wealth' | 'love' | 'study' | 'health' | 'travel',
+  string
+> = {
   career: '事业',
   wealth: '财运',
   love: '感情',
@@ -154,28 +180,34 @@ export const ASPECT_LABELS: Record<keyof FortuneStick['aspects'], string> = {
   travel: '出行',
 };
 
-/** 校验 1..60 整数并确定性返回对应签文 */
-export function getFortuneStick(lotNo: number): FortuneStick | null {
-  if (!Number.isInteger(lotNo) || lotNo < 1 || lotNo > TOTAL_FORTUNE_LOTS) {
-    return null;
-  }
-  return FORTUNE_STICKS[lotNo - 1] ?? null;
-}
-
-/** 解析 `#/divination/lots/<lotNo>` 及可选 `?rec=<id>` */
+/** 解析 `#/divination/lots/<systemId>/<lotNo>`（及旧版 `#/divination/lots/<lotNo>`）和可选 `?rec=<id>` */
 export function parseDivinationLotHash(
   hash: string
-): { lotNo: number; recordId?: string } | null {
+): { systemId: OracleSystemId; lotNo: number; recordId?: string } | null {
   const trimmed = hash.trim().replace(/^#\/?/, '');
   const qIndex = trimmed.indexOf('?');
   const pathPart = (qIndex >= 0 ? trimmed.slice(0, qIndex) : trimmed).replace(/\/+$/, '');
   const queryPart = qIndex >= 0 ? trimmed.slice(qIndex + 1) : '';
 
-  const match = /^divination\/lots\/(\d+)$/.exec(pathPart);
-  if (!match) return null;
+  let systemId: OracleSystemId;
+  let lotNoStr: string;
 
-  const lotNo = Number(match[1]);
-  if (!Number.isInteger(lotNo) || lotNo < 1 || lotNo > TOTAL_FORTUNE_LOTS) {
+  const newMatch = /^divination\/lots\/([a-z0-9-]+)\/(\d+)$/.exec(pathPart);
+  if (newMatch) {
+    const candidateSystem = newMatch[1];
+    if (!isOracleSystemId(candidateSystem)) return null;
+    systemId = candidateSystem;
+    lotNoStr = newMatch[2];
+  } else {
+    const legacyMatch = /^divination\/lots\/(\d+)$/.exec(pathPart);
+    if (!legacyMatch) return null;
+    systemId = DEFAULT_ORACLE_SYSTEM_ID;
+    lotNoStr = legacyMatch[1];
+  }
+
+  const lotNo = Number(lotNoStr);
+  const maxLots = ORACLE_SYSTEM_MAP[systemId].totalLots;
+  if (!Number.isInteger(lotNo) || lotNo < 1 || lotNo > maxLots) {
     return null;
   }
 
@@ -183,15 +215,33 @@ export function parseDivinationLotHash(
     const params = new URLSearchParams(queryPart);
     const rec = params.get('rec');
     if (rec && rec.trim().length > 0) {
-      return { lotNo, recordId: rec };
+      return { systemId, lotNo, recordId: rec };
     }
   }
-  return { lotNo };
+  return { systemId, lotNo };
 }
 
-/** 构造独立解签页面 Hash 路由 */
-export function buildDivinationLotHash(lotNo: number, recordId?: string): string {
-  const base = `#/divination/lots/${lotNo}`;
+/** 构造独立解签页面 Hash 路由（同时兼容旧版 `(lotNo, recordId?)` 调用） */
+export function buildDivinationLotHash(
+  systemId: OracleSystemId,
+  lotNo: number,
+  recordId?: string
+): string;
+export function buildDivinationLotHash(lotNo: number, recordId?: string): string;
+export function buildDivinationLotHash(
+  systemIdOrLotNo: OracleSystemId | number,
+  lotNoOrRecordId?: number | string,
+  recordId?: string
+): string {
+  if (typeof systemIdOrLotNo === 'number') {
+    const base = `#/divination/lots/${systemIdOrLotNo}`;
+    if (typeof lotNoOrRecordId === 'string' && lotNoOrRecordId.trim().length > 0) {
+      return `${base}?rec=${encodeURIComponent(lotNoOrRecordId)}`;
+    }
+    return base;
+  }
+
+  const base = `#/divination/lots/${systemIdOrLotNo}/${lotNoOrRecordId}`;
   if (recordId && recordId.trim().length > 0) {
     return `${base}?rec=${encodeURIComponent(recordId)}`;
   }

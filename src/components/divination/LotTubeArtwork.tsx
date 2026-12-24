@@ -1,8 +1,8 @@
 import React, { useId } from 'react';
 import {
   FORTUNE_TIER_META,
-  type FortuneTier,
   type FortuneTubeStyleId,
+  type OracleLot,
 } from '../../utils/fortuneLots';
 
 export type LotTubePhase = 'idle' | 'shaking' | 'ejecting' | 'revealed';
@@ -13,11 +13,7 @@ export interface LotTubeArtworkProps {
   tiltX?: number;
   tiltY?: number;
   energy?: number;
-  revealedStick?: {
-    id: number;
-    tier: FortuneTier;
-    title: string;
-  } | null;
+  revealedLot?: OracleLot | null;
 }
 
 interface TubeMaterial {
@@ -293,7 +289,7 @@ export const LotTubeArtwork: React.FC<LotTubeArtworkProps> = ({
   tiltX = 0,
   tiltY = 0,
   energy = 0,
-  revealedStick = null,
+  revealedLot = null,
 }) => {
   const uid = useId().replace(/:/g, '');
   const mat = TUBE_MATERIALS[styleId];
@@ -307,7 +303,7 @@ export const LotTubeArtwork: React.FC<LotTubeArtworkProps> = ({
 
   const isShaking = phase === 'shaking';
   const isEjecting = phase === 'ejecting';
-  const isRevealed = phase === 'revealed' && revealedStick !== null;
+  const isRevealed = phase === 'revealed' && revealedLot !== null;
 
   const liveRotateDeg = clampedTiltX * 14;
   const liveShiftX = clampedTiltX * 8;
@@ -332,8 +328,15 @@ export const LotTubeArtwork: React.FC<LotTubeArtworkProps> = ({
           }
         : undefined;
 
-  const tierMeta = revealedStick ? FORTUNE_TIER_META[revealedStick.tier] : null;
-  const formattedLotNo = revealedStick ? String(revealedStick.id).padStart(2, '0') : '';
+  const tierMeta = revealedLot ? FORTUNE_TIER_META[revealedLot.tier] : null;
+  const formattedLotNo = revealedLot
+    ? String(revealedLot.id).padStart(revealedLot.id >= 100 ? 3 : 2, '0')
+    : '';
+  const stickTierText = revealedLot
+    ? revealedLot.tierLabel.length <= 2
+      ? revealedLot.tierLabel
+      : revealedLot.tierLabel.slice(0, 2)
+    : '';
 
   // 主筒身外轮廓路径（精确椭圆弧拟合，微收束器型，上宽下稳）
   const bodySilhouette =
@@ -897,49 +900,62 @@ export const LotTubeArtwork: React.FC<LotTubeArtworkProps> = ({
                 }
               >
                 {/* 锐利偏移投影（零模糊高性能立体分离） */}
-                <rect x="131.5" y="42.5" width="21" height="116" rx="2.8" fill="rgba(0,0,0,0.32)" />
-                {/* 签身主体 */}
+                <rect x="128.5" y="42.5" width="27" height="122" rx="2.8" fill="rgba(0,0,0,0.32)" />
+                {/* 签身主体（兼容 3 位签号与签等印记） */}
                 <rect
-                  x="129.5"
+                  x="126.5"
                   y="40"
-                  width="21"
-                  height="116"
+                  width="27"
+                  height="122"
                   rx="2.6"
                   fill={`url(#stick-${uid})`}
                   stroke={tierMeta?.accentColor ?? mat.stickTipBot}
                   strokeWidth="1.6"
                 />
                 {/* 左侧削边高光 */}
-                <line x1="131.8" y1="58" x2="131.8" y2="148" stroke="rgba(255,255,255,0.42)" strokeWidth="1.2" />
+                <line x1="128.8" y1="58" x2="128.8" y2="152" stroke="rgba(255,255,255,0.42)" strokeWidth="1.2" />
                 {/* 蘸漆/吉凶色签头 */}
                 <rect
-                  x="129.8"
+                  x="126.8"
                   y="40.3"
-                  width="20.4"
+                  width="26.4"
                   height="16.5"
                   rx="2.1"
                   fill={tierMeta?.accentColor ?? mat.stickTipBot}
                 />
-                <line x1="132.5" y1="43" x2="132.5" y2="53.5" stroke="rgba(255,255,255,0.42)" strokeWidth="1.5" strokeLinecap="round" />
-                <line x1="130" y1="56.8" x2="150" y2="56.8" stroke="rgba(0,0,0,0.24)" strokeWidth="1" />
-                {/* 签身墨线框与签号 */}
-                <rect x="133" y="61" width="14" height="58" rx="1.5" fill="none" stroke={mat.stickStroke} strokeWidth="0.7" opacity="0.5" />
+                <line x1="129.5" y1="43" x2="129.5" y2="53.5" stroke="rgba(255,255,255,0.42)" strokeWidth="1.5" strokeLinecap="round" />
+                <line x1="127" y1="56.8" x2="153" y2="56.8" stroke="rgba(0,0,0,0.24)" strokeWidth="1" />
+                {/* 签身墨线框与签号/签等 */}
+                <rect x="129.5" y="61" width="21" height="64" rx="1.5" fill="none" stroke={mat.stickStroke} strokeWidth="0.7" opacity="0.5" />
                 {formattedLotNo && (
                   <text
                     x="140"
-                    y="80"
+                    y="78"
                     textAnchor="middle"
                     fill={mat.stickText}
-                    fontSize="12"
+                    fontSize={formattedLotNo.length >= 3 ? '9.5' : '11.5'}
                     fontWeight="800"
                     fontFamily="var(--font-mono)"
                   >
                     {formattedLotNo}
                   </text>
                 )}
-                <line x1="135.5" y1="88" x2="144.5" y2="88" stroke={mat.stickMark} strokeWidth="0.95" opacity="0.58" />
-                <line x1="135.5" y1="94" x2="144.5" y2="94" stroke={mat.stickMark} strokeWidth="0.95" opacity="0.48" />
-                <line x1="137" y1="100" x2="143" y2="100" stroke={mat.stickMark} strokeWidth="0.95" opacity="0.38" />
+                {stickTierText && (
+                  <text
+                    x="140"
+                    y="92"
+                    textAnchor="middle"
+                    fill={tierMeta?.accentColor ?? mat.stickText}
+                    fontSize="8.5"
+                    fontWeight="700"
+                    fontFamily="var(--font-display)"
+                  >
+                    {stickTierText}
+                  </text>
+                )}
+                <line x1="134.5" y1="99" x2="145.5" y2="99" stroke={mat.stickMark} strokeWidth="0.9" opacity="0.52" />
+                <line x1="134.5" y1="105" x2="145.5" y2="105" stroke={mat.stickMark} strokeWidth="0.9" opacity="0.42" />
+                <line x1="136.5" y1="111" x2="143.5" y2="111" stroke={mat.stickMark} strokeWidth="0.9" opacity="0.34" />
               </g>
             )}
 
@@ -1020,9 +1036,9 @@ export const LotTubeArtwork: React.FC<LotTubeArtworkProps> = ({
       </svg>
 
       {/* 揭晓态签号与吉凶浮标 */}
-      {isRevealed && revealedStick && tierMeta && (
+      {isRevealed && revealedLot && tierMeta && (
         <div
-          className="absolute -top-1 right-1 sm:right-2 px-2.5 py-1.5 shadow-sm flex items-center gap-2 pointer-events-none"
+          className="absolute -top-1 right-1 sm:right-2 max-w-[196px] px-2.5 py-1.5 shadow-sm flex items-center gap-2 pointer-events-none"
           style={{
             background: 'var(--bg-card)',
             border: `1.5px solid ${tierMeta.accentColor}`,
@@ -1030,16 +1046,16 @@ export const LotTubeArtwork: React.FC<LotTubeArtworkProps> = ({
           }}
         >
           <span
-            className="text-xs font-bold px-1.5 py-0.5 lot-tier-seal"
+            className="text-xs font-bold px-1.5 py-0.5 lot-tier-seal shrink-0"
             style={{ ['--lot-tier-color' as string]: tierMeta.accentColor }}
           >
-            {tierMeta.label}
+            {revealedLot.tierLabel}
           </span>
-          <div className="text-left leading-tight">
-            <div className="text-[11px] font-mono-num font-bold" style={{ color: 'var(--fg-muted)' }}>
-              第 {formattedLotNo} 签
+          <div className="text-left leading-tight min-w-0">
+            <div className="text-[11px] font-mono-num font-bold truncate" style={{ color: 'var(--fg-muted)' }}>
+              {revealedLot.codeLabel}
             </div>
-            <div className="text-xs font-display font-bold">《{revealedStick.title}》</div>
+            <div className="text-xs font-display font-bold truncate">《{revealedLot.title}》</div>
           </div>
         </div>
       )}

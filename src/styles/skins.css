@@ -538,6 +538,84 @@ html[data-skin="brutal"] .lot-tier-seal {
   border-radius: var(--radius-control);
 }
 
+.lot-section-anchor {
+  scroll-margin-top: calc(max(0.5rem, env(safe-area-inset-top)) + 124px);
+}
+
+.oracle-anchor-bar {
+  position: sticky;
+  top: calc(max(0.5rem, env(safe-area-inset-top)) + 66px);
+  z-index: 20;
+  background: var(--bg-card-elevated);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: var(--border-w) solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-card);
+}
+
+.oracle-accent-label {
+  color: var(--accent);
+}
+
+html[data-skin="brutal"][data-mode="light"] .oracle-accent-label {
+  color: var(--fg-primary);
+}
+
+.oracle-sheet-sidebar {
+  background: var(--bg-well);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+@media (min-width: 768px) {
+  .oracle-sheet-sidebar {
+    border-bottom: none;
+    border-right: 1px solid var(--border-subtle);
+  }
+}
+
+.oracle-system-option {
+  background: var(--bg-card);
+  border: var(--border-w) solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  color: var(--fg-primary);
+}
+
+.oracle-system-option:hover {
+  border-color: color-mix(in srgb, var(--oracle-sys-color, var(--accent)) 55%, var(--border-subtle));
+}
+
+.oracle-system-option[data-active="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.oracle-signal-card {
+  background: color-mix(in srgb, var(--signal-tone-color, var(--accent-secondary)) 7%, var(--bg-well));
+  border: 1px solid color-mix(in srgb, var(--signal-tone-color, var(--accent-secondary)) 28%, var(--border-subtle));
+  border-radius: var(--radius-control);
+}
+
+html[data-mode="dark"] .oracle-signal-card {
+  background: color-mix(in srgb, var(--signal-tone-color, var(--accent-secondary)) 14%, var(--bg-well));
+}
+
+.oracle-original-block {
+  background: var(--bg-well);
+  border-left: 3px solid var(--accent);
+  border-top: 1px solid var(--border-subtle);
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+
+.oracle-faq-item {
+  background: var(--bg-well);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
 @keyframes lot-tube-shake {
   0% {
     transform: translate(0, 0) rotate(0deg);
