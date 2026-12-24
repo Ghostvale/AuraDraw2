@@ -947,7 +947,7 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
     return (
       <div className="fixed inset-0 z-50 bg-[#090d0b] text-white flex flex-col items-center justify-center px-6 text-center gap-4">
         <div className="text-base font-bold text-amber-200">3D 物理引擎初始化失败</div>
-        <p className="text-xs text-white/70 max-w-xs leading-relaxed">{webglError}</p>
+        <p className="text-xs text-white/70 w-full max-w-xs min-w-0 break-words [overflow-wrap:anywhere] leading-relaxed">{webglError}</p>
         <button
           type="button"
           onClick={() => {

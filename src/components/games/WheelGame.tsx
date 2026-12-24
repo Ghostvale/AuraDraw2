@@ -746,9 +746,9 @@ export const WheelGame: React.FC = () => {
         </button>
 
         {error && (
-          <div className="text-xs sm:text-sm flex items-start gap-2" style={{ color: 'var(--danger)' }}>
+          <div className="w-full min-w-0 max-w-full overflow-hidden text-xs sm:text-sm flex items-start gap-2" style={{ color: 'var(--danger)' }}>
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{error}</span>
+            <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{error}</span>
           </div>
         )}
       </div>
@@ -888,7 +888,7 @@ export const WheelGame: React.FC = () => {
               </div>
 
               {editorError && (
-                <div className="text-xs font-semibold" style={{ color: 'var(--danger)' }}>
+                <div className="w-full min-w-0 max-w-full break-words [overflow-wrap:anywhere] text-xs font-semibold" style={{ color: 'var(--danger)' }}>
                   {editorError}
                 </div>
               )}

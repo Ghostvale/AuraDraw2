@@ -2,6 +2,15 @@
 
 本项目遵循 [语义化版本（Semantic Versioning）](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PATCH`（`x.x.x`）规则。
 
+## [2.4.1] - 2026-12-24
+
+### 修复
+- **全站报错框长文本溢出修复（`RandomPage` / `LotteryPage` / `FortuneLotsView` / `ManualLotteryModal` / 5 款游戏与 `ManualDiceArena`）**：为全站所有红框错误提示与表单/WebGL 报错容器统一补充 `min-w-0`、宽度约束与 `break-words [overflow-wrap:anywhere]`，彻底消除长 URL 或 JSON 原始响应在窄屏下撑破边框的问题。
+- **Cloudflare 边缘 5xx 错误提示优化（`src/utils/randomSigned.ts`）**：识别 Cloudflare 边缘网关返回的 RFC 9457 Problem Details JSON（含 `developers.cloudflare.com/support/troubleshooting/http-status-codes`），输出简明中文诊断提示而非直接拼接冗长文档 URL，并补充对应单测。
+
+### 优化
+- **4 套占卜签筒全面拟物化重构（`LotTubeArtwork` / `skins.css` / `fortuneLots.ts`）**：重写「经典竹木 / 朱漆庙堂 / 青玉素雅 / 玄漆金纹」全部 4 套分层 SVG 签筒，采用精准圆柱透视弧面、厚壁斜切筒口与内腔环境光遮蔽、15 支双景深削角竹签与材质专属工艺细节（竹节古铜铆钉、朱漆回纹鎏金、龙泉冰裂开片青瓷、黑檀错金棱纹），优化掉签落位与移动端无重滤镜 60fps 渲染表现。
+
 ## [2.4.0] - 2026-12-24
 
 ### 新增

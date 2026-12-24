@@ -96,6 +96,35 @@ describe('RANDOM.ORG Signed API validation & parsing', () => {
     expect(describeHttpStatusError(403, cf403)).toContain('Bot Fight Mode');
   });
 
+  it('formats Cloudflare Problem Details 502/503 JSON concisely without raw docs URL', () => {
+    const cf502 = JSON.stringify({
+      type: 'https://developers.cloudflare.com/support/troubleshooting/http-status-codes/502-bad-gateway/',
+      title: 'Bad Gateway',
+      status: 502,
+      detail: 'Origin returned an invalid response',
+    });
+    const msg502 = describeHttpStatusError(502, cf502);
+    expect(msg502).toContain('Cloudflare 边缘网关');
+    expect(msg502).toContain('HTTP 502');
+    expect(msg502).toContain('Bad Gateway');
+    expect(msg502).toContain('请稍后重试');
+    expect(msg502).not.toContain('developers.cloudflare.com');
+    expect(() => parseSignedRpcResponse(cf502, 502)).toThrow(/Cloudflare 边缘网关.*HTTP 502/);
+
+    const cf503 = JSON.stringify({
+      type: 'https://developers.cloudflare.com/support/troubleshooting/http-status-codes/503-service-unavailable/',
+      title: 'Service Unavailable',
+      status: 503,
+    });
+    const msg503 = describeHttpStatusError(503, cf503);
+    expect(msg503).toContain('HTTP 503');
+    expect(msg503).toContain('Service Unavailable');
+    expect(msg503).not.toContain('developers.cloudflare.com');
+
+    const other502 = 'Bad Gateway raw plain text';
+    expect(describeHttpStatusError(502, other502)).toContain('原始响应：Bad Gateway raw plain text');
+  });
+
   it('formats UTC completionTime and local Date into YYYY-MM-DD HH:MM:SS', () => {
     const formatted = formatCompletionTime('2026-08-09 12:05:09Z');
     expect(formatted).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);

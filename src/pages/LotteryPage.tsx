@@ -299,7 +299,7 @@ export const LotteryPage: React.FC = () => {
 
         {error && (
           <div
-            className="p-3.5 flex items-start gap-2.5 text-xs sm:text-sm"
+            className="p-3.5 w-full min-w-0 max-w-full overflow-hidden flex items-start gap-2.5 text-xs sm:text-sm"
             style={{
               background: 'color-mix(in srgb, var(--danger) 12%, var(--bg-card))',
               color: 'var(--danger)',
@@ -308,7 +308,7 @@ export const LotteryPage: React.FC = () => {
             }}
           >
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{error}</span>
+            <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{error}</span>
           </div>
         )}
       </section>

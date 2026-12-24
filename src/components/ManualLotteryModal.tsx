@@ -312,7 +312,7 @@ export const ManualLotteryModal: React.FC<ManualLotteryModalProps> = ({
               )}
 
               {formError && (
-                <div className="text-xs font-semibold" style={{ color: 'var(--danger)' }}>
+                <div className="w-full min-w-0 max-w-full break-words [overflow-wrap:anywhere] text-xs font-semibold" style={{ color: 'var(--danger)' }}>
                   {formError}
                 </div>
               )}

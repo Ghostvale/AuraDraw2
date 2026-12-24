@@ -490,9 +490,9 @@ export const FingerGame: React.FC = () => {
             )}
 
             {error && (
-              <div className="px-4 py-3 rounded-xl bg-red-950/90 border border-red-500 text-red-200 text-xs flex items-center gap-2 max-w-sm">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{error}</span>
+              <div className="px-4 py-3 rounded-xl bg-red-950/90 border border-red-500 text-red-200 text-xs flex items-start gap-2 w-full max-w-[calc(100%-2rem)] sm:max-w-sm min-w-0 overflow-hidden">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{error}</span>
               </div>
             )}
           </div>

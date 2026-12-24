@@ -103,6 +103,21 @@ function previewText(text: string): string {
   return `原始响应：${sliced}`;
 }
 
+function extractCloudflareProblemDetails(text: string): { title?: string } | null {
+  try {
+    const parsed = JSON.parse(text) as { type?: unknown; title?: unknown };
+    if (!parsed || typeof parsed !== 'object') return null;
+    const type = typeof parsed.type === 'string' ? parsed.type.toLowerCase() : '';
+    if (!type.includes('developers.cloudflare.com/support/troubleshooting/http-status-codes')) {
+      return null;
+    }
+    const title = typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim() : undefined;
+    return { title };
+  } catch {
+    return null;
+  }
+}
+
 export function describeHttpStatusError(status: number, text: string): string {
   if (status === 403) {
     const lower = text.toLowerCase();
@@ -120,6 +135,13 @@ export function describeHttpStatusError(status: number, text: string): string {
         '若绑定了自定义域名，请在 Cloudflare 控制台（安全性 → 机器人 / WAF）' +
         '关闭 Bot Fight Mode，或为路径 /api/random 添加 WAF 跳过规则。'
       );
+    }
+  }
+  if (status >= 500 && status <= 599) {
+    const cfProblem = extractCloudflareProblemDetails(text);
+    if (cfProblem) {
+      const reason = cfProblem.title ? `（${cfProblem.title}）` : '';
+      return `Cloudflare 边缘网关返回 HTTP ${status}${reason}，可能是上游或网络瞬时波动，请稍后重试。`;
     }
   }
   return `随机数服务返回异常状态 HTTP ${status}。${previewText(text)} 请稍后重试。`;

@@ -488,19 +488,31 @@ html[data-skin="brutal"] .skin-badge-manual {
    ========================================================================== */
 
 .lot-stage-aura {
-  background: radial-gradient(
-    ellipse 72% 62% at 50% 62%,
-    color-mix(in srgb, var(--accent) 14%, transparent),
-    transparent 74%
-  );
+  background:
+    radial-gradient(
+      ellipse 56% 18% at 50% 89%,
+      color-mix(in srgb, var(--fg-primary) 12%, transparent),
+      transparent 78%
+    ),
+    radial-gradient(
+      ellipse 72% 62% at 50% 58%,
+      color-mix(in srgb, var(--accent) 13%, transparent),
+      transparent 74%
+    );
 }
 
 html[data-mode="dark"] .lot-stage-aura {
-  background: radial-gradient(
-    ellipse 72% 62% at 50% 62%,
-    color-mix(in srgb, var(--accent) 22%, transparent),
-    transparent 74%
-  );
+  background:
+    radial-gradient(
+      ellipse 58% 20% at 50% 89%,
+      rgba(255, 236, 198, 0.08),
+      transparent 78%
+    ),
+    radial-gradient(
+      ellipse 72% 62% at 50% 58%,
+      color-mix(in srgb, var(--accent) 22%, transparent),
+      transparent 74%
+    );
 }
 
 .lot-tier-seal {
@@ -552,13 +564,13 @@ html[data-skin="brutal"] .lot-tier-seal {
     transform: translate(0, 0) rotate(0deg);
   }
   42% {
-    transform: translate(-6px, 4px) rotate(-26deg);
+    transform: translate(-5px, 2px) rotate(-18deg);
   }
   74% {
-    transform: translate(-8px, 6px) rotate(-22deg);
+    transform: translate(-4px, 2px) rotate(-12deg);
   }
   100% {
-    transform: translate(-4px, 4px) rotate(-14deg);
+    transform: translate(-2px, 1px) rotate(-4.5deg);
   }
 }
 
@@ -578,17 +590,17 @@ html[data-skin="brutal"] .lot-tier-seal {
     opacity: 0.92;
   }
   45% {
-    transform: translate(-2px, -52px) rotate(-4deg);
+    transform: translate(-2px, -32px) rotate(-1.5deg);
     opacity: 1;
   }
   100% {
-    transform: translate(-6px, -66px) rotate(-10deg);
+    transform: translate(-4px, -36px) rotate(-2.5deg);
     opacity: 1;
   }
 }
 
 .lot-tube-group {
-  transform-origin: 140px 214px;
+  transform-origin: 140px 226px;
   will-change: transform;
 }
 

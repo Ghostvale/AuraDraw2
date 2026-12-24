@@ -612,7 +612,7 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
         {/* 错误提示 */}
         {error && (
           <div
-            className="max-w-lg mx-auto px-3.5 py-2.5 text-xs sm:text-sm flex items-start gap-2"
+            className="w-full max-w-lg min-w-0 overflow-hidden mx-auto px-3.5 py-2.5 text-xs sm:text-sm flex items-start gap-2"
             style={{
               background: 'color-mix(in srgb, var(--danger) 10%, var(--bg-card))',
               border: '1px solid color-mix(in srgb, var(--danger) 35%, transparent)',
@@ -621,7 +621,7 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
             }}
           >
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{error}</span>
+            <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{error}</span>
           </div>
         )}
       </section>
