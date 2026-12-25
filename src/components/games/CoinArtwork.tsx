@@ -140,6 +140,9 @@ const CoinFaceSvg: React.FC<{ styleId: CoinStyleId; side: 1 | 0 | null }> = ({ s
               <stop offset="100%" stopColor="#09090b" stopOpacity="0.28" />
             </linearGradient>
             <EmbossFilter id={`emb-${uid}`} dark="rgba(15,23,42,0.55)" light="rgba(255,255,255,0.75)" />
+            {/* 银币反面上下弧形铭文轨道（严格贴合内圈珠环以内，杜绝文字溢出） */}
+            <path id={`usdRevTop-${uid}`} d="M 16.5 50 A 33.5 33.5 0 1 1 83.5 50" fill="none" />
+            <path id={`usdRevBot-${uid}`} d="M 12.5 50 A 37.5 37.5 0 0 0 87.5 50" fill="none" />
           </defs>
           <circle cx="50" cy="50" r="49" fill="#64748b" />
           <circle cx="50" cy="50" r="47.2" fill="none" stroke="#1e293b" strokeWidth="1.6" strokeDasharray="1.1 1.2" opacity="0.7" />
@@ -158,14 +161,16 @@ const CoinFaceSvg: React.FC<{ styleId: CoinStyleId; side: 1 | 0 | null }> = ({ s
                 <text x="50" y="61" textAnchor="middle" fontSize="30" fontWeight="900" fontFamily="Georgia, serif" fill="#273142">
                   $1
                 </text>
-                <text x="50" y="79" textAnchor="middle" fontSize="6.4" fontWeight="700" letterSpacing="0.8" fill="#334155">
+                <text x="50" y="79" textAnchor="middle" fontSize="5.4" fontWeight="700" letterSpacing="0.4" fill="#334155">
                   IN GOD WE TRUST
                 </text>
               </>
             ) : (
               <>
-                <text x="50" y="23" textAnchor="middle" fontSize="6.8" fontWeight="800" letterSpacing="0.8" fontFamily="Georgia, serif" fill="#334155">
-                  UNITED STATES OF AMERICA
+                <text textAnchor="middle" fontSize="4.9" fontWeight="800" letterSpacing="0.25" fontFamily="Georgia, serif" fill="#334155">
+                  <textPath href={`#usdRevTop-${uid}`} startOffset="50%">
+                    UNITED STATES OF AMERICA
+                  </textPath>
                 </text>
                 {/* 浮雕展翅白头鹰 */}
                 <path
@@ -175,8 +180,10 @@ const CoinFaceSvg: React.FC<{ styleId: CoinStyleId; side: 1 | 0 | null }> = ({ s
                   strokeWidth="0.6"
                 />
                 <path d="M45 48 L55 48 L53 58 L50 60 L47 58 Z" fill="#cbd5e1" stroke="#334155" strokeWidth="0.8" />
-                <text x="50" y="79" textAnchor="middle" fontSize="7" fontWeight="800" letterSpacing="1" fontFamily="Georgia, serif" fill="#334155">
-                  ONE DOLLAR
+                <text textAnchor="middle" fontSize="6" fontWeight="800" letterSpacing="0.8" fontFamily="Georgia, serif" fill="#334155">
+                  <textPath href={`#usdRevBot-${uid}`} startOffset="50%">
+                    ONE DOLLAR
+                  </textPath>
                 </text>
               </>
             )}
@@ -535,7 +542,7 @@ export const CoinVisual: React.FC<CoinVisualProps> = ({
   size = 'md',
   flipping = false,
 }) => {
-  const px = size === 'sm' ? 42 : size === 'lg' ? 84 : 66;
+  const px = size === 'sm' ? 40 : size === 'lg' ? 68 : 56;
   const meta = COIN_STYLES.find((c) => c.id === styleId) ?? COIN_STYLES[0];
   const isBronze = styleId === 'bronze';
 

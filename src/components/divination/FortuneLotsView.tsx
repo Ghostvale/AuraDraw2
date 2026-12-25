@@ -203,9 +203,13 @@ interface PendingDraw {
 
 interface FortuneLotsViewProps {
   isActive: boolean;
+  onBeforeOpenInterpret?: () => void;
 }
 
-export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) => {
+export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({
+  isActive,
+  onBeforeOpenInterpret,
+}) => {
   const [systemId, setSystemId] = useState<OracleSystemId>(readStoredSystem);
   const [systemSheetOpen, setSystemSheetOpen] = useState(false);
   const [tubeStyle, setTubeStyle] = useState<FortuneTubeStyleId>(readStoredStyle);
@@ -603,12 +607,11 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
 
   const handleOpenInterpret = (
     recordSystemId: OracleSystemId,
-    lotNo: number,
-    recordId: string
+    lotNo: number
   ) => {
     playClick(760);
-    window.location.hash = buildDivinationLotHash(recordSystemId, lotNo, recordId);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    onBeforeOpenInterpret?.();
+    window.location.hash = buildDivinationLotHash(recordSystemId, lotNo);
   };
 
   const isBusy = phase === 'shaking' || phase === 'ejecting';
@@ -981,7 +984,7 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({ isActive }) =>
 
                       <button
                         type="button"
-                        onClick={() => handleOpenInterpret(record.systemId, record.lotNo, record.id)}
+                        onClick={() => handleOpenInterpret(record.systemId, record.lotNo)}
                         className="skin-btn-primary px-3.5 py-1.5 text-xs sm:text-sm inline-flex items-center gap-1.5 shrink-0"
                       >
                         <span>解签</span>

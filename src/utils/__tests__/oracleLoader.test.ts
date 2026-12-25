@@ -1,4 +1,9 @@
+// @ts-expect-error -- Vitest runs in node; project tsconfig omits @types/node
+import { readFileSync } from 'node:fs';
+// @ts-expect-error -- Vitest runs in node; project tsconfig omits @types/node
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ORACLE_SYSTEMS } from '../../data/oracleSystems';
 import {
   clearOracleLoaderCache,
   getCachedOracleDataset,
@@ -6,9 +11,13 @@ import {
   loadOracleDataset,
   loadOracleLot,
   ORACLE_DATA_VERSION,
+  ORACLE_LOAD_TIMEOUT_MS,
   preloadOracleSystem,
 } from '../oracleLoader';
 import type { OracleLot, OracleSystemDataset, OracleSystemId } from '../oracleTypes';
+
+// @ts-expect-error -- Vitest runs in node; project tsconfig omits @types/node
+const ORACLES_DIR = path.resolve(process.cwd(), 'public', 'data', 'oracles');
 
 function makeDataset(systemId: OracleSystemId, totalLots: number): OracleSystemDataset {
   const lots: OracleLot[] = Array.from({ length: totalLots }, (_, i) => ({
@@ -161,7 +170,7 @@ describe('oracleLoader', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
-  it('times out after 8s and allows subsequent retry', async () => {
+  it('times out after 15s and allows subsequent retry', async () => {
     vi.useFakeTimers();
     const dataset = makeDataset('guandi', 100);
     let attempt = 0;
@@ -181,13 +190,130 @@ describe('oracleLoader', () => {
 
     const pending = loadOracleDataset('guandi');
     const assertion = expect(pending).rejects.toThrow(/超时/);
-    await vi.advanceTimersByTimeAsync(8000);
+    await vi.advanceTimersByTimeAsync(ORACLE_LOAD_TIMEOUT_MS);
     await assertion;
     expect(getCachedOracleDataset('guandi')).toBeNull();
 
     const recovered = await loadOracleDataset('guandi');
     expect(recovered.systemId).toBe('guandi');
     expect(recovered.lots).toHaveLength(100);
+  });
+
+  it('reports timeout or network interruption during body read instead of JSON parse error', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
+      const response = new Response(
+        new ReadableStream({
+          start(controller) {
+            init?.signal?.addEventListener('abort', () => {
+              controller.error(new DOMException('Aborted', 'AbortError'));
+            });
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+      return Promise.resolve(response);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const pending = loadOracleDataset('zhuge');
+    const assertion = expect(pending).rejects.toThrow(/超时/);
+    await vi.advanceTimersByTimeAsync(ORACLE_LOAD_TIMEOUT_MS);
+    await assertion;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    vi.useRealTimers();
+    const dropMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'Content-Type': 'application/json' }),
+      text: () => Promise.reject(new TypeError('network error')),
+    } as unknown as Response);
+    vi.stubGlobal('fetch', dropMock);
+
+    await expect(loadOracleDataset('huangdaxian')).rejects.toThrow(/网络连接中断/);
+    expect(dropMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries once with cache reload on HTML fallback, empty body, or corrupt JSON', async () => {
+    const dataset = makeDataset('yuelao', 100);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response('<!doctype html><html></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        })
+      )
+      .mockResolvedValueOnce(jsonResponse(dataset));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const loaded = await loadOracleDataset('yuelao');
+    expect(loaded.systemId).toBe('yuelao');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][0]).toContain('&_r=');
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ cache: 'reload' });
+
+    // Persistent HTML fallback reports HTML error clearly instead of JSON parse error
+    const htmlOnlyMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response('<!doctype html><html></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        })
+      )
+    );
+    vi.stubGlobal('fetch', htmlOnlyMock);
+    await expect(loadOracleDataset('guandi')).rejects.toThrow(/HTML 页面/);
+    expect(htmlOnlyMock).toHaveBeenCalledTimes(2);
+
+    // Truncated JSON heals on retry
+    const mazuData = makeDataset('mazu', 60);
+    const truncatedMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response('{"systemId":"mazu"', {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(jsonResponse(mazuData));
+    vi.stubGlobal('fetch', truncatedMock);
+    const mazuLoaded = await loadOracleDataset('mazu');
+    expect(mazuLoaded.totalLots).toBe(60);
+    expect(truncatedMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('strips leading UTF-8 BOM and loads all 7 real oracle JSON files cleanly', async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      const match = /\/data\/oracles\/([a-z0-9-]+)\.json/.exec(url);
+      if (!match) {
+        return Promise.resolve(new Response('not found', { status: 404 }));
+      }
+      const raw = readFileSync(path.join(ORACLES_DIR, `${match[1]}.json`), 'utf8');
+      const body = match[1] === 'mazu' ? `\uFEFF${raw}` : raw;
+      return Promise.resolve(
+        new Response(body, {
+          status: 200,
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        })
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    for (const sys of ORACLE_SYSTEMS) {
+      const dataset = await loadOracleDataset(sys.id);
+      expect(dataset.systemId).toBe(sys.id);
+      expect(dataset.totalLots).toBe(sys.totalLots);
+      expect(dataset.lots).toHaveLength(sys.totalLots);
+
+      const first = await loadOracleLot(sys.id, 1);
+      const last = await loadOracleLot(sys.id, sys.totalLots);
+      expect(first.id).toBe(1);
+      expect(last.id).toBe(sys.totalLots);
+    }
+
+    expect(fetchMock).toHaveBeenCalledTimes(ORACLE_SYSTEMS.length);
   });
 
   it('preloadOracleSystem swallows failures silently', async () => {

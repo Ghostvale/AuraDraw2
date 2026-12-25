@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence } from 'motion/react';
 import { ScrollText } from 'lucide-react';
 import { parseDivinationLotHash } from '../utils/fortuneLots';
 import { FortuneLotsView } from '../components/divination/FortuneLotsView';
@@ -21,25 +22,57 @@ interface DivinationPageProps {
 export const DivinationPage: React.FC<DivinationPageProps> = ({ hash, isActive }) => {
   const [activeTab, setActiveTab] = useState<DivinationTabId>('lots');
   const lotRoute = parseDivinationLotHash(hash);
+  const savedScrollYRef = useRef<number | null>(null);
+  const wasOverlayOpenRef = useRef(false);
+  const prevBodyOverflowRef = useRef<string | null>(null);
 
-  const handleBackToLots = () => {
+  const handleBeforeOpenInterpret = useCallback(() => {
+    savedScrollYRef.current = window.scrollY;
+  }, []);
+
+  const handleBackToLots = useCallback(() => {
     window.location.hash = '#/divination';
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
+
+  // 独立浮层打开期锁定背景滚动；关闭时（含浏览器返回/iOS 左滑）先解锁再恢复列表原滚动位置
+  useEffect(() => {
+    const isOpen = Boolean(lotRoute);
+    if (isOpen) {
+      if (prevBodyOverflowRef.current === null) {
+        prevBodyOverflowRef.current = document.body.style.overflow;
+      }
+      document.body.style.overflow = 'hidden';
+    } else if (wasOverlayOpenRef.current) {
+      if (prevBodyOverflowRef.current !== null) {
+        document.body.style.overflow = prevBodyOverflowRef.current;
+        prevBodyOverflowRef.current = null;
+      }
+      const targetY = savedScrollYRef.current;
+      savedScrollYRef.current = null;
+      if (targetY !== null) {
+        window.requestAnimationFrame(() => {
+          if (Math.abs(window.scrollY - targetY) > 1) {
+            window.scrollTo({ top: targetY, behavior: 'auto' });
+          }
+        });
+      }
+    }
+    wasOverlayOpenRef.current = isOpen;
+  }, [lotRoute]);
+
+  useEffect(() => {
+    return () => {
+      if (prevBodyOverflowRef.current !== null) {
+        document.body.style.overflow = prevBodyOverflowRef.current;
+        prevBodyOverflowRef.current = null;
+      }
+    };
+  }, []);
 
   return (
     <div className="space-y-4">
-      {/* 独立解签视图（命中 #/divination/lots/<lotNo> 时展示，掷签页保持挂载保活） */}
-      {lotRoute && (
-        <LotInterpretView
-          systemId={lotRoute.systemId}
-          lotNo={lotRoute.lotNo}
-          recordId={lotRoute.recordId}
-          onBack={handleBackToLots}
-        />
-      )}
-
-      <div className={lotRoute ? 'hidden' : 'space-y-4'}>
+      {/* 掷签主视图始终保持渲染与文档高度，确保打开/关闭解签浮层不丢失浏览位置 */}
+      <div className="space-y-4">
         {/* 三段式顶部子 Tab 胶囊条（预留多门类扩展位，当前仅掷签） */}
         <div className="skin-card">
           <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto overflow-y-hidden no-scrollbar touch-pan-x overscroll-x-contain overscroll-y-none p-2.5">
@@ -76,9 +109,24 @@ export const DivinationPage: React.FC<DivinationPageProps> = ({ hash, isActive }
         </div>
 
         <div className={activeTab === 'lots' ? 'block' : 'hidden'}>
-          <FortuneLotsView isActive={isActive && !lotRoute && activeTab === 'lots'} />
+          <FortuneLotsView
+            isActive={isActive && !lotRoute && activeTab === 'lots'}
+            onBeforeOpenInterpret={handleBeforeOpenInterpret}
+          />
         </div>
       </div>
+
+      {/* 独立解签展开浮层（命中 #/divination/lots/<systemId>/<lotNo> 时展示，兼容直达与返回） */}
+      <AnimatePresence>
+        {lotRoute && (
+          <LotInterpretView
+            key="lot-interpret-overlay"
+            systemId={lotRoute.systemId}
+            lotNo={lotRoute.lotNo}
+            onBack={handleBackToLots}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 };

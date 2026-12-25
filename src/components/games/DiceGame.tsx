@@ -206,6 +206,42 @@ const FELT_TRAY_STYLE: React.CSSProperties = {
   border: '1px solid rgba(146, 102, 43, 0.5)',
 };
 
+/**
+ * 统一骰子排布（待机、动画、结果与 3D/2D 模式完全一致）：
+ * - 手机端（< sm）：1/2/3 一排，4 颗 2+2，5 颗 3+2，6 颗 3+3；
+ * - 电脑端（sm+）：1–6 颗全部单行排列。
+ */
+const DiceGrid: React.FC<{
+  values: number[];
+  dimension: VisualDimension;
+  size?: 'sm' | 'md' | 'lg';
+  wideGap?: boolean;
+}> = ({ values, dimension, size = 'md', wideGap = false }) => {
+  const firstRowCount = values.length <= 3 ? values.length : values.length === 4 ? 2 : 3;
+  const row1 = values.slice(0, firstRowCount);
+  const row2 = values.slice(firstRowCount);
+  const gapClass = wideGap
+    ? 'gap-x-2 sm:gap-x-3 md:gap-x-5'
+    : 'gap-x-2 sm:gap-x-3';
+
+  return (
+    <div className={`flex flex-col sm:flex-row items-center justify-center gap-y-3 sm:gap-y-0 ${gapClass}`}>
+      <div className={`flex items-center justify-center ${gapClass}`}>
+        {row1.map((val, idx) => (
+          <DieVisual key={idx} value={val} dimension={dimension} size={size} />
+        ))}
+      </div>
+      {row2.length > 0 && (
+        <div className={`flex items-center justify-center ${gapClass}`}>
+          {row2.map((val, idx) => (
+            <DieVisual key={firstRowCount + idx} value={val} dimension={dimension} size={size} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const DiceGame: React.FC = () => {
   const [count, setCount] = useState(2);
   const [dimension, setDimension] = useState<VisualDimension>('3d');
@@ -395,7 +431,7 @@ export const DiceGame: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="skin-card p-5 space-y-4">
+      <div className="skin-card p-4 sm:p-5 space-y-4">
         {/* Controls Header */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -431,14 +467,10 @@ export const DiceGame: React.FC = () => {
 
         {/* Realistic Casino Felt Dice Tray Stage */}
         <div
-          className="rounded-2xl p-6 flex flex-col items-center justify-center gap-4 min-h-[172px]"
+          className="rounded-2xl p-4 sm:p-6 flex flex-col items-center justify-center gap-4 min-h-[172px]"
           style={FELT_TRAY_STYLE}
         >
-          <div className="flex flex-wrap items-center justify-center gap-3.5 sm:gap-5">
-            {stageValues.map((val, idx) => (
-              <DieVisual key={idx} value={val} dimension={dimension} size="md" />
-            ))}
-          </div>
+          <DiceGrid values={stageValues} dimension={dimension} size="md" wideGap={true} />
           <span
             className="text-xs font-mono-num px-3 py-1 rounded-full font-semibold"
             style={{
@@ -550,54 +582,48 @@ export const DiceGame: React.FC = () => {
               initial={{ opacity: 0, scale: 0.94 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="relative z-10 w-full max-w-md skin-card p-6 text-center space-y-5"
+              className="relative z-10 w-full max-w-md sm:max-w-[580px] skin-card p-4 sm:p-6 text-center space-y-5"
             >
               <div className="text-sm font-bold">{phaseTitle}</div>
 
               {/* Green Baize Felt Stage */}
               <div
-                className={`dice-stage is-${cupPhase} rounded-2xl h-[256px] px-5 pb-9 flex flex-col items-center justify-end relative overflow-hidden`}
+                className={`dice-stage is-${cupPhase} rounded-2xl h-[276px] sm:h-[256px] px-3 sm:px-5 pb-9 pt-5 flex flex-col items-center justify-end relative overflow-hidden`}
                 style={FELT_TRAY_STYLE}
               >
-                {/* Felt Tray Elliptical Pad */}
-                <div
-                  className="dice-stage-tray-ring pointer-events-none absolute bottom-4 w-[264px] h-[62px] rounded-full"
-                  style={{
-                    background:
-                      'radial-gradient(ellipse at center, rgba(16, 46, 33, 0.72) 0%, rgba(7, 25, 17, 0.9) 100%)',
-                    border: '1.5px solid rgba(251, 191, 36, 0.34)',
-                    boxShadow: '0 10px 24px rgba(0,0,0,0.42), inset 0 2px 10px rgba(255,255,255,0.08)',
-                  }}
-                />
+                {/* Felt Tray Elliptical Pad (visible during covering/shaking, removed after reveal so it never overlaps results) */}
+                {cupPhase !== 'done' && (
+                  <div
+                    className="dice-stage-tray-ring pointer-events-none absolute bottom-4 w-[264px] h-[62px] rounded-full transition-opacity duration-200"
+                    style={{
+                      opacity: cupPhase === 'covering' || cupPhase === 'shaking' ? 1 : 0,
+                      background:
+                        'radial-gradient(ellipse at center, rgba(16, 46, 33, 0.72) 0%, rgba(7, 25, 17, 0.9) 100%)',
+                      border: '1.5px solid rgba(251, 191, 36, 0.34)',
+                      boxShadow: '0 10px 24px rgba(0,0,0,0.42), inset 0 2px 10px rgba(255,255,255,0.08)',
+                    }}
+                  />
+                )}
 
                 {/* Dice Layer on the Felt Tray (key flips once when revealing so 3D faces never lag-spin) */}
-                <div className="dice-stage-dice relative z-10 flex flex-col items-center gap-2.5 mb-2">
-                  <div
-                    key={isRevealed ? 'revealed-dice' : 'initial-dice'}
-                    className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 max-w-[260px]"
-                  >
-                    {modalDiceValues.map((v, idx) => (
-                      <DieVisual
-                        key={idx}
-                        value={v}
-                        dimension={dimension}
-                        size={count >= 5 ? 'sm' : 'md'}
-                      />
-                    ))}
+                <div className="dice-stage-dice relative z-10 flex flex-col items-center gap-3 mb-1">
+                  <div key={isRevealed ? 'revealed-dice' : 'initial-dice'}>
+                    <DiceGrid values={modalDiceValues} dimension={dimension} size="md" />
                   </div>
 
-                  {cupPhase === 'done' && pendingRes && (
-                    <div
-                      className="text-xs sm:text-sm font-mono-num font-bold px-3.5 py-1 rounded-full"
-                      style={{
-                        background: 'rgba(0,0,0,0.46)',
-                        color: '#fde68a',
-                        border: '1px solid rgba(251,191,36,0.44)',
-                      }}
-                    >
-                      合计 {pendingRes.rolls.reduce((a, b) => a + b, 0)} 点
-                    </div>
-                  )}
+                  <div
+                    aria-hidden={!(cupPhase === 'done' && pendingRes)}
+                    className={`text-xs sm:text-sm font-mono-num font-bold px-3.5 py-1 rounded-full transition-opacity duration-200 ${
+                      cupPhase === 'done' && pendingRes ? 'opacity-100' : 'opacity-0 invisible pointer-events-none'
+                    }`}
+                    style={{
+                      background: 'rgba(0,0,0,0.46)',
+                      color: '#fde68a',
+                      border: '1px solid rgba(251,191,36,0.44)',
+                    }}
+                  >
+                    合计 {pendingRes ? pendingRes.rolls.reduce((a, b) => a + b, 0) : 0} 点
+                  </div>
                 </div>
 
                 {/* Single Persistent Hand + Leather Dice Cup Rig */}

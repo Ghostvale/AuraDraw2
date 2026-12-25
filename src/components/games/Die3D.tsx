@@ -90,24 +90,32 @@ export const DieVisual: React.FC<DieProps> = ({
   const clamped = Math.min(6, Math.max(1, Math.round(value || 1)));
   const px = size === 'sm' ? 38 : size === 'lg' ? 66 : 54;
   const half = px / 2;
+  const boxPx = px + 12;
 
-  // Compact top-view or explicit 2D mode
-  if (dimension === '2d' || size === 'sm') {
+  // Explicit 2D mode (keeps identical outer bounding box as 3D so 2D/3D positions never shift)
+  if (dimension === '2d') {
     return (
       <div
-        className={`relative inline-block shrink-0 ${rolling ? 'animate-spin' : ''}`}
+        className="relative inline-flex items-center justify-center shrink-0"
         style={{
-          width: `${px}px`,
-          height: `${px}px`,
-          transform: dimension === '3d' && size === 'sm' ? 'perspective(220px) rotateX(10deg)' : undefined,
+          width: `${boxPx}px`,
+          height: `${boxPx}px`,
         }}
       >
-        <DieFaceSurface face={clamped} px={px} is3d={false} />
+        <div
+          className={`relative shrink-0 ${rolling ? 'animate-spin' : ''}`}
+          style={{
+            width: `${px}px`,
+            height: `${px}px`,
+          }}
+        >
+          <DieFaceSurface face={clamped} px={px} is3d={false} />
+        </div>
       </div>
     );
   }
 
-  // True 6-face 3D CSS Cube
+  // True 6-face 3D CSS Cube (for all sizes: sm / md / lg)
   const baseTilt = 'rotateX(-18deg) rotateY(20deg)';
   const targetTransform = rolling
     ? 'rotateX(395deg) rotateY(560deg) rotateZ(180deg)'
@@ -126,14 +134,14 @@ export const DieVisual: React.FC<DieProps> = ({
     <div
       className="relative inline-flex items-center justify-center shrink-0"
       style={{
-        width: `${px + 12}px`,
-        height: `${px + 12}px`,
-        perspective: '540px',
+        width: `${boxPx}px`,
+        height: `${boxPx}px`,
+        perspective: `${px * 10}px`,
       }}
     >
       {/* Grounded contact shadow on felt */}
       <div
-        className="pointer-events-none absolute -bottom-1.5 rounded-full"
+        className="pointer-events-none absolute -bottom-1 rounded-full"
         style={{
           width: `${px * 0.92}px`,
           height: `${Math.round(px * 0.24)}px`,

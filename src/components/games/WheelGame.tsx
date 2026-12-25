@@ -1,8 +1,9 @@
 import React, { useId, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertCircle, Minus, Plus, RotateCcw, SlidersHorizontal, Sparkles, Trash2, X } from 'lucide-react';
+import { AlertCircle, Hand, Minus, Plus, RotateCcw, SlidersHorizontal, Sparkles, Trash2, X } from 'lucide-react';
 import {
   buildWheelSlices,
+  formatLocalTime,
   formatWeightPercent,
   generateSignedInteger,
   pickWeightedOption,
@@ -13,6 +14,39 @@ import {
 } from '../../utils/randomSigned';
 import { SignatureCard } from '../SignatureCard';
 import { playClick, playRevealChord, playWheelTick } from '../../utils/sound';
+import ManualWheelArena, { type ManualWheelResult } from './ManualWheelArena';
+
+class ManualWheelErrorBoundary extends React.Component<
+  { onClose: () => void; children: React.ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="fixed inset-0 z-50 bg-[#090d0b] text-white flex flex-col items-center justify-center px-6 text-center gap-4">
+          <div className="text-base font-bold text-amber-200">3D 物理转盘加载异常</div>
+          <p className="text-xs text-white/70 max-w-xs leading-relaxed">
+            当前页面渲染遇到异常，请点击下方按钮返回。
+          </p>
+          <button
+            type="button"
+            onClick={this.props.onClose}
+            className="px-5 py-2.5 rounded-xl bg-amber-400 text-zinc-950 font-bold text-sm cursor-pointer"
+          >
+            返回转盘
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 type WheelThemeId = 'aurora' | 'carnival' | 'neon' | 'macaron' | 'guofeng';
 
@@ -130,7 +164,9 @@ interface WheelRecord {
   seqNumber: number;
   winner: string;
   probability: string;
-  resp: SignedIntegersResponse;
+  manual: boolean;
+  localTime: string;
+  resp?: SignedIntegersResponse;
 }
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
@@ -468,6 +504,7 @@ export const WheelGame: React.FC = () => {
   const [spinning, setSpinning] = useState(false);
   const [winnerBanner, setWinnerBanner] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [manualArenaOpen, setManualArenaOpen] = useState(false);
 
   const [records, setRecords] = useState<WheelRecord[]>([]);
   const seqRef = useRef(1);
@@ -523,6 +560,8 @@ export const WheelGame: React.FC = () => {
           seqNumber: seq,
           winner: winOpt.label,
           probability: prob,
+          manual: false,
+          localTime: resp.localTime,
           resp,
         },
         ...prev,
@@ -532,6 +571,38 @@ export const WheelGame: React.FC = () => {
     } finally {
       setSpinning(false);
     }
+  };
+
+  const handleOpenManualArena = () => {
+    if (spinning) return;
+    setError(null);
+    try {
+      const validOpts = validateWheelOptions(options);
+      setOptions(validOpts);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      return;
+    }
+    playClick(780);
+    setManualArenaOpen(true);
+  };
+
+  const handleAdoptManualWheel = (result: ManualWheelResult) => {
+    const seq = seqRef.current++;
+    setAngle(result.finalAngleDeg);
+    setWinnerBanner(`${result.option.label}（权重占比 ${result.probability}）`);
+    setRecords((prev) => [
+      {
+        id: `wheel-manual-${Date.now()}-${seq}`,
+        seqNumber: seq,
+        winner: result.option.label,
+        probability: result.probability,
+        manual: true,
+        localTime: formatLocalTime(),
+      },
+      ...prev,
+    ]);
+    setManualArenaOpen(false);
   };
 
   const openEditor = () => {
@@ -735,15 +806,27 @@ export const WheelGame: React.FC = () => {
           ))}
         </div>
 
-        <button
-          type="button"
-          disabled={spinning}
-          onClick={handleSpin}
-          className="skin-btn-primary w-full py-3 text-base flex items-center justify-center gap-2"
-        >
-          <Sparkles className={`w-4 h-4 ${spinning ? 'animate-spin' : ''}`} />
-          <span>{spinning ? '真随机采样旋转中…' : '转动幸运转盘'}</span>
-        </button>
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <button
+            type="button"
+            disabled={spinning}
+            onClick={handleSpin}
+            className="sm:col-span-7 skin-btn-primary py-3 px-4 text-base flex items-center justify-center gap-2"
+          >
+            <Sparkles className={`w-4 h-4 ${spinning ? 'animate-spin' : ''}`} />
+            <span>{spinning ? '真随机采样旋转中…' : '转动幸运转盘'}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={spinning}
+            onClick={handleOpenManualArena}
+            className="sm:col-span-5 skin-btn-ghost py-3 px-4 text-sm sm:text-base font-bold flex items-center justify-center gap-2"
+          >
+            <Hand className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+            <span>手动转盘 · 3D 物理</span>
+          </button>
+        </div>
 
         {error && (
           <div className="w-full min-w-0 max-w-full overflow-hidden text-xs sm:text-sm flex items-start gap-2" style={{ color: 'var(--danger)' }}>
@@ -780,6 +863,9 @@ export const WheelGame: React.FC = () => {
             seqNumber={rec.seqNumber}
             badge="加权转盘"
             meta={rec.resp}
+            timeLabel={rec.localTime}
+            manualBadge="自选"
+            manualNote="3D 物理手动转盘 · 无需签名验签"
             highlight={idx === 0}
             onDelete={() => setRecords((prev) => prev.filter((x) => x.id !== rec.id))}
           >
@@ -928,6 +1014,18 @@ export const WheelGame: React.FC = () => {
           </div>
         )}
       </AnimatePresence>
+
+      {/* Fullscreen 3D Physics Manual Wheel (Direct static mount for iOS standalone PWA reliability) */}
+      {manualArenaOpen && (
+        <ManualWheelErrorBoundary onClose={() => setManualArenaOpen(false)}>
+          <ManualWheelArena
+            options={options}
+            theme={theme}
+            onAdopt={handleAdoptManualWheel}
+            onClose={() => setManualArenaOpen(false)}
+          />
+        </ManualWheelErrorBoundary>
+      )}
     </div>
   );
 };

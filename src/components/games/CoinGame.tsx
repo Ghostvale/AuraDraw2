@@ -164,6 +164,29 @@ const FIVE_CASCADE_TRACKS = [
   { x: 92, peakY: -46, tilt: 20, rotY: -540, rotX: 720, landDelay: 0.34 },
 ];
 
+/**
+ * 统一硬币排布：
+ * - 手机端（< sm）：1 / 3 枚一排，5 枚上 3 下 2；
+ * - 电脑端（sm+）：1–5 枚全部单行展示。
+ */
+const CoinRowLayout: React.FC<{
+  count: number;
+  children: React.ReactNode[];
+  gapClass: string;
+}> = ({ count, children, gapClass }) => {
+  const firstRowCount = count <= 3 ? count : 3;
+  const row1 = children.slice(0, firstRowCount);
+  const row2 = children.slice(firstRowCount);
+  return (
+    <div className={`flex flex-col sm:flex-row items-center justify-center gap-y-4 sm:gap-y-0 ${gapClass}`}>
+      <div className={`flex items-center justify-center ${gapClass}`}>{row1}</div>
+      {row2.length > 0 && (
+        <div className={`flex items-center justify-center ${gapClass}`}>{row2}</div>
+      )}
+    </div>
+  );
+};
+
 export const CoinGame: React.FC = () => {
   const [count, setCount] = useState<1 | 3 | 5>(1);
   const [styleId, setStyleId] = useState<CoinStyleId>('classic');
@@ -319,7 +342,7 @@ export const CoinGame: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="skin-card p-5 space-y-4">
+      <div className="skin-card p-4 sm:p-5 space-y-4">
         {/* Top Row: Count + 2D/3D */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1.5">
@@ -373,15 +396,17 @@ export const CoinGame: React.FC = () => {
         </div>
 
         {/* Coin Stage */}
-        <div className="skin-well p-6 min-h-[172px] flex flex-wrap items-center justify-center gap-5">
-          {stageSides.map((side, idx) => (
-            <div key={idx} className="flex flex-col items-center gap-2">
-              <CoinVisual styleId={styleId} side={side} dimension={dimension} size="lg" />
-              <span className="text-xs font-bold" style={{ color: 'var(--fg-secondary)' }}>
-                {side === null ? '待抛投' : side === 1 ? '正面' : '反面'}
-              </span>
-            </div>
-          ))}
+        <div className="skin-well p-4 sm:p-6 min-h-[172px] flex items-center justify-center">
+          <CoinRowLayout count={stageSides.length} gapClass="gap-x-3 sm:gap-x-5">
+            {stageSides.map((side, idx) => (
+              <div key={idx} className="flex flex-col items-center gap-2 shrink-0">
+                <CoinVisual styleId={styleId} side={side} dimension={dimension} size="lg" />
+                <span className="text-xs font-bold" style={{ color: 'var(--fg-secondary)' }}>
+                  {side === null ? '待抛投' : side === 1 ? '正面' : '反面'}
+                </span>
+              </div>
+            ))}
+          </CoinRowLayout>
         </div>
 
         <button
@@ -479,7 +504,7 @@ export const CoinGame: React.FC = () => {
               initial={{ opacity: 0, scale: 0.94 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="relative z-10 w-full max-w-md skin-card p-6 text-center space-y-5"
+              className="relative z-10 w-full max-w-md sm:max-w-[540px] skin-card p-4 sm:p-6 text-center space-y-5"
             >
               <div className="text-sm font-bold">{modalActionLabel}</div>
 
@@ -494,17 +519,6 @@ export const CoinGame: React.FC = () => {
                     'radial-gradient(circle at 50% 68%, rgba(245,158,11,0.14) 0%, rgba(15,23,42,0.34) 74%)',
                 }}
               >
-                {/* Elliptical Landing Pad */}
-                <div
-                  className="pointer-events-none absolute bottom-4 w-[264px] h-[54px] rounded-full"
-                  style={{
-                    background:
-                      'radial-gradient(ellipse at center, rgba(251,191,36,0.22) 0%, rgba(15,23,42,0.45) 74%)',
-                    border: '1.5px solid rgba(251,191,36,0.34)',
-                    boxShadow: '0 10px 24px rgba(0,0,0,0.28)',
-                  }}
-                />
-
                 {/* ================= 1 枚：单枚拇指弹币 ================= */}
                 {count === 1 && tossPhase !== 'landed' && (
                   <div className="relative z-10 w-full h-full flex items-center justify-center">
@@ -624,7 +638,7 @@ export const CoinGame: React.FC = () => {
                 {/* ================= 落定揭晓（1 / 3 / 5 差异化落桌节奏） ================= */}
                 {tossPhase === 'landed' && landedFlips && (
                   <div className="relative z-10 space-y-4 w-full flex flex-col items-center">
-                    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3.5 max-w-[300px]">
+                    <CoinRowLayout count={landedFlips.length} gapClass="gap-x-3.5 sm:gap-x-5">
                       {landedFlips.map((side, idx) => {
                         const delay =
                           count === 1
@@ -655,7 +669,7 @@ export const CoinGame: React.FC = () => {
                               times: [0, 0.62, 0.82, 1],
                               ease: [0.22, 1, 0.36, 1],
                             }}
-                            className="flex flex-col items-center gap-1.5"
+                            className="flex flex-col items-center gap-1.5 shrink-0"
                           >
                             <CoinVisual
                               styleId={styleId}
@@ -670,7 +684,7 @@ export const CoinGame: React.FC = () => {
                           </motion.div>
                         );
                       })}
-                    </div>
+                    </CoinRowLayout>
 
                     {count > 1 && (
                       <motion.div
