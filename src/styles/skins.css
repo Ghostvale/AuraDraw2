@@ -760,3 +760,272 @@ html[data-skin="brutal"] .jiaobei-outcome-seal {
 html[data-mode="dark"] .jiaobei-legend-card {
   background: color-mix(in srgb, var(--jiaobei-color, var(--bg-well)) 12%, var(--bg-well));
 }
+
+/* ==========================================================================
+   塔罗 / 雷诺曼卡牌占卜、牌阵与 3D 垂直圆环滚筒样式（兼容 Skin × Mode）
+   ========================================================================== */
+
+.divination-card-pill {
+  background: var(--bg-well);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--fg-secondary);
+}
+
+.divination-card-style-btn {
+  background: var(--bg-well);
+  border: var(--border-w) solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  color: var(--fg-primary);
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.divination-card-style-btn:hover {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--border-subtle));
+}
+
+.divination-card-style-btn[data-active="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+html[data-skin="brutal"] .divination-card-style-btn[data-active="true"] {
+  box-shadow: 3px 3px 0px var(--border-strong);
+}
+
+.divination-card-spread-btn {
+  background: var(--bg-well);
+  border: var(--border-w) solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  color: var(--fg-primary);
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+
+.divination-card-spread-btn:hover {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--border-subtle));
+}
+
+.divination-card-spread-btn[data-active="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.divination-card-polarity {
+  background: color-mix(in srgb, var(--card-polarity-color, var(--fg-muted)) 14%, var(--bg-card));
+  color: var(--card-polarity-color, var(--fg-secondary));
+  border: 1px solid color-mix(in srgb, var(--card-polarity-color, var(--border-subtle)) 42%, transparent);
+  border-radius: var(--radius-pill);
+}
+
+html[data-mode="dark"] .divination-card-polarity {
+  background: color-mix(in srgb, var(--card-polarity-color, var(--fg-muted)) 24%, var(--bg-card));
+  color: color-mix(in srgb, var(--card-polarity-color, var(--fg-secondary)) 45%, #ffffff);
+  border-color: color-mix(in srgb, var(--card-polarity-color, var(--border-subtle)) 52%, #ffffff);
+}
+
+.divination-card-stage {
+  background:
+    radial-gradient(ellipse 74% 60% at 50% 42%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 72%),
+    var(--bg-well);
+  border: var(--border-w) solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-well);
+}
+
+html[data-mode="dark"] .divination-card-stage {
+  background:
+    radial-gradient(ellipse 74% 60% at 50% 42%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 72%),
+    var(--bg-well);
+}
+
+.divination-card-combo-box {
+  background: color-mix(in srgb, var(--accent-secondary) 7%, var(--bg-well));
+  border: 1px solid color-mix(in srgb, var(--accent-secondary) 28%, var(--border-subtle));
+  border-radius: var(--radius-control);
+}
+
+.divination-card-detail-block {
+  background: var(--bg-well);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+
+.divination-card-callout {
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  border-radius: var(--radius-control);
+}
+
+/* 几何牌阵棋盘 */
+.spread-board-surface {
+  position: relative;
+  width: 100%;
+  background:
+    radial-gradient(ellipse 80% 70% at 50% 50%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 74%),
+    var(--bg-well);
+  border: var(--border-w) solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.spread-board-slot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+  will-change: transform, opacity;
+}
+
+.spread-board-slot[data-dealt="false"] {
+  opacity: 0;
+  transform: translate(-50%, -18%) scale(0.76);
+  pointer-events: none;
+}
+
+.spread-board-slot[data-active="true"] .spread-board-card-frame {
+  box-shadow: 0 0 0 2px var(--accent), 0 8px 20px -4px rgba(0, 0, 0, 0.25);
+}
+
+.spread-board-card-frame {
+  border-radius: 8px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.spread-board-slot-clickable:hover .spread-board-card-frame {
+  transform: translateY(-2px) scale(1.02);
+}
+
+.spread-board-label {
+  background: color-mix(in srgb, var(--bg-card) 92%, transparent);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--fg-primary);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+/* 洗牌交错动画 */
+@keyframes divination-shuffle-left {
+  0%,
+  100% {
+    transform: translate(-8px, 0) rotate(-6deg);
+  }
+  50% {
+    transform: translate(-44px, -8px) rotate(-18deg);
+  }
+}
+
+@keyframes divination-shuffle-right {
+  0%,
+  100% {
+    transform: translate(8px, 0) rotate(6deg);
+  }
+  50% {
+    transform: translate(44px, -8px) rotate(18deg);
+  }
+}
+
+@keyframes divination-shuffle-center {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(0, -14px) scale(1.04);
+  }
+}
+
+.divination-shuffle-card-left {
+  animation: divination-shuffle-left 0.56s ease-in-out infinite;
+}
+
+.divination-shuffle-card-right {
+  animation: divination-shuffle-right 0.56s ease-in-out infinite;
+}
+
+.divination-shuffle-card-center {
+  animation: divination-shuffle-center 0.56s ease-in-out infinite;
+}
+
+/* 全屏 3D 垂直圆环滚筒选牌舞台 */
+.card-drum-backdrop {
+  background:
+    radial-gradient(ellipse 90% 52% at 50% 42%, rgba(74, 58, 92, 0.34) 0%, rgba(16, 18, 28, 0.94) 68%, #0a0c12 100%);
+  color: #f4f1ea;
+}
+
+html[data-skin="editorial"] .card-drum-backdrop {
+  background:
+    radial-gradient(ellipse 90% 52% at 50% 42%, rgba(92, 46, 34, 0.4) 0%, rgba(24, 16, 14, 0.95) 68%, #100908 100%);
+}
+
+html[data-skin="brutal"] .card-drum-backdrop {
+  background:
+    radial-gradient(ellipse 90% 52% at 50% 42%, rgba(44, 54, 92, 0.44) 0%, rgba(16, 16, 20, 0.96) 68%, #09090b 100%);
+}
+
+.card-drum-stage {
+  perspective: 1120px;
+  perspective-origin: 50% 48%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+
+.card-drum-cylinder {
+  position: relative;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.card-drum-item {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  will-change: transform, opacity;
+}
+
+.card-drum-card-shell {
+  border-radius: 10px;
+  transition: box-shadow 0.2s ease, outline-color 0.2s ease;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.52);
+}
+
+.card-drum-card-shell[data-focused="true"] {
+  box-shadow: 0 0 0 2.5px #f5d78e, 0 20px 38px rgba(0, 0, 0, 0.65);
+}
+
+.card-drum-slot-chip {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--radius-control);
+  color: rgba(244, 241, 234, 0.86);
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.card-drum-slot-chip[data-active="true"] {
+  background: rgba(245, 215, 142, 0.2);
+  border-color: #f5d78e;
+  color: #fff6dc;
+}
+
+.card-drum-slot-chip[data-picked="true"] {
+  background: rgba(52, 211, 153, 0.18);
+  border-color: rgba(52, 211, 153, 0.56);
+  color: #d1fae5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .divination-shuffle-card-left,
+  .divination-shuffle-card-right,
+  .divination-shuffle-card-center {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

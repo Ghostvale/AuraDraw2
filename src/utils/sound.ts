@@ -377,3 +377,27 @@ export function playJiaobeiImpact(impactSpeed: number, surface: 'block' | 'altar
     playJiaobeiClack(intensity * 0.88, -1.1);
   }
 }
+
+let lastDrumTickMs = 0;
+
+/** 3D 卡牌滚筒拨动节流轻响（50ms 内防高频重叠） */
+export function playDrumTick(): void {
+  const nowMs = performance.now();
+  if (nowMs - lastDrumTickMs < 50) return;
+  lastDrumTickMs = nowMs;
+
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(1180, now);
+  osc.frequency.exponentialRampToValueAtTime(420, now + 0.022);
+  gain.gain.setValueAtTime(0.052, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.028);
+}

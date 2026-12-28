@@ -1,21 +1,28 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { Moon, ScrollText } from 'lucide-react';
+import { Layers, Moon, ScrollText, Sparkles } from 'lucide-react';
 import { parseDivinationLotHash } from '../utils/fortuneLots';
+import { parseDivinationCardRoute } from '../utils/divinationCards';
 import { FortuneLotsView } from '../components/divination/FortuneLotsView';
 import { JiaobeiView } from '../components/divination/JiaobeiView';
+import { TarotView } from '../components/divination/TarotView';
+import { LenormandView } from '../components/divination/LenormandView';
 import { LotInterpretView } from '../components/divination/LotInterpretView';
+import { CardInterpretView } from '../components/divination/CardInterpretView';
 import { playClick } from '../utils/sound';
 
-type DivinationTabId = 'lots' | 'jiaobei';
+type DivinationTabId = 'lots' | 'jiaobei' | 'tarot' | 'lenormand';
 
 const DIVINATION_TABS: {
   id: DivinationTabId;
   label: string;
+  hash: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: 'lots', label: '掷签', icon: ScrollText },
-  { id: 'jiaobei', label: '掷筊', icon: Moon },
+  { id: 'lots', label: '掷签', hash: '#/divination', icon: ScrollText },
+  { id: 'jiaobei', label: '掷筊', hash: '#/divination/jiaobei', icon: Moon },
+  { id: 'tarot', label: '塔罗', hash: '#/divination/tarot', icon: Sparkles },
+  { id: 'lenormand', label: '雷诺曼', hash: '#/divination/lenormand', icon: Layers },
 ];
 
 function parseDivinationSubTab(hash: string): DivinationTabId | null {
@@ -23,7 +30,13 @@ function parseDivinationSubTab(hash: string): DivinationTabId | null {
   if (clean === 'divination/jiaobei' || clean.startsWith('divination/jiaobei/')) {
     return 'jiaobei';
   }
-  if (clean === 'divination') {
+  if (clean === 'divination/tarot' || clean.startsWith('divination/tarot/')) {
+    return 'tarot';
+  }
+  if (clean === 'divination/lenormand' || clean.startsWith('divination/lenormand/')) {
+    return 'lenormand';
+  }
+  if (clean === 'divination' || clean.startsWith('divination/lots/')) {
     return 'lots';
   }
   return null;
@@ -39,6 +52,9 @@ export const DivinationPage: React.FC<DivinationPageProps> = ({ hash, isActive }
     () => parseDivinationSubTab(hash) ?? 'lots'
   );
   const lotRoute = parseDivinationLotHash(hash);
+  const cardRoute = parseDivinationCardRoute(hash);
+  const isOverlayOpen = Boolean(lotRoute || cardRoute);
+
   const savedScrollYRef = useRef<number | null>(null);
   const wasOverlayOpenRef = useRef(false);
   const prevBodyOverflowRef = useRef<string | null>(null);
@@ -54,7 +70,8 @@ export const DivinationPage: React.FC<DivinationPageProps> = ({ hash, isActive }
   const handleSelectTab = (tabId: DivinationTabId) => {
     playClick(720);
     setActiveTab(tabId);
-    const targetHash = tabId === 'jiaobei' ? '#/divination/jiaobei' : '#/divination';
+    const meta = DIVINATION_TABS.find((t) => t.id === tabId);
+    const targetHash = meta?.hash ?? '#/divination';
     if (window.location.hash !== targetHash) {
       window.location.hash = targetHash;
     }
@@ -68,10 +85,17 @@ export const DivinationPage: React.FC<DivinationPageProps> = ({ hash, isActive }
     window.location.hash = '#/divination';
   }, []);
 
+  const handleBackToCardDeck = useCallback(() => {
+    if (cardRoute?.deck === 'lenormand') {
+      window.location.hash = '#/divination/lenormand';
+    } else {
+      window.location.hash = '#/divination/tarot';
+    }
+  }, [cardRoute]);
+
   // 独立浮层打开期锁定背景滚动；关闭时（含浏览器返回/iOS 左滑）先解锁再恢复列表原滚动位置
   useEffect(() => {
-    const isOpen = Boolean(lotRoute);
-    if (isOpen) {
+    if (isOverlayOpen) {
       if (prevBodyOverflowRef.current === null) {
         prevBodyOverflowRef.current = document.body.style.overflow;
       }
@@ -91,8 +115,8 @@ export const DivinationPage: React.FC<DivinationPageProps> = ({ hash, isActive }
         });
       }
     }
-    wasOverlayOpenRef.current = isOpen;
-  }, [lotRoute]);
+    wasOverlayOpenRef.current = isOverlayOpen;
+  }, [isOverlayOpen]);
 
   useEffect(() => {
     return () => {
@@ -105,9 +129,9 @@ export const DivinationPage: React.FC<DivinationPageProps> = ({ hash, isActive }
 
   return (
     <div className="space-y-4">
-      {/* 掷签主视图始终保持渲染与文档高度，确保打开/关闭解签浮层不丢失浏览位置 */}
+      {/* 主视图始终保持渲染与文档高度，确保打开/关闭解签与解牌浮层不丢失浏览位置 */}
       <div className="space-y-4">
-        {/* 顶部子 Tab 胶囊条（掷签 / 掷筊） */}
+        {/* 顶部子 Tab 胶囊条（掷签 / 掷筊 / 塔罗 / 雷诺曼） */}
         <div className="skin-card">
           <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto overflow-y-hidden no-scrollbar touch-pan-x overscroll-x-contain overscroll-y-none p-2.5">
             {DIVINATION_TABS.map((tab) => {
@@ -118,7 +142,7 @@ export const DivinationPage: React.FC<DivinationPageProps> = ({ hash, isActive }
                   key={tab.id}
                   type="button"
                   onClick={() => handleSelectTab(tab.id)}
-                  className={`min-w-[88px] py-2 px-4 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-all ${
+                  className={`min-w-[82px] py-2 px-3.5 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-all ${
                     active ? 'skin-btn-primary' : ''
                   }`}
                   style={
@@ -141,17 +165,31 @@ export const DivinationPage: React.FC<DivinationPageProps> = ({ hash, isActive }
 
         <div className={activeTab === 'lots' ? 'block' : 'hidden'}>
           <FortuneLotsView
-            isActive={isActive && !lotRoute && activeTab === 'lots'}
+            isActive={isActive && !isOverlayOpen && activeTab === 'lots'}
             onBeforeOpenInterpret={handleBeforeOpenInterpret}
           />
         </div>
 
         <div className={activeTab === 'jiaobei' ? 'block' : 'hidden'}>
-          <JiaobeiView isActive={isActive && !lotRoute && activeTab === 'jiaobei'} />
+          <JiaobeiView isActive={isActive && !isOverlayOpen && activeTab === 'jiaobei'} />
+        </div>
+
+        <div className={activeTab === 'tarot' ? 'block' : 'hidden'}>
+          <TarotView
+            isActive={isActive && !isOverlayOpen && activeTab === 'tarot'}
+            onBeforeOpenInterpret={handleBeforeOpenInterpret}
+          />
+        </div>
+
+        <div className={activeTab === 'lenormand' ? 'block' : 'hidden'}>
+          <LenormandView
+            isActive={isActive && !isOverlayOpen && activeTab === 'lenormand'}
+            onBeforeOpenInterpret={handleBeforeOpenInterpret}
+          />
         </div>
       </div>
 
-      {/* 独立解签展开浮层（命中 #/divination/lots/<systemId>/<lotNo> 时展示，兼容直达与返回） */}
+      {/* 独立解签与解牌展开浮层 */}
       <AnimatePresence>
         {lotRoute && (
           <LotInterpretView
@@ -159,6 +197,13 @@ export const DivinationPage: React.FC<DivinationPageProps> = ({ hash, isActive }
             systemId={lotRoute.systemId}
             lotNo={lotRoute.lotNo}
             onBack={handleBackToLots}
+          />
+        )}
+        {cardRoute && (
+          <CardInterpretView
+            key="card-interpret-overlay"
+            route={cardRoute}
+            onBack={handleBackToCardDeck}
           />
         )}
       </AnimatePresence>

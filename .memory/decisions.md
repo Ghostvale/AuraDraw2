@@ -83,3 +83,13 @@
   - 彻底移除旧版 `src/data/fortuneLots.ts`（约 97 KB）与废弃 `getFortuneStick` / `FortuneStick`，主 JS 产物仅保留应用逻辑与元数据；
   - `tsconfig.json` 未安装 `@types/node`，在 Vitest Node 单测中直接读取 `public/data/oracles/*.json` 校验时需用局部 `@ts-expect-error` 声明以避免引入无谓依赖或触发 Vite `public/` 静态导入警告。
 - **影响范围**：`src/data/oracleSystems.ts`、`src/utils/oracleLoader.ts`、`src/utils/fortuneLots.ts`、`public/data/oracles/*.json`、`public/_headers`、`scripts/validate-oracles.mjs`、`src/utils/__tests__/fortuneLots.test.ts`、`src/utils/__tests__/oracleLoader.test.ts`。
+
+## ADR-008: 塔罗牌 / 雷诺曼卡采用「静态元数据 + `public/data/divination/*.json` 按需加载 + 单次分组签名调用 + 虚拟化 CSS 3D 垂直滚筒选牌」架构
+- **日期**：2026-12-28
+- **背景**：占卜问签新增塔罗牌（78 张 × 正逆双态，JSON 216 KB）与雷诺曼卡（36 张，JSON 62 KB），需兼顾首屏体积、iOS 主屏 PWA 防挂起（ADR-006）、单次签名验签完整性（零本地伪随机）以及移动端流畅的多牌阵手动选牌交互。
+- **结论**：
+  1. **静态元数据 + 按需 `fetch`**：保留轻量 `src/data/tarotDeckMeta.ts` 与 `src/data/lenormandDeckMeta.ts` 供选择器、棋盘与路由边界零延迟读取；完整详析置于 `public/data/divination/{tarot,lenormand}.json`，经 `src/utils/divinationLoader.ts` 按需加载（带 `?v=2.8.0` 指纹、15s 超时、HTML 脏响应 `cache: 'reload'` 自愈与并发去重），`public/_headers` 对 `/data/divination/*` 配置 `max-age=86400, stale-while-revalidate=604800`，组件保持 100% 静态挂载（零 `React.lazy`）。
+  2. **单一真源交叉校验**：`scripts/validate-divination-cards.mjs` 强制校验 78 张塔罗与 36 张雷诺曼完整度及扑克牌双射，并与 `lenormandDeckMeta.ts` 交叉核对 `polarity`、`motto`、扑克角标与中英文牌名，杜绝牌面与解牌矛盾。
+  3. **单次 RANDOM.ORG 分组签名调用**：普通抽牌/洗牌与四季五池分组（可附带额外正逆位序列）均合并为单次 `generateSignedIntegers` 或 `generateSignedIntegerSequences` 请求；四季牌阵仅将剩余 ≥ 2 张的牌堆提交远程（满足 `min < max`），雷诺曼正统无正逆位且不请求方向序列。
+  4. **虚拟化 CSS 3D 垂直滚筒选牌**：`CardDrumArena` 基于纯 CSS 3D 透视与虚拟窗口渲染未选牌堆，支持拖曳、惯性甩动、滚轮与按钮微调以及「保留已选重洗」，不引入额外 3D 引擎依赖。
+- **影响范围**：`src/data/{tarot,lenormand}DeckMeta.ts`、`src/utils/divination{Cards,Loader,Types}.ts`、`src/components/divination/*`、`public/data/divination/*.json`、`public/_headers`、`scripts/validate-divination-cards.mjs`。

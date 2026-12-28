@@ -2,6 +2,18 @@
 
 本项目遵循 [语义化版本（Semantic Versioning）](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PATCH`（`x.x.x`）规则。
 
+## [2.8.0] - 2026-12-28
+
+### 新增
+- **占卜问签新增「塔罗牌」与「雷诺曼卡」双门类（`DivinationPage` / `TarotView` / `LenormandView` / `CardInterpretView`）**：
+  - **塔罗牌（`#/divination/tarot`）**：完整 78 张 RWS 序列牌组（支持 78 张全牌组 / 22 张大阿卡那与正逆位开关），内置 4 套独立程序化矢量风格（莱德-伟特经典 / 星空鎏金 / 马赛 1760 / 玫瑰十字）及 180° 对称牌背，提供 4 款牌阵（单张指引 / 三张时间流 / 二择一 / 四季牌阵分组抽取）；
+  - **雷诺曼卡（`#/divination/lenormand`）**：完整 36 张经典德式扑克对应体系（正统无正逆位，严格不设逆位开关），内置 4 套矢量风格（蓝猫头鹰 / 红猫头鹰 / 敦多夫 1880 / 鎏金幻梦）与真实扑克角标，提供 4 款牌阵（单卡聚焦 / 三牌线性句 / 五牌对称阵 / 九宫格 3×3）及相邻连读、对称镜像、行列对角与四角框架结构解析；
+  - **双模式真随机抽牌与 3D 滚筒选牌（`divinationCards.ts` / `CardDrumArena`）**：自动抽牌与滚筒洗牌均严格经由 RANDOM.ORG Signed API 单次分组签名请求完成（零 `Math.random()` / `crypto.getRandomValues()`）；全屏虚拟化 CSS 3D 垂直滚筒支持拖曳/滚轮/微调与「保留已选重洗」；
+  - **独立解牌浮层与单卡直达（`CardInterpretView`）**：支持 `#/divination/{tarot|lenormand}/interpret/<recordId>` 与单卡直达路由（含 `sessionStorage` 记录管理），按需异步加载 `public/data/divination/tarot.json`（78 张）与 `lenormand.json`（36 张），并配套 `scripts/validate-divination-cards.mjs` 数据与元数据一致性校验。
+
+### 优化
+- **雷诺曼元数据与路由/存储健壮性加固**：统一 `src/data/lenormandDeckMeta.ts` 与 `public/data/divination/lenormand.json` 的 36 张牌极性（`#13 孩童`、`#20 花园` 统一为 `neutral`）与四字短箴并在校验脚本中增加交叉校验；为 `parseDivinationCardRoute` 的 `decodeURIComponent` 增加 `try/catch` 防畸形 `%` 编码崩溃；新增 `deleteReadingRecord` helper 并在读取 `sessionStorage` 记录时过滤越界 `cardId`。
+
 ## [2.7.0] - 2026-12-28
 
 ### 新增
