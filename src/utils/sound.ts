@@ -311,3 +311,69 @@ export function playBambooDrop(): void {
     osc.stop(t + 0.08);
   });
 }
+
+let lastJiaobeiImpactMs = 0;
+
+/** 掷筊硬木清脆叩击声（双共振木音 + 确定性瞬态木屑擦响） */
+export function playJiaobeiClack(intensity = 0.85, pitchOffset = 0): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const vol = Math.min(1, Math.max(0.18, intensity));
+  const f1 = Math.max(260, 620 + pitchOffset * 90 + vol * 110);
+  const f2 = Math.max(600, 1460 + pitchOffset * 180 + vol * 220);
+
+  // 实木双共振峰
+  [
+    { freq: f1, end: f1 * 0.48, amp: 0.11 * vol, dur: 0.058, type: 'triangle' as OscillatorType },
+    { freq: f2, end: f2 * 0.62, amp: 0.065 * vol, dur: 0.036, type: 'sine' as OscillatorType },
+  ].forEach(({ freq, end, amp, dur, type }) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(end, now + dur);
+    gain.gain.setValueAtTime(amp, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur + 0.006);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.01);
+  });
+
+  // 确定性短促木撞击瞬态
+  const nDur = 0.028;
+  const len = Math.max(1, Math.floor(ctx.sampleRate * nDur));
+  const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    const h = Math.sin(i * 41.73 + pitchOffset * 7.1) * 43758.5453;
+    data[i] = ((h - Math.floor(h)) * 2 - 1) * (1 - i / len);
+  }
+  const noise = ctx.createBufferSource();
+  noise.buffer = buffer;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(1650 + pitchOffset * 200, now);
+  filter.Q.value = 2.6;
+
+  const nGain = ctx.createGain();
+  nGain.gain.setValueAtTime(0.08 * vol, now);
+  nGain.gain.exponentialRampToValueAtTime(0.001, now + nDur);
+
+  noise.connect(filter).connect(nGain).connect(ctx.destination);
+  noise.start(now);
+}
+
+/** 3D 物理掷筊碰撞声：按撞击速度与接触材质（木筊互撞 / 供案桌面）实时调制 */
+export function playJiaobeiImpact(impactSpeed: number, surface: 'block' | 'altar'): void {
+  const nowMs = performance.now();
+  if (impactSpeed < 0.7 || nowMs - lastJiaobeiImpactMs < 35) return;
+  lastJiaobeiImpactMs = nowMs;
+  const intensity = Math.min(1, Math.max(0.18, (impactSpeed - 0.5) / 10));
+  if (surface === 'block') {
+    playJiaobeiClack(intensity * 0.95, 2.2);
+  } else {
+    playJiaobeiClack(intensity * 0.88, -1.1);
+  }
+}

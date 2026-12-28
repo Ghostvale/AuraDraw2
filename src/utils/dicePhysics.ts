@@ -270,6 +270,39 @@ export function normalizeSensorMotion(
   };
 }
 
+export type ManualDicePhase = 'idle' | 'armed' | 'rolling' | 'settled';
+
+export type ManualDiceEvent = 'start' | 'impulse' | 'settle' | 'reroll' | 'reset';
+
+/** 仅在手动点击「开始摇骰」或「再摇一次」后的 armed/rolling 阶段允许传感器与划屏驱动骰子 */
+export function isManualDiceInputAllowed(phase: ManualDicePhase): boolean {
+  return phase === 'armed' || phase === 'rolling';
+}
+
+/**
+ * 手动摇骰状态机转换（纯函数）：
+ * - idle / settled 均锁定输入，任何 impulse 都会被忽略；
+ * - 只有显式 start / reroll 才会解锁到 armed；
+ * - 只有 rolling 停稳后才会 settle 并重新锁定。
+ */
+export function transitionManualDicePhase(
+  current: ManualDicePhase,
+  event: ManualDiceEvent
+): ManualDicePhase {
+  switch (event) {
+    case 'start':
+      return current === 'idle' ? 'armed' : current;
+    case 'reroll':
+      return current === 'settled' ? 'armed' : current;
+    case 'impulse':
+      return isManualDiceInputAllowed(current) ? 'rolling' : current;
+    case 'settle':
+      return current === 'rolling' ? 'settled' : current;
+    case 'reset':
+      return 'idle';
+  }
+}
+
 export type SensorPermissionState = 'granted' | 'needs-permission' | 'denied' | 'unsupported';
 
 export function detectAppleMobile(): boolean {

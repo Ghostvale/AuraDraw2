@@ -3,11 +3,13 @@ import {
   buildDeterministicDiceSpawn,
   computeDieSize,
   isDieSettled,
+  isManualDiceInputAllowed,
   needsUnstickNudge,
   normalizeSensorMotion,
   quaternionForTopFace,
   readDieTopFace,
   rotateScreenXY,
+  transitionManualDicePhase,
 } from '../dicePhysics';
 
 describe('3D manual dice pure physics helpers', () => {
@@ -91,5 +93,38 @@ describe('3D manual dice pure physics helpers', () => {
     // 90° screen rotation swaps axes cleanly
     expect(rotateScreenXY(3, 1, 90)).toEqual({ x: -1, y: 3 });
     expect(rotateScreenXY(3, 1, 270)).toEqual({ x: 1, y: -3 });
+  });
+
+  it('enforces explicit start and post-settle re-roll lock state machine', () => {
+    // Initial idle state is locked against sensor/swipe impulses and accidental settle
+    expect(isManualDiceInputAllowed('idle')).toBe(false);
+    expect(transitionManualDicePhase('idle', 'impulse')).toBe('idle');
+    expect(transitionManualDicePhase('idle', 'settle')).toBe('idle');
+    expect(transitionManualDicePhase('idle', 'reroll')).toBe('idle');
+
+    // Explicit start unlocks into armed
+    expect(transitionManualDicePhase('idle', 'start')).toBe('armed');
+    expect(isManualDiceInputAllowed('armed')).toBe(true);
+    // Settling before any impulse must be ignored
+    expect(transitionManualDicePhase('armed', 'settle')).toBe('armed');
+    // Repeated start / reroll while armed are no-ops
+    expect(transitionManualDicePhase('armed', 'start')).toBe('armed');
+    expect(transitionManualDicePhase('armed', 'reroll')).toBe('armed');
+
+    // First impulse while armed enters rolling
+    expect(transitionManualDicePhase('armed', 'impulse')).toBe('rolling');
+    expect(isManualDiceInputAllowed('rolling')).toBe(true);
+    expect(transitionManualDicePhase('rolling', 'impulse')).toBe('rolling');
+
+    // Settling locks input again immediately
+    expect(transitionManualDicePhase('rolling', 'settle')).toBe('settled');
+    expect(isManualDiceInputAllowed('settled')).toBe(false);
+    expect(transitionManualDicePhase('settled', 'impulse')).toBe('settled');
+    expect(transitionManualDicePhase('settled', 'start')).toBe('settled');
+    expect(transitionManualDicePhase('settled', 'settle')).toBe('settled');
+
+    // Explicit re-roll unlocks back to armed for the next round
+    expect(transitionManualDicePhase('settled', 'reroll')).toBe('armed');
+    expect(transitionManualDicePhase('rolling', 'reset')).toBe('idle');
   });
 });

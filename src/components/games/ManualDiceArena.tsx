@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   Hand,
+  Play,
   RotateCcw,
   Smartphone,
   Sparkles,
@@ -19,11 +20,14 @@ import {
   computeDieSize,
   detectAppleMobile,
   isDieSettled,
+  isManualDiceInputAllowed,
   needsUnstickNudge,
   normalizeSensorMotion,
   readDieTopFace,
   requestDeviceMotionPermission,
+  transitionManualDicePhase,
   type DieSizePreset,
+  type ManualDicePhase,
   type SensorPermissionState,
 } from '../../utils/dicePhysics';
 import { playClick, playDiceImpact, playRevealChord } from '../../utils/sound';
@@ -35,7 +39,42 @@ export interface ManualDiceArenaProps {
   onClose: () => void;
 }
 
-type ArenaPhase = 'idle' | 'rolling' | 'settled';
+interface PhysicsBridge {
+  armRound: (mode: 'start' | 'reroll') => boolean;
+  triggerShakeImpulse: (strength?: number) => void;
+  applyPointerFlick: (vxWorld: number, vyWorld: number) => void;
+  setSizePreset: (preset: DieSizePreset) => void;
+}
+
+const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
+  count,
+  initialSensorState,
+  onAdopt,
+  onClose,
+}) => {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const bridgeRef = useRef<PhysicsBridge | null>(null);
+
+  const [phase, setPhase] = useState<ManualDicePhase>('idle');
+  const [settledRolls, setSettledRolls] = useState<number[]>([]);
+  const [blindCovered, setBlindCovered] = useState(false);
+  const [lidPulse, setLidPulse] = useState(false);
+  const [sizePreset, setSizePreset] = useState<DieSizePreset>('md');
+  const [webglError, setWebglError] = useState<string | null>(null);
+  const [sensorState, setSensorState] = useState<SensorPermissionState>(initialSensorState);
+  const [sensorActive, setSensorActive] = useState(false);
+
+  const phaseRef = useRef<ManualDicePhase>('idle');
+  const blindCoveredRef = useRef(false);
+  const sizePresetRef = useRef<DieSizePreset>('md');
+  const lidPulseTimerRef = useRef<number | null>(null);
+  const deviceMotionHandlerRef = useRef<((ev: DeviceMotionEvent) => void) | null>(null);
+  const dragRef = useRef<{ x: number; y: number; t: number; active: boolean }>({
+    x: 0,
+    y: 0,
+    t: 0,
+    active: false,
+  });
 
 const PIP_LAYOUT: Record<number, [number, number][]> = {
   1: [[0.5, 0.5]],
@@ -177,37 +216,6 @@ function createFeltTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
-
-interface PhysicsBridge {
-  triggerShakeImpulse: (strength?: number) => void;
-  applyPointerFlick: (vxWorld: number, vyWorld: number) => void;
-  setSizePreset: (preset: DieSizePreset) => void;
-  resetLayout: () => void;
-}
-
-const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
-  count,
-  initialSensorState,
-  onAdopt,
-  onClose,
-}) => {
-  const mountRef = useRef<HTMLDivElement | null>(null);
-  const bridgeRef = useRef<PhysicsBridge | null>(null);
-
-  const [phase, setPhase] = useState<ArenaPhase>('idle');
-  const [settledRolls, setSettledRolls] = useState<number[]>([]);
-  const [blindCovered, setBlindCovered] = useState(false);
-  const [lidPulse, setLidPulse] = useState(false);
-  const [sizePreset, setSizePreset] = useState<DieSizePreset>('md');
-  const [webglError, setWebglError] = useState<string | null>(null);
-  const [sensorState, setSensorState] = useState<SensorPermissionState>(initialSensorState);
-  const [sensorActive, setSensorActive] = useState(false);
-
-  const phaseRef = useRef<ArenaPhase>('idle');
-  const blindCoveredRef = useRef(false);
-  const sizePresetRef = useRef<DieSizePreset>('md');
-  const lidPulseTimerRef = useRef<number | null>(null);
-  const deviceMotionHandlerRef = useRef<((ev: DeviceMotionEvent) => void) | null>(null);
 
   phaseRef.current = phase;
   blindCoveredRef.current = blindCovered;
@@ -520,20 +528,28 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
       dice.push({ mesh, body });
     }
 
-    // --- State Tracking for Rolling / Settling / Anti-Cocked Self-Rescue ---
+    // --- State Tracking for Manual Start / Rolling / Settling / Post-Result Lock ---
     let hasInteracted = false;
     let settledAccumMs = 0;
     let stuckAccumMs = 0;
     let shakeSeq = 0;
+    const lowPassG = { x: 0, y: 0, z: isAppleMobile ? -9.81 : 9.81, initialized: false };
+
+    phaseRef.current = 'idle';
+    setPhase('idle');
+    setSettledRolls([]);
 
     const enterRollingState = () => {
+      if (!isManualDiceInputAllowed(phaseRef.current)) return false;
       hasInteracted = true;
       settledAccumMs = 0;
       stuckAccumMs = 0;
-      if (phaseRef.current !== 'rolling') {
-        phaseRef.current = 'rolling';
-        setPhase('rolling');
+      const next = transitionManualDicePhase(phaseRef.current, 'impulse');
+      if (phaseRef.current !== next) {
+        phaseRef.current = next;
+        setPhase(next);
       }
+      return true;
     };
 
     const clampDieSpeeds = (body: CANNON.Body) => {
@@ -546,11 +562,33 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
       if (angLen > maxAng) body.angularVelocity.scale(maxAng / angLen, body.angularVelocity);
     };
 
+    const armRound = (mode: 'start' | 'reroll'): boolean => {
+      const next = transitionManualDicePhase(phaseRef.current, mode);
+      if (next === phaseRef.current) return false;
+      phaseRef.current = next;
+      hasInteracted = false;
+      settledAccumMs = 0;
+      stuckAccumMs = 0;
+      lowPassG.initialized = false;
+      dragRef.current.active = false;
+      world.gravity.set(0, 0, -26);
+      dice.forEach(({ body }) => {
+        body.velocity.set(0, 0, 0);
+        body.angularVelocity.set(0, 0, 0);
+        body.wakeUp();
+      });
+      setPhase(next);
+      if (mode === 'reroll') {
+        setSettledRolls([]);
+      }
+      return true;
+    };
+
     // Deterministic, time-phase-driven physical tumble impulse (zero Math.random!)
     const triggerShakeImpulse = (strength = 1) => {
+      if (!enterRollingState()) return;
       shakeSeq += 1;
       const phaseBase = (performance.now() * 0.017 + shakeSeq * 1.91) % (Math.PI * 2);
-      enterRollingState();
       pulseLidFeedback();
 
       dice.forEach(({ body }, idx) => {
@@ -574,6 +612,7 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
     };
 
     const applyPointerFlick = (vxWorld: number, vyWorld: number) => {
+      if (!isManualDiceInputAllowed(phaseRef.current)) return;
       const mag = Math.hypot(vxWorld, vyWorld);
       if (mag < 0.8) return;
       enterRollingState();
@@ -601,6 +640,27 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
       const limitX = Math.max(0.2, bounds.halfW - currentHalfDie);
       const limitY = Math.max(0.2, bounds.halfH - currentHalfDie);
 
+      if (phaseRef.current === 'idle') {
+        const freshSpawns = buildDeterministicDiceSpawn(clampedCount, bounds.halfW, bounds.halfH, currentDieSize);
+        dice.forEach(({ mesh, body }, i) => {
+          mesh.scale.setScalar(currentDieSize);
+          body.shapes.length = 0;
+          body.shapeOffsets.length = 0;
+          body.shapeOrientations.length = 0;
+          body.addShape(new CANNON.Box(new CANNON.Vec3(currentHalfDie, currentHalfDie, currentHalfDie)));
+          body.updateMassProperties();
+          body.updateBoundingRadius();
+          const sp = freshSpawns[i];
+          body.position.set(sp.position.x, sp.position.y, sp.position.z);
+          body.quaternion.set(sp.quaternion.x, sp.quaternion.y, sp.quaternion.z, sp.quaternion.w);
+          body.velocity.set(0, 0, 0);
+          body.angularVelocity.set(0, 0, 0);
+          mesh.position.set(body.position.x, body.position.y, body.position.z);
+          mesh.quaternion.set(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w);
+        });
+        return;
+      }
+
       dice.forEach(({ mesh, body }) => {
         mesh.scale.setScalar(currentDieSize);
         body.shapes.length = 0;
@@ -612,8 +672,16 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
 
         body.position.x = clampNumber(body.position.x, -limitX, limitX);
         body.position.y = clampNumber(body.position.y, -limitY, limitY);
-        body.position.z = Math.max(currentHalfDie + 0.02, body.position.z);
-        body.wakeUp();
+        if (phaseRef.current === 'settled') {
+          body.position.z = currentHalfDie;
+          body.velocity.set(0, 0, 0);
+          body.angularVelocity.set(0, 0, 0);
+          mesh.position.set(body.position.x, body.position.y, body.position.z);
+          mesh.quaternion.set(body.quaternion.x, body.quaternion.y, body.quaternion.z, body.quaternion.w);
+        } else {
+          body.position.z = Math.max(currentHalfDie + 0.02, body.position.z);
+          body.wakeUp();
+        }
       });
     };
 
@@ -625,32 +693,14 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
       applyCurrentDieSize();
     };
 
-    const resetLayout = () => {
-      const freshSpawns = buildDeterministicDiceSpawn(clampedCount, bounds.halfW, bounds.halfH, currentDieSize);
-      dice.forEach(({ body }, i) => {
-        const sp = freshSpawns[i];
-        body.position.set(sp.position.x, sp.position.y, sp.position.z);
-        body.quaternion.set(sp.quaternion.x, sp.quaternion.y, sp.quaternion.z, sp.quaternion.w);
-        body.velocity.set(0, 0, 0);
-        body.angularVelocity.set(0, 0, 0);
-      });
-      hasInteracted = false;
-      settledAccumMs = 0;
-      stuckAccumMs = 0;
-      phaseRef.current = 'idle';
-      setPhase('idle');
-      setSettledRolls([]);
-    };
-
     bridgeRef.current = {
+      armRound,
       triggerShakeImpulse,
       applyPointerFlick,
       setSizePreset: setSizePresetBridge,
-      resetLayout,
     };
 
     // --- Real Mobile DeviceMotion (Accelerometer + Gyroscope) Listener ---
-    const lowPassG = { x: 0, y: 0, z: isAppleMobile ? -9.81 : 9.81, initialized: false };
     let sensorMarkedActive = false;
 
     const onDeviceMotion = (ev: DeviceMotionEvent) => {
@@ -661,6 +711,11 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
       if (!sensorMarkedActive && ((ag?.x ?? 0) !== 0 || (ag?.y ?? 0) !== 0 || (ag?.z ?? 0) !== 0)) {
         sensorMarkedActive = true;
         setSensorActive(true);
+      }
+
+      // Strictly block tilt & shake forces until user clicks 「开始摇骰」 or 「再摇一次」
+      if (!isManualDiceInputAllowed(phaseRef.current)) {
+        return;
       }
 
       // Low-pass filter fallback if device does not report calibrated linear acceleration
@@ -750,7 +805,10 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
       const dtMs = Math.min(50, Math.max(1, now - lastTime));
       lastTime = now;
 
-      world.step(1 / 120, dtMs / 1000, 4);
+      // Freeze physics simulation once settled so residual tilt or resize never disturbs the result
+      if (phaseRef.current !== 'settled') {
+        world.step(1 / 120, dtMs / 1000, 4);
+      }
 
       // Sync Three.js meshes & safety containment inside cup walls
       const { halfW, halfH, cupHeight } = bounds;
@@ -807,9 +865,17 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
           stuckAccumMs = 0;
           if (settledAccumMs >= 420) {
             const values = dice.map(({ body }) => readDieTopFace(body.quaternion).face);
-            phaseRef.current = 'settled';
+            const next = transitionManualDicePhase(phaseRef.current, 'settle');
+            phaseRef.current = next;
+            hasInteracted = false;
+            dragRef.current.active = false;
+            world.gravity.set(0, 0, -26);
+            dice.forEach(({ body }) => {
+              body.velocity.set(0, 0, 0);
+              body.angularVelocity.set(0, 0, 0);
+            });
             setSettledRolls(values);
-            setPhase('settled');
+            setPhase(next);
             if (!blindCoveredRef.current) {
               playRevealChord();
             } else {
@@ -868,21 +934,16 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
     };
   }, [count, pulseLidFeedback]);
 
-  // Pointer drag / flick interaction on the open transparent dice cup
-  const dragRef = useRef<{ x: number; y: number; t: number; active: boolean }>({
-    x: 0,
-    y: 0,
-    t: 0,
-    active: false,
-  });
-
+  // Pointer drag / flick interaction on the open transparent dice cup (only active in armed/rolling)
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (blindCovered) return;
+    if (blindCovered || !isManualDiceInputAllowed(phaseRef.current)) return;
     dragRef.current = { x: e.clientX, y: e.clientY, t: performance.now(), active: true };
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (blindCovered || !dragRef.current.active) return;
+    if (blindCovered || !isManualDiceInputAllowed(phaseRef.current) || !dragRef.current.active) {
+      return;
+    }
     const now = performance.now();
     const dt = Math.max(8, now - dragRef.current.t);
     const dx = e.clientX - dragRef.current.x;
@@ -900,6 +961,23 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
 
   const handlePointerUp = () => {
     dragRef.current.active = false;
+  };
+
+  const handleStartRound = () => {
+    playClick(760);
+    // Synchronously request iOS DeviceMotion permission inside user click gesture (ADR-005)
+    if (sensorState === 'needs-permission') {
+      requestDeviceMotionPermission().then((next) => setSensorState(next));
+    }
+    bridgeRef.current?.armRound('start');
+  };
+
+  const handleReroll = () => {
+    playClick(740);
+    if (sensorState === 'needs-permission') {
+      requestDeviceMotionPermission().then((next) => setSensorState(next));
+    }
+    bridgeRef.current?.armRound('reroll');
   };
 
   const handleEnableSensorClick = async () => {
@@ -942,6 +1020,7 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
   };
 
   const settledSum = settledRolls.reduce((acc, v) => acc + v, 0);
+  const inputAllowed = isManualDiceInputAllowed(phase);
 
   if (webglError) {
     return (
@@ -974,7 +1053,9 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing"
+        className={`absolute inset-0 w-full h-full ${
+          inputAllowed && !blindCovered ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
+        }`}
       />
 
       {/* Blind-Shake Leather & Brass Cup Lid Overlay (盖盖盲摇) */}
@@ -1022,16 +1103,20 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
               {phase === 'rolling'
                 ? '骰盅盲摇中…'
                 : phase === 'settled'
-                  ? '骰子已落定'
-                  : `已盖盅（${count} 颗骰子）`}
+                  ? '骰子已落定（已锁定）'
+                  : phase === 'armed'
+                    ? `已开始盲摇（${count} 颗骰子）`
+                    : `已盖盅（${count} 颗骰子）`}
             </div>
 
             <p className="text-xs leading-relaxed text-amber-200/80">
               {phase === 'rolling'
                 ? '正在实时计算 3D 物理碰撞，停稳后即可开盖'
                 : phase === 'settled'
-                  ? '轻点此处或下方「开盖揭晓」查看结果'
-                  : '晃动手机或点击下方「用力摇盅」，随时轻点开盖'}
+                  ? '轻点此处或下方「开盖揭晓」查看结果，或点「再摇一次」'
+                  : phase === 'armed'
+                    ? '晃动手机或点击下方「用力摇盅」，随时轻点开盖'
+                    : '点击下方「开始摇骰」后，晃动手机或点击「用力摇盅」'}
             </p>
           </div>
         </div>
@@ -1045,26 +1130,38 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
           {/* Status Pill */}
           <div className="pointer-events-auto px-3 py-1.5 rounded-full bg-black/55 backdrop-blur-md text-xs font-semibold flex items-center gap-2 border border-white/15 max-w-[66%] sm:max-w-none">
             <span
-              className={`w-2 h-2 rounded-full shrink-0 ${phase === 'rolling' ? 'animate-ping' : 'animate-pulse'}`}
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                phase === 'rolling' ? 'animate-ping' : phase === 'armed' ? 'animate-pulse' : ''
+              }`}
               style={{
                 backgroundColor:
-                  phase === 'settled' ? '#34d399' : phase === 'rolling' ? '#fbbf24' : '#38bdf8',
+                  phase === 'settled'
+                    ? '#34d399'
+                    : phase === 'rolling'
+                      ? '#fbbf24'
+                      : phase === 'armed'
+                        ? '#38bdf8'
+                        : '#94a3b8',
               }}
             />
             <span className="truncate">
               {blindCovered
                 ? phase === 'settled'
-                  ? '盲摇已停稳 · 点击开盖揭晓'
+                  ? '盲摇已停稳锁定 · 点击开盖揭晓'
                   : phase === 'rolling'
                     ? '盖盅物理碰撞中…'
-                    : `盲摇模式 · ${count} 颗 3D 骰子`
+                    : phase === 'armed'
+                      ? '盲摇已开始 · 晃动手机或点击摇盅'
+                      : `已锁定 · 点「开始摇骰」开始盲摇（${count} 颗）`
                 : phase === 'rolling'
                   ? '3D 物理滚动碰撞中…'
                   : phase === 'settled'
-                    ? `停稳：${settledRolls.join(' · ')}（合计 ${settledSum} 点）`
-                    : sensorActive
-                      ? `晃动或倾斜手机摇骰（${count} 颗 · 也可划屏）`
-                      : `晃动手机或划屏拨动骰子（${count} 颗）`}
+                    ? `已锁定：${settledRolls.join(' · ')}（合计 ${settledSum} 点）`
+                    : phase === 'armed'
+                      ? sensorActive
+                        ? `已开始 · 晃动或倾斜手机摇骰（也可划屏）`
+                        : `已开始 · 晃动手机或划屏摇骰（${count} 颗）`
+                      : `已锁定 · 请先点击「开始摇骰」（${count} 颗）`}
             </span>
           </div>
 
@@ -1179,10 +1276,7 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    playClick(740);
-                    bridgeRef.current?.triggerShakeImpulse(1.08);
-                  }}
+                  onClick={handleReroll}
                   className="col-span-5 py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 active:scale-[0.98] text-white font-bold text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
@@ -1190,39 +1284,98 @@ const ManualDiceArena: React.FC<ManualDiceArenaProps> = ({
                 </button>
               </div>
               <div className="text-center text-[11px] text-white/60">
-                标记为「自选」无签名记录 · 继续晃动手机或划屏可重摇
+                标记为「自选」无签名记录 · 已锁定，点「再摇一次」后可重新摇骰
               </div>
             </div>
           ) : blindCovered ? (
             /* Blind Cover Bottom Dock */
+            phase === 'idle' ? (
+              <div className="flex items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleStartRound}
+                  className="flex-1 py-3 px-4 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-zinc-950 font-bold text-sm inline-flex items-center justify-center gap-2 shadow-lg cursor-pointer transition"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  <span>开始摇骰</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenLidReveal}
+                  className="py-3 px-4 rounded-2xl bg-black/60 hover:bg-black/75 active:scale-[0.98] backdrop-blur-md border border-white/15 text-amber-200 font-bold text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+                >
+                  <Eye className="w-4 h-4" />
+                  <span>开盖</span>
+                </button>
+              </div>
+            ) : phase === 'settled' ? (
+              <div className="flex items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleOpenLidReveal}
+                  className="flex-1 py-3 px-4 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-zinc-950 font-bold text-sm inline-flex items-center justify-center gap-2 shadow-lg cursor-pointer transition"
+                >
+                  <Eye className="w-4 h-4" />
+                  <span>开盖揭晓</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleReroll}
+                  className="py-3 px-4 rounded-2xl bg-white/15 hover:bg-white/25 active:scale-[0.98] backdrop-blur-md border border-white/15 text-white font-bold text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>再摇一次</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playClick(740);
+                    bridgeRef.current?.triggerShakeImpulse(1.12);
+                  }}
+                  className="flex-1 py-3 px-4 rounded-2xl bg-white/15 hover:bg-white/25 active:scale-[0.98] backdrop-blur-md border border-white/15 text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer transition"
+                >
+                  <Sparkles className="w-4 h-4 text-amber-300" />
+                  <span>用力摇盅</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenLidReveal}
+                  className="flex-1 py-3 px-4 rounded-2xl bg-black/60 hover:bg-black/75 text-amber-200 border border-amber-300/40 backdrop-blur-md font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition"
+                >
+                  <Eye className="w-4 h-4" />
+                  <span>开盖揭晓</span>
+                </button>
+              </div>
+            )
+          ) : phase === 'idle' ? (
+            /* Open Transparent View Locked Initial Dock */
             <div className="flex items-center justify-center gap-2.5">
               <button
                 type="button"
-                onClick={() => {
-                  playClick(740);
-                  bridgeRef.current?.triggerShakeImpulse(1.12);
-                }}
-                className="flex-1 py-3 px-4 rounded-2xl bg-white/15 hover:bg-white/25 active:scale-[0.98] backdrop-blur-md border border-white/15 text-white font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer transition"
+                onClick={handleStartRound}
+                className="flex-1 py-3 px-4 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-zinc-950 font-bold text-sm inline-flex items-center justify-center gap-2 shadow-lg cursor-pointer transition"
               >
-                <Sparkles className="w-4 h-4 text-amber-300" />
-                <span>用力摇盅</span>
+                <Play className="w-4 h-4 fill-current" />
+                <span>开始摇骰</span>
               </button>
 
               <button
                 type="button"
-                onClick={handleOpenLidReveal}
-                className={`flex-1 py-3 px-4 rounded-2xl font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition ${
-                  phase === 'settled'
-                    ? 'bg-amber-400 hover:bg-amber-300 text-zinc-950 shadow-lg'
-                    : 'bg-black/60 hover:bg-black/75 text-amber-200 border border-amber-300/40 backdrop-blur-md'
-                }`}
+                onClick={handleToggleBlindCover}
+                className="py-3 px-4 rounded-2xl bg-black/60 hover:bg-black/75 active:scale-[0.98] backdrop-blur-md border border-white/15 text-white font-bold text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
               >
-                <Eye className="w-4 h-4" />
-                <span>开盖揭晓</span>
+                <EyeOff className="w-4 h-4 text-amber-300" />
+                <span>盖盖盲摇</span>
               </button>
             </div>
           ) : (
-            /* Open Transparent View Idle / Rolling Bottom Dock */
+            /* Open Transparent View Armed / Rolling Bottom Dock */
             <div className="flex items-center justify-center gap-2.5">
               <button
                 type="button"

@@ -2,6 +2,18 @@
 
 本项目遵循 [语义化版本（Semantic Versioning）](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PATCH`（`x.x.x`）规则。
 
+## [2.7.0] - 2026-12-28
+
+### 新增
+- **占卜问签新增全 3D 拟物「掷筊」门类（`DivinationPage` / `JiaobeiView` / `JiaobeiStage3D` / `ManualJiaobeiArena` / `jiaobeiGeometry` / `jiaobeiPhysics`）**：
+  - 在「占卜问签」页面新增「掷筊」子 Tab（支持 `#/divination/jiaobei` 路由），顶部提供掷筊文化简介（古称杯珓、起源礼俗、圣筊 / 笑筊 / 阴筊三象图例与概率含义及诚心发问提示）；
+  - 全程仅 3D 且完全拟物：基于 `three` 参数化构建双面立体半月形木质筊杯（朱砂红漆凸背 + 原木劈平面 + 倒角边缘，程序化确定性木纹/漆面凹凸与粗糙度 PBR 贴图、木质香案与软阴影，零 `Math.random()`），配合 Web Audio 实时合成清脆硬木落地与碰撞木响（`playJiaobeiClack` / `playJiaobeiImpact`）；
+  - 双模式玩法与骰子一致：支持 **RANDOM.ORG 真随机签名掷筊**（`generateSignedIntegers(2, 0, 1, true)`，确定性 3D 抛掷动画精准落定对应正反面并记录带 RSA-SHA512 签名的 `SignatureCard`），以及 **全屏 3D 物理体感手动掷筊**（`three` + `cannon-es` 8 子形复合刚体碰撞，支持手机陀螺仪/加速度计与触控划屏抛掷、四态手动门控，确认后按无 `meta`「自选」卡片入账，全静态挂载零 `React.lazy` 严格遵守 ADR-005/ADR-006）；
+  - 新增 `src/utils/__tests__/jiaobeiPhysics.test.ts` 8 组单测（覆盖正反读面、三象映射、碰撞体上下界、真实 `cannon-es` 落定物理模拟与四态门控转换）。
+
+### 优化
+- **手动摇骰子增加显式「开始摇骰 / 再摇一次」四态门控（`ManualDiceArena` / `dicePhysics`）**：在 `ManualDiceArena` 引入 `idle → armed → rolling → settled` 状态机（普通与盖盖盲摇视图均生效）：进入后默认锁定，必须手动点击「开始摇骰」（同步在点击栈内触发 iOS 陀螺仪授权）才允许晃动手机或划屏摇骰；停稳出结果后立即锁定输入并保持静止，必须点击「再摇一次」方可开启下一轮；补充 `dicePhysics.test.ts` 四态门控单测。
+
 ## [2.6.0] - 2026-12-26
 
 ### 新增

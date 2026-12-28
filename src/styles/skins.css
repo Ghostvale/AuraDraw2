@@ -709,3 +709,54 @@ html[data-mode="dark"] .oracle-signal-card {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* ==========================================================================
+   掷筊（杯珓）拟物舞台与印章样式（兼容任意 Skin × Mode）
+   ========================================================================== */
+
+.jiaobei-stage-shell {
+  border-radius: var(--radius-card);
+  border: var(--border-w) solid color-mix(in srgb, #d9a94e 46%, var(--border-subtle));
+  box-shadow:
+    inset 0 2px 14px rgba(0, 0, 0, 0.48),
+    inset 0 0 0 1px rgba(245, 206, 128, 0.16),
+    0 8px 24px -6px rgba(26, 10, 4, 0.34);
+  background: radial-gradient(ellipse at 50% 30%, #4d291b 0%, #2d160e 72%, #1d0d08 100%);
+}
+
+html[data-mode="dark"] .jiaobei-stage-shell {
+  border-color: color-mix(in srgb, #d9a94e 36%, var(--border-subtle));
+  background: radial-gradient(ellipse at 50% 28%, #3a1d14 0%, #200f0a 72%, #120805 100%);
+}
+
+html[data-skin="brutal"] .jiaobei-stage-shell {
+  border: 2.5px solid var(--border-strong);
+  box-shadow: 4px 4px 0px var(--border-strong);
+}
+
+.jiaobei-outcome-seal {
+  background: color-mix(in srgb, var(--jiaobei-color, var(--accent)) 14%, var(--bg-card));
+  color: var(--jiaobei-color, var(--accent));
+  border: 1px solid color-mix(in srgb, var(--jiaobei-color, var(--accent)) 45%, transparent);
+  border-radius: var(--radius-pill);
+}
+
+html[data-mode="dark"] .jiaobei-outcome-seal {
+  background: color-mix(in srgb, var(--jiaobei-color, var(--accent)) 28%, var(--bg-card));
+  color: color-mix(in srgb, var(--jiaobei-color, var(--accent)) 46%, #ffffff);
+  border-color: color-mix(in srgb, var(--jiaobei-color, var(--accent)) 56%, #ffffff);
+}
+
+html[data-skin="brutal"] .jiaobei-outcome-seal {
+  border: 2px solid var(--border-strong);
+}
+
+.jiaobei-legend-card {
+  background: var(--bg-well);
+  border: 1px solid color-mix(in srgb, var(--jiaobei-color, var(--border-subtle)) 28%, var(--border-subtle));
+  border-radius: var(--radius-control);
+}
+
+html[data-mode="dark"] .jiaobei-legend-card {
+  background: color-mix(in srgb, var(--jiaobei-color, var(--bg-well)) 12%, var(--bg-well));
+}
