@@ -1,19 +1,34 @@
 import type {
   DeckIntroDef,
-  DeckStyleDef,
   LenormandCardMeta,
   LenormandSpreadDef,
   LenormandSpreadId,
-  LenormandStyleId,
 } from '../utils/divinationTypes';
 
-export const DEFAULT_LENORMAND_STYLE_ID: LenormandStyleId = 'blue-owl';
+/** 雷诺曼原版卡面宽高比单一真源（1799《希望之戏》实测 500×635–690，中位数 500×672，牌背 500×672） */
+export const LENORMAND_CARD_ASPECT = '500 / 672';
+
+export const LENORMAND_CARD_BACK_URL = '/images/divination/lenormand/back.webp';
+
+export const LENORMAND_DECK_EDITION = {
+  label: '1799 古版原图',
+  title: '1799 纽伦堡《希望之戏》原版（Das Spiel der Hoffnung）',
+  description:
+    '采用 1799 年纽伦堡 Johann Kaspar Hechtel 初版《希望之戏》（大英博物馆公版馆藏）高清原图，保留手绘铜版画、编号与德法双花色角标；牌背配 1816 年欧洲古董蓝点花格 tarotée 纸牌原版纹样。',
+} as const;
+
+export function getLenormandCardImageUrl(id: number): string {
+  if (!Number.isInteger(id) || id < 1 || id > 36) {
+    throw new Error(`无效雷诺曼牌编号：${id}（有效范围 1–36）。`);
+  }
+  return `/images/divination/lenormand/card-${String(id).padStart(2, '0')}.webp`;
+}
 
 export const LENORMAND_INTRO: DeckIntroDef = {
   title: '雷诺曼卡',
   subtitle: '36 张经典德式扑克对应体系 · 直白连读叙事',
   origin:
-    '小雷诺曼卡（Petit Lenormand）定型于 19 世纪德国，由早期游戏纸牌演变而来，每张牌印有一枚日常意象与对应的 36 张德式扑克牌角标（A、6–10、J、Q、K × 四花色），以「蓝猫头鹰 / 红猫头鹰 / 敦多夫古版」最为著名。',
+    '小雷诺曼卡（Petit Lenormand）渊源可追溯至 1799 年德国纽伦堡发行的《希望之戏》（Das Spiel der Hoffnung，大英博物馆公版馆藏），每张牌印有一枚日常意象与对应的 36 张扑克牌角标（A、6–10、J、Q、K × 四花色），本站直接呈现该套原版手绘铜版画高清扫描图。',
   principle:
     '与塔罗偏重心理原型不同，雷诺曼以现实事件为导向，核心读法是「两两相邻连读成句」：前牌作名词主体、后牌作形容词修饰，通过牌组极性（吉象 / 中性 / 警示）与对称镜像定位具体人物、事件与节奏。',
   usageTips: [
@@ -23,45 +38,6 @@ export const LENORMAND_INTRO: DeckIntroDef = {
   ],
   note: '正统雷诺曼体系没有正逆位之分，所有卡牌均以正向面貌解读，界面不提供正逆位开关。',
 };
-
-export const LENORMAND_STYLES: readonly DeckStyleDef<LenormandStyleId>[] = [
-  {
-    id: 'blue-owl',
-    name: '蓝猫头鹰经典版',
-    era: '19 世纪',
-    origin: '德国 AGM-Urania《Blaue Eule》',
-    frontDesc: '复古象牙纸与普鲁士蓝双细框，顶栏并列序号与真实迷你扑克角标，中央呈现石版风清晰主图。',
-    backDesc: '经典 Blue Owl 白边普鲁士蓝底藤蔓格纹与中央蓝白猫头鹰徽章。',
-    swatchColors: ['#f7f1e3', '#1c3f73', '#2c4c7c'],
-  },
-  {
-    id: 'red-owl',
-    name: '红猫头鹰经典版',
-    era: '19 世纪',
-    origin: '德国 AGM-Urania《Rote Eule》（孪生诗句版）',
-    frontDesc: '暖米羊皮纸配勃艮第红双框与维多利亚角饰，顶栏特设古典四字短箴条致敬诗句版传统。',
-    backDesc: '经典 Red Owl 深勃艮第红底象牙白花丝格纹与中央红白猫头鹰徽章。',
-    swatchColors: ['#f9f0e2', '#7d1c24', '#8c2228'],
-  },
-  {
-    id: 'dondorf-1880',
-    name: '敦多夫古版',
-    era: '1880',
-    origin: '法兰克福 Bernhard Dondorf 彩色石版名作',
-    frontDesc: '馆藏麻纸搭紫灰/古金边框与新艺术卷草角饰，呈现低饱和复古石版质感。',
-    backDesc: '紫灰蓝阿拉伯藤蔓几何网纹配复古菱形 B·D 徽印。',
-    swatchColors: ['#f2ead9', '#483d5e', '#b69148'],
-  },
-  {
-    id: 'gilded-reverie',
-    name: '鎏金幻梦版',
-    era: '现代经典',
-    origin: 'Ciro Marchetti《Gilded Reverie Lenormand》',
-    frontDesc: '暗黑丝绒外框搭巴洛克鎏金角饰与柔光内景，金字序号与宝石色调突出视觉焦点。',
-    backDesc: '黑底巴洛克金边与中央鎏金光环红黑菱格宝珠射线。',
-    swatchColors: ['#15141c', '#e7c16c', '#a87a2a'],
-  },
-] as const;
 
 export const LENORMAND_SPREADS: readonly LenormandSpreadDef[] = [
   {
@@ -197,8 +173,4 @@ export function getLenormandSpread(id: LenormandSpreadId): LenormandSpreadDef {
 
 export function isLenormandSpreadId(id: string): id is LenormandSpreadId {
   return LENORMAND_SPREAD_MAP.has(id as LenormandSpreadId);
-}
-
-export function isLenormandStyleId(id: string): id is LenormandStyleId {
-  return LENORMAND_STYLES.some((s) => s.id === id);
 }

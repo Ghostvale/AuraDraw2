@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -11,21 +11,27 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { getLenormandCardMeta } from '../../data/lenormandDeckMeta';
-import { getTarotCardMeta } from '../../data/tarotDeckMeta';
 import {
-  computeDrumRadius,
+  LENORMAND_CARD_ASPECT,
+  getLenormandCardMeta,
+} from '../../data/lenormandDeckMeta';
+import {
+  TAROT_CARD_ASPECT,
+  getTarotCardMeta,
+} from '../../data/tarotDeckMeta';
+import {
+  computeCarouselCardLayout,
   computeReleaseVelocity,
   countCenterCrossings,
-  createInitialDrumPhysicsState,
+  createInitialCarouselState,
   getCenteredCardIndex,
-  getVisibleDrumCards,
-  isDrumSettled,
-  normalizeAngle,
-  shortestSignedAngleDeg,
-  stepDrumPhysics,
-  type DrumDragSample,
-  type DrumPhysicsState,
+  getVisibleCarouselCards,
+  isCarouselSettled,
+  normalizePosition,
+  shortestCyclicDelta,
+  stepCarouselPhysics,
+  type CarouselDragSample,
+  type CarouselPhysicsState,
 } from '../../utils/cardDrumPhysics';
 import { shuffleLenormandDrum, shuffleTarotDrum } from '../../utils/divinationCards';
 import type {
@@ -34,10 +40,8 @@ import type {
   DrawnTarotCard,
   DrumCardSlot,
   LenormandSpreadDef,
-  LenormandStyleId,
   TarotDeckScope,
   TarotSpreadDef,
-  TarotStyleId,
 } from '../../utils/divinationTypes';
 import type { SignedMeta } from '../../utils/randomSigned';
 import { playCardFlip, playClick, playDrumTick, playRevealChord } from '../../utils/sound';
@@ -55,8 +59,6 @@ export interface CardDrumResult {
 export interface CardDrumArenaProps {
   deck: DivinationDeckId;
   spread: TarotSpreadDef | LenormandSpreadDef;
-  tarotStyleId?: TarotStyleId;
-  lenormandStyleId?: LenormandStyleId;
   deckScope?: TarotDeckScope;
   allowReversed?: boolean;
   onComplete: (result: CardDrumResult) => void;
@@ -69,17 +71,17 @@ interface PickedEntry {
   reversed: boolean;
 }
 
-const HALF_WINDOW = 10;
-const CARD_WIDTH_MOBILE = 124;
-const CARD_WIDTH_DESKTOP = 148;
+const HALF_WINDOW = 5;
+const CARD_WIDTH_MOBILE = 128;
+const CARD_WIDTH_DESKTOP = 156;
 const REVEAL_PAUSE_MS = 820;
 
-const MemoTarotBack = React.memo(({ styleId }: { styleId: TarotStyleId }) => (
-  <TarotCardBack styleId={styleId} className="w-full h-full" />
+const MemoTarotBack = React.memo(() => (
+  <TarotCardBack priority className="w-full h-full" />
 ));
 
-const MemoLenormandBack = React.memo(({ styleId }: { styleId: LenormandStyleId }) => (
-  <LenormandCardBack styleId={styleId} className="w-full h-full" />
+const MemoLenormandBack = React.memo(() => (
+  <LenormandCardBack priority className="w-full h-full" />
 ));
 
 function getResponsiveCardWidth(): number {
@@ -90,8 +92,6 @@ function getResponsiveCardWidth(): number {
 export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
   deck,
   spread,
-  tarotStyleId = 'rws-1909',
-  lenormandStyleId = 'blue-owl',
   deckScope = 'full',
   allowReversed = true,
   onComplete,
@@ -99,13 +99,12 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
 }) => {
   const isGrouped = Boolean(spread.grouped);
   const totalSlots = spread.cardCount;
-  const cardAspect = deck === 'tarot' ? '200 / 320' : '200 / 300';
+  const cardAspect = deck === 'tarot' ? TAROT_CARD_ASPECT : LENORMAND_CARD_ASPECT;
 
   const [cardWidth, setCardWidth] = useState<number>(getResponsiveCardWidth);
   const [shuffling, setShuffling] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  // 单牌堆（普通塔罗 / 雷诺曼）与多牌堆（塔罗四季）状态
   const [flatDeck, setFlatDeck] = useState<DrumCardSlot[]>([]);
   const [groupDecks, setGroupDecks] = useState<Map<number, DrumCardSlot[]>>(() => new Map());
   const [activeSlotIndex, setActiveSlotIndex] = useState<number>(0);
@@ -114,7 +113,6 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
   const [latestMeta, setLatestMeta] = useState<SignedMeta | null>(null);
   const [shuffleSerials, setShuffleSerials] = useState<number[]>([]);
 
-  // 滚筒虚拟窗口中心索引 & 两步翻牌状态
   const [centerIdx, setCenterIdx] = useState<number>(0);
   const [focusedCardId, setFocusedCardId] = useState<number | null>(null);
   const [flippingCard, setFlippingCard] = useState<{
@@ -131,7 +129,7 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
   const latestMetaRef = useRef<SignedMeta | null>(null);
   const shuffleSerialsRef = useRef<number[]>([]);
 
-  const drumStateRef = useRef<DrumPhysicsState>(createInitialDrumPhysicsState(0));
+  const carouselStateRef = useRef<CarouselPhysicsState>(createInitialCarouselState(0, 1));
   const lastFrameMsRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
   const cardElsRef = useRef<Map<number, HTMLDivElement>>(new Map());
@@ -139,17 +137,15 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     active: boolean;
     pointerId: number;
     startX: number;
-    startRotDeg: number;
-    lastX: number;
+    startPos: number;
     moved: boolean;
     brakedOnDown: boolean;
-    samples: DrumDragSample[];
+    samples: CarouselDragSample[];
   }>({
     active: false,
     pointerId: -1,
     startX: 0,
-    startRotDeg: 0,
-    lastX: 0,
+    startPos: 0,
     moved: false,
     brakedOnDown: false,
     samples: [],
@@ -169,7 +165,6 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
   const pickedCount = picked.length;
   const allPicked = pickedCount >= totalSlots;
 
-  // 当前滚筒显示的牌堆（已过滤翻开后的牌）
   const activeDeck = useMemo<DrumCardSlot[]>(() => {
     if (isGrouped) {
       return groupDecks.get(activeSlotIndex) ?? [];
@@ -183,13 +178,6 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
   const flatDeckRef = useRef<DrumCardSlot[]>(flatDeck);
   flatDeckRef.current = flatDeck;
 
-  const radius = useMemo(
-    () => computeDrumRadius(Math.max(activeDeck.length, 6), cardWidth),
-    [activeDeck.length, cardWidth]
-  );
-  const radiusRef = useRef(radius);
-  radiusRef.current = radius;
-
   const cardWidthRef = useRef(cardWidth);
   cardWidthRef.current = cardWidth;
 
@@ -202,14 +190,12 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
   const centerIdxRef = useRef(centerIdx);
   centerIdxRef.current = centerIdx;
 
-  // 直接写 DOM transform，保证 60fps 丝滑无 SVG 重绘
-  const applyDrumTransforms = useCallback((rotationDeg: number) => {
+  // 纯 2D + 单卡轻透视弧形扇面排布（父级无 preserve-3d，严格按 z-index 画家算法分层）
+  const applyCarouselTransforms = useCallback((position: number) => {
     const cards = activeDeckRef.current;
     const count = cards.length;
     if (count === 0) return;
 
-    const stepDeg = 360 / count;
-    const r = radiusRef.current;
     const focused = focusedCardIdRef.current;
     const flipping = flippingCardRef.current;
     const cWidth = cardWidthRef.current;
@@ -217,21 +203,25 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     cards.forEach((item, idx) => {
       const el = cardElsRef.current.get(item.cardId);
       if (!el) return;
-      const relDeg = shortestSignedAngleDeg(rotationDeg + idx * stepDeg);
-      const absRel = Math.abs(relDeg);
+      const relSlot = shortestCyclicDelta(idx, position, count);
+      const layout = computeCarouselCardLayout(relSlot, cWidth);
       const isFocused = focused !== null && item.cardId === focused;
       const isFlipping = flipping !== null && item.cardId === flipping.card.cardId;
 
-      const liftY = isFlipping ? -26 : isFocused ? -20 : 0;
-      const pushZ = isFlipping ? 42 : isFocused ? 18 : 0;
-      const scale = isFlipping ? 1.09 : isFocused ? 1.06 : 1;
-      const opacity = absRel > 112 ? 0 : Math.max(0.28, 1 - (absRel / 112) * 0.62);
-      const zIndex = isFlipping ? 260 : isFocused ? 220 : Math.round(140 - absRel * 0.8);
+      const liftY = isFlipping ? -24 : isFocused ? -18 : 0;
+      const scale = isFlipping
+        ? layout.scale * 1.09
+        : isFocused
+          ? layout.scale * 1.05
+          : layout.scale;
+      const rotY = isFlipping || isFocused ? 0 : layout.rotateYDeg;
+      const rotZ = isFlipping || isFocused ? 0 : layout.rotateZDeg;
+      const zIndex = isFlipping ? 280 : isFocused ? 240 : layout.zIndex;
 
       el.style.width = `${cWidth}px`;
-      el.style.opacity = String(Number(opacity.toFixed(3)));
+      el.style.opacity = String(isFlipping || isFocused ? 1 : layout.opacity);
       el.style.zIndex = String(zIndex);
-      el.style.transform = `translate(-50%, -50%) rotateY(${relDeg.toFixed(2)}deg) translateZ(${(r + pushZ).toFixed(1)}px) translateY(${liftY}px) scale(${scale})`;
+      el.style.transform = `perspective(900px) translate(-50%, -50%) translate3d(${layout.xPx.toFixed(1)}px, ${(layout.yPx + liftY).toFixed(1)}px, 0px) rotateY(${rotY.toFixed(2)}deg) rotateZ(${rotZ.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
     });
   }, []);
 
@@ -250,26 +240,28 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
       const dtSec = Math.min(0.05, Math.max(0, (nowMs - lastFrameMsRef.current) / 1000));
       lastFrameMsRef.current = nowMs;
 
-      const prev = drumStateRef.current;
-      const next = stepDrumPhysics(prev, dtSec);
-      drumStateRef.current = next;
-
       const count = activeDeckRef.current.length;
-      if (count > 0) {
-        const crossings = countCenterCrossings(prev.rotationDeg, next.rotationDeg, count);
-        if (crossings > 0) {
-          playDrumTick();
-        }
-        const nextCenter = getCenteredCardIndex(count, next.rotationDeg);
-        if (nextCenter !== centerIdxRef.current) {
-          centerIdxRef.current = nextCenter;
-          setCenterIdx(nextCenter);
-        }
+      if (count === 0) {
+        rafRef.current = null;
+        return;
       }
 
-      applyDrumTransforms(next.rotationDeg);
+      const prev = carouselStateRef.current;
+      const next = stepCarouselPhysics(prev, dtSec, count);
+      carouselStateRef.current = next;
 
-      if (isDrumSettled(next)) {
+      if (countCenterCrossings(prev.position, next.position, count) > 0) {
+        playDrumTick();
+      }
+      const nextCenter = getCenteredCardIndex(count, next.position);
+      if (nextCenter !== centerIdxRef.current) {
+        centerIdxRef.current = nextCenter;
+        setCenterIdx(nextCenter);
+      }
+
+      applyCarouselTransforms(next.position);
+
+      if (isCarouselSettled(next)) {
         rafRef.current = null;
         return;
       }
@@ -277,9 +269,8 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     };
 
     rafRef.current = window.requestAnimationFrame(tick);
-  }, [applyDrumTransforms]);
+  }, [applyCarouselTransforms]);
 
-  // 窗口变化自适应卡片宽度
   useEffect(() => {
     const onResize = () => {
       setCardWidth(getResponsiveCardWidth());
@@ -288,7 +279,6 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // 背景锁滚与在途请求清理
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -303,7 +293,6 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     };
   }, [stopRaf]);
 
-  // 执行 RANDOM.ORG 真随机洗牌
   const runShuffle = useCallback(
     async (mode: 'full' | 'remaining') => {
       const requestId = ++requestIdRef.current;
@@ -312,7 +301,7 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
         revealTimerRef.current = null;
       }
       stopRaf();
-      drumStateRef.current = createInitialDrumPhysicsState(0);
+      carouselStateRef.current = createInitialCarouselState(0, 1);
       centerIdxRef.current = 0;
       setCenterIdx(0);
       setFocusedCardId(null);
@@ -399,7 +388,6 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     ]
   );
 
-  // 进入舞台立即洗牌
   const didInitShuffleRef = useRef(false);
   useEffect(() => {
     if (didInitShuffleRef.current) return;
@@ -407,16 +395,14 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     void runShuffle('full');
   }, [runShuffle]);
 
-  // 每次渲染后重新同步当前可见牌的 3D transform
-  useEffect(() => {
-    applyDrumTransforms(drumStateRef.current.rotationDeg);
-  }, [applyDrumTransforms, activeDeck, centerIdx, focusedCardId, flippingCard, cardWidth, radius]);
+  useLayoutEffect(() => {
+    applyCarouselTransforms(carouselStateRef.current.position);
+  }, [applyCarouselTransforms, activeDeck, centerIdx, focusedCardId, flippingCard, cardWidth]);
 
-  // 计算当前可视窗口（±10 张），并确保 focused / flipping 卡不会因边界而突然卸载
   const visibleItems = useMemo(() => {
     const count = activeDeck.length;
     if (count === 0) return [];
-    const base = getVisibleDrumCards(count, -centerIdx * (360 / count), HALF_WINDOW);
+    const base = getVisibleCarouselCards(count, centerIdx, HALF_WINDOW);
     const seen = new Set(base.map((v) => v.index));
     const list = [...base];
 
@@ -425,7 +411,7 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
       const idx = activeDeck.findIndex((c) => c.cardId === cardId);
       if (idx >= 0 && !seen.has(idx)) {
         seen.add(idx);
-        list.push({ index: idx, relDeg: 0, isCentered: false, zIndex: 200, opacity: 1 });
+        list.push({ index: idx, relSlot: 0, isCentered: false, zIndex: 240, opacity: 1 });
       }
     };
     ensureCardIncluded(focusedCardId);
@@ -433,21 +419,18 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     return list;
   }, [activeDeck, centerIdx, focusedCardId, flippingCard]);
 
-  // 旋转至指定卡片索引（轻柔滑移或微调）
-  const rotateToCardIndex = useCallback(
+  const glideToIndex = useCallback(
     (targetIdx: number) => {
       const count = activeDeckRef.current.length;
       if (count <= 0) return;
-      const stepDeg = 360 / count;
-      const targetRot = normalizeAngle(-targetIdx * stepDeg);
-      stopRaf();
-      drumStateRef.current = { rotationDeg: targetRot, angularVelDeg: 0 };
-      centerIdxRef.current = targetIdx;
-      setCenterIdx(targetIdx);
-      playDrumTick();
-      applyDrumTransforms(targetRot);
+      const normalizedTarget = normalizePosition(targetIdx, count);
+      carouselStateRef.current = {
+        ...carouselStateRef.current,
+        snapTarget: normalizedTarget,
+      };
+      ensureRaf();
     },
-    [applyDrumTransforms, stopRaf]
+    [ensureRaf]
   );
 
   const nudge = useCallback(
@@ -458,18 +441,20 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
       if (focusedCardIdRef.current !== null) {
         setFocusedCardId(null);
       }
-      const nextIdx = (centerIdxRef.current + dir + count) % count;
-      rotateToCardIndex(nextIdx);
+      const currentTarget =
+        carouselStateRef.current.snapTarget !== null
+          ? Math.round(carouselStateRef.current.snapTarget)
+          : centerIdxRef.current;
+      const nextIdx = ((currentTarget + dir) % count + count) % count;
+      glideToIndex(nextIdx);
     },
-    [allPicked, flippingCard, rotateToCardIndex, shuffling]
+    [allPicked, flippingCard, glideToIndex, shuffling]
   );
 
-  // 执行第二步翻牌确认：真正写入托盘并推进下一牌位
   const confirmFlipCard = useCallback(
     (card: DrumCardSlot) => {
       if (shuffling || flippingCard || allPicked) return;
 
-      // 确定目标牌位
       let targetSlot = activeSlotIndex;
       if (pickedBySlot.has(targetSlot)) {
         const nextEmpty = spread.slots.find((s) => !pickedBySlot.has(s.index));
@@ -478,14 +463,9 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
       }
 
       stopRaf();
-      drumStateRef.current = { ...drumStateRef.current, angularVelDeg: 0 };
-
-      // 若点击的牌不是中心牌，轻微对齐到中心以便正面清晰呈现
       const idx = activeDeckRef.current.findIndex((c) => c.cardId === card.cardId);
       if (idx >= 0) {
-        const stepDeg = 360 / activeDeckRef.current.length;
-        const targetRot = normalizeAngle(-idx * stepDeg);
-        drumStateRef.current = { rotationDeg: targetRot, angularVelDeg: 0 };
+        carouselStateRef.current = { position: idx, velocity: 0, snapTarget: null };
         centerIdxRef.current = idx;
         setCenterIdx(idx);
       }
@@ -494,7 +474,6 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
       setFlippingCard({ slotIndex: targetSlot, card, flipped: false });
       playCardFlip();
 
-      // 下一帧启动 3D 翻面动画
       window.requestAnimationFrame(() => {
         setFlippingCard((prev) => (prev ? { ...prev, flipped: true } : null));
       });
@@ -510,8 +489,6 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
         setPicked((prev) => {
           if (prev.some((p) => p.slotIndex === targetSlot)) return prev;
           const updated = [...prev, nextEntry];
-
-          // 全部选满提示和弦
           if (updated.length >= totalSlots) {
             playRevealChord();
           }
@@ -524,22 +501,19 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
         ]);
 
         if (isGrouped) {
-          // 分组模式：锁定当前组，自动滑向下一未选组
           const nextGroup = spread.slots.find((s) => !updatedPickedSlots.has(s.index));
           if (nextGroup) {
             setActiveSlotIndex(nextGroup.index);
-            drumStateRef.current = createInitialDrumPhysicsState(0);
+            carouselStateRef.current = createInitialCarouselState(0, 1);
             centerIdxRef.current = 0;
             setCenterIdx(0);
           }
         } else {
-          // 常规模式：在 updater 外计算剩余牌堆与指针状态，避免 StrictMode 副作用
           const nextDeck = flatDeckRef.current.filter((c) => c.cardId !== card.cardId);
           const nextIdx =
             nextDeck.length > 0 ? Math.min(centerIdxRef.current, nextDeck.length - 1) : 0;
-          const nextStep = nextDeck.length > 0 ? 360 / nextDeck.length : 0;
           flatDeckRef.current = nextDeck;
-          drumStateRef.current = createInitialDrumPhysicsState(normalizeAngle(-nextIdx * nextStep));
+          carouselStateRef.current = createInitialCarouselState(nextIdx, Math.max(1, nextDeck.length));
           centerIdxRef.current = nextIdx;
           setFlatDeck(nextDeck);
           setCenterIdx(nextIdx);
@@ -567,15 +541,20 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     ]
   );
 
-  // 点击可见卡片（旋转中只刹停；停稳后首次浮起聚焦，二次点击翻开）
   const handleCardTap = useCallback(
     (card: DrumCardSlot) => {
       if (shuffling || flippingCard || allPicked) return;
       if (dragRef.current.brakedOnDown || dragRef.current.moved) return;
 
-      if (!isDrumSettled(drumStateRef.current)) {
-        stopRaf();
-        drumStateRef.current = { ...drumStateRef.current, angularVelDeg: 0 };
+      if (!isCarouselSettled(carouselStateRef.current)) {
+        const count = activeDeckRef.current.length;
+        const nearest = getCenteredCardIndex(count, carouselStateRef.current.position);
+        carouselStateRef.current = {
+          position: carouselStateRef.current.position,
+          velocity: 0,
+          snapTarget: nearest >= 0 ? nearest : null,
+        };
+        ensureRaf();
         return;
       }
 
@@ -584,40 +563,37 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
       } else {
         playClick(740);
         setFocusedCardId(card.cardId);
-        // 轻微将聚焦卡转到靠中视野
         const idx = activeDeckRef.current.findIndex((c) => c.cardId === card.cardId);
-        if (idx >= 0) {
-          const stepDeg = 360 / activeDeckRef.current.length;
-          const relDeg = shortestSignedAngleDeg(drumStateRef.current.rotationDeg + idx * stepDeg);
-          if (Math.abs(relDeg) > 12) {
-            rotateToCardIndex(idx);
-          }
+        if (idx >= 0 && idx !== centerIdxRef.current) {
+          glideToIndex(idx);
         }
       }
     },
-    [allPicked, confirmFlipCard, flippingCard, rotateToCardIndex, shuffling, stopRaf]
+    [allPicked, confirmFlipCard, ensureRaf, flippingCard, glideToIndex, shuffling]
   );
 
-  // 指针拖拽惯性控制
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (shuffling || flippingCard || allPicked) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
 
-    const wasSpinning = !isDrumSettled(drumStateRef.current);
-    if (wasSpinning) {
+    const wasMoving = !isCarouselSettled(carouselStateRef.current);
+    if (wasMoving) {
       stopRaf();
-      drumStateRef.current = { ...drumStateRef.current, angularVelDeg: 0 };
+      carouselStateRef.current = {
+        ...carouselStateRef.current,
+        velocity: 0,
+        snapTarget: null,
+      };
     }
 
     dragRef.current = {
       active: true,
       pointerId: e.pointerId,
       startX: e.clientX,
-      startRotDeg: drumStateRef.current.rotationDeg,
-      lastX: e.clientX,
+      startPos: carouselStateRef.current.position,
       moved: false,
-      brakedOnDown: wasSpinning,
-      samples: [{ rotationDeg: drumStateRef.current.rotationDeg, timeMs: performance.now() }],
+      brakedOnDown: wasMoving,
+      samples: [{ position: carouselStateRef.current.position, timeMs: performance.now() }],
     };
   };
 
@@ -628,7 +604,6 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     const dx = e.clientX - drag.startX;
     if (!drag.moved && Math.abs(dx) > 6) {
       drag.moved = true;
-      // 开始拖拽时取消聚焦，避免误翻
       if (focusedCardIdRef.current !== null && !flippingCardRef.current) {
         setFocusedCardId(null);
       }
@@ -636,30 +611,28 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     }
 
     if (!drag.moved) return;
-    drag.lastX = e.clientX;
-
-    // 灵敏度按半径换算为真实圆周角
-    const degPerPx = (180 / Math.PI) / Math.max(120, radiusRef.current * 0.92);
-    const prevRot = drumStateRef.current.rotationDeg;
-    const nextRot = normalizeAngle(drag.startRotDeg + dx * degPerPx);
-    drumStateRef.current = { rotationDeg: nextRot, angularVelDeg: 0 };
 
     const count = activeDeckRef.current.length;
-    if (count > 0) {
-      if (countCenterCrossings(prevRot, nextRot, count) > 0) {
-        playDrumTick();
-      }
-      const nextCenter = getCenteredCardIndex(count, nextRot);
-      if (nextCenter !== centerIdxRef.current) {
-        centerIdxRef.current = nextCenter;
-        setCenterIdx(nextCenter);
-      }
+    if (count <= 0) return;
+
+    const spacingPx = Math.max(88, cardWidthRef.current * 0.95);
+    const prevPos = carouselStateRef.current.position;
+    const nextPos = normalizePosition(drag.startPos - dx / spacingPx, count);
+    carouselStateRef.current = { position: nextPos, velocity: 0, snapTarget: null };
+
+    if (countCenterCrossings(prevPos, nextPos, count) > 0) {
+      playDrumTick();
+    }
+    const nextCenter = getCenteredCardIndex(count, nextPos);
+    if (nextCenter !== centerIdxRef.current) {
+      centerIdxRef.current = nextCenter;
+      setCenterIdx(nextCenter);
     }
 
-    applyDrumTransforms(nextRot);
+    applyCarouselTransforms(nextPos);
 
     const nowMs = performance.now();
-    drag.samples.push({ rotationDeg: nextRot, timeMs: nowMs });
+    drag.samples.push({ position: nextPos, timeMs: nowMs });
     if (drag.samples.length > 16) {
       drag.samples.splice(0, drag.samples.length - 16);
     }
@@ -670,26 +643,34 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     if (!drag.active || drag.pointerId !== e.pointerId) return;
     drag.active = false;
 
-    if (drag.moved) {
-      const vel = computeReleaseVelocity(drag.samples, performance.now());
-      if (Math.abs(vel) > 0) {
-        drumStateRef.current = { ...drumStateRef.current, angularVelDeg: vel };
-        ensureRaf();
-      }
+    const count = activeDeckRef.current.length;
+    if (drag.moved && count > 1) {
+      const vel = computeReleaseVelocity(drag.samples, count, performance.now());
+      carouselStateRef.current = {
+        position: carouselStateRef.current.position,
+        velocity: vel,
+        snapTarget: vel === 0 ? getCenteredCardIndex(count, carouselStateRef.current.position) : null,
+      };
+      ensureRaf();
+    } else if (drag.brakedOnDown && count > 1) {
+      carouselStateRef.current = {
+        position: carouselStateRef.current.position,
+        velocity: 0,
+        snapTarget: getCenteredCardIndex(count, carouselStateRef.current.position),
+      };
+      ensureRaf();
     }
 
-    // 延迟复位 click 抑制标记，确保同一次 pointerup 不会触发子卡片 onClick
     window.setTimeout(() => {
       dragRef.current.moved = false;
       dragRef.current.brakedOnDown = false;
     }, 40);
   };
 
-  // 桌面滚轮旋转
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (shuffling || flippingCard || allPicked) return;
     const count = activeDeckRef.current.length;
-    if (count <= 0) return;
+    if (count <= 1) return;
 
     const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     if (Math.abs(delta) < 1) return;
@@ -697,24 +678,27 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     if (focusedCardIdRef.current !== null) {
       setFocusedCardId(null);
     }
-    const prevRot = drumStateRef.current.rotationDeg;
-    const step = Math.max(-28, Math.min(28, -delta * 0.24));
-    const nextRot = normalizeAngle(prevRot + step);
-    drumStateRef.current = { rotationDeg: nextRot, angularVelDeg: -delta * 1.1 };
+    const prevPos = carouselStateRef.current.position;
+    const step = Math.max(-1.4, Math.min(1.4, delta / 110));
+    const nextPos = normalizePosition(prevPos + step, count);
+    carouselStateRef.current = {
+      position: nextPos,
+      velocity: step * 4.5,
+      snapTarget: null,
+    };
 
-    if (countCenterCrossings(prevRot, nextRot, count) > 0) {
+    if (countCenterCrossings(prevPos, nextPos, count) > 0) {
       playDrumTick();
     }
-    const nextCenter = getCenteredCardIndex(count, nextRot);
+    const nextCenter = getCenteredCardIndex(count, nextPos);
     if (nextCenter !== centerIdxRef.current) {
       centerIdxRef.current = nextCenter;
       setCenterIdx(nextCenter);
     }
-    applyDrumTransforms(nextRot);
+    applyCarouselTransforms(nextPos);
     ensureRaf();
   };
 
-  // 点击重洗按钮
   const handleReshuffleClick = () => {
     if (shuffling || flippingCard) return;
     playClick(700);
@@ -725,7 +709,6 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     }
   };
 
-  // 点击关闭退出
   const handleRequestClose = useCallback(() => {
     if (pickedCount > 0 && !allPicked) {
       playClick(600);
@@ -736,7 +719,6 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     onClose();
   }, [allPicked, onClose, pickedCount]);
 
-  // Esc 键盘支持
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -806,14 +788,14 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
       aria-modal="true"
       aria-label={`${spread.name}全屏滚筒选牌`}
     >
-      {/* 顶部栏：标题 + 牌位/分组托盘 + 重洗/关闭 */}
+      {/* 顶部栏 */}
       <header className="pt-safe px-3 sm:px-5 pt-2.5 pb-2 space-y-2.5 shrink-0 border-b border-white/10 bg-black/20 backdrop-blur-sm">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Layers className="w-4 h-4 shrink-0 text-amber-300" />
             <div className="min-w-0">
               <div className="text-sm sm:text-base font-bold truncate">
-                {spread.name} · 3D 滚筒选牌
+                {spread.name} · 手动选牌
               </div>
               <div className="text-[11px] text-white/65 truncate font-mono-num">
                 已选 {pickedCount}/{totalSlots}
@@ -860,7 +842,7 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
                   if (!canSwitch || slot.index === activeSlotIndex) return;
                   playClick(720);
                   stopRaf();
-                  drumStateRef.current = createInitialDrumPhysicsState(0);
+                  carouselStateRef.current = createInitialCarouselState(0, 1);
                   centerIdxRef.current = 0;
                   setCenterIdx(0);
                   setFocusedCardId(null);
@@ -893,7 +875,7 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
         </div>
       </header>
 
-      {/* 中部 3D 圆环滚筒舞台 */}
+      {/* 中部弧形扇面选牌舞台 */}
       <main
         className="card-drum-stage relative flex-1 min-h-0 flex flex-col items-center justify-center"
         onPointerDown={handlePointerDown}
@@ -902,7 +884,6 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
         onPointerCancel={handlePointerUpOrCancel}
         onWheel={handleWheel}
       >
-        {/* 中心聚焦提示线 */}
         {!shuffling && !error && !allPicked && (
           <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 pointer-events-none flex flex-col items-center gap-1">
             <div className="px-3 py-1 rounded-full bg-black/45 border border-amber-300/30 text-[11px] text-amber-100 whitespace-nowrap backdrop-blur-sm">
@@ -913,7 +894,6 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
           </div>
         )}
 
-        {/* 洗牌加载态 */}
         {shuffling && (
           <div className="flex flex-col items-center gap-3 px-6 text-center z-20">
             <div className="relative h-24 w-24 flex items-center justify-center">
@@ -945,7 +925,6 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
           </div>
         )}
 
-        {/* 洗牌出错态 */}
         {!shuffling && error && (
           <div className="z-20 w-[min(90vw,420px)] min-w-0 p-5 rounded-2xl bg-black/55 border border-red-400/40 text-center space-y-3">
             <div className="flex items-start gap-2 text-left text-xs sm:text-sm text-red-200 min-w-0">
@@ -963,7 +942,6 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
           </div>
         )}
 
-        {/* 全部完成预览 */}
         {!shuffling && !error && allPicked && (
           <div className="z-20 px-4 text-center space-y-4 max-w-md">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-200 text-xs font-bold">
@@ -991,14 +969,9 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
           </div>
         )}
 
-        {/* 3D 垂直圆环滚筒主体（仅渲染视窗 ±10 张） */}
+        {/* 无 3D 穿插弧形扇面选牌带（仅挂载正中 ±5 张） */}
         {!shuffling && !error && !allPicked && activeDeck.length > 0 && (
-          <div
-            className="card-drum-cylinder w-full h-[310px] sm:h-[360px]"
-            style={{
-              transform: `translateZ(${-radius}px)`,
-            }}
-          >
+          <div className="card-drum-cylinder w-full h-[320px] sm:h-[380px]">
             {visibleItems.map((vis) => {
               const card = activeDeck[vis.index];
               if (!card) return null;
@@ -1017,7 +990,7 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
                     }
                   }}
                   className="card-drum-item cursor-pointer"
-                  style={{ width: `${cardWidth}px` }}
+                  style={{ width: `${cardWidth}px`, opacity: 0 }}
                 >
                   <div
                     className="card-drum-card-shell"
@@ -1035,25 +1008,19 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
                             ? '已选中此牌，再次点击翻开'
                             : '未翻开的卡牌，点击选中'
                       }
-                      back={
-                        deck === 'tarot' ? (
-                          <MemoTarotBack styleId={tarotStyleId} />
-                        ) : (
-                          <MemoLenormandBack styleId={lenormandStyleId} />
-                        )
-                      }
+                      back={deck === 'tarot' ? <MemoTarotBack /> : <MemoLenormandBack />}
                       front={
                         deck === 'tarot' ? (
                           <TarotCardFace
                             cardId={card.cardId}
-                            styleId={tarotStyleId}
                             reversed={card.reversed}
+                            priority
                             className="w-full h-full"
                           />
                         ) : (
                           <LenormandCardFace
                             cardId={card.cardId}
-                            styleId={lenormandStyleId}
+                            priority
                             className="w-full h-full"
                           />
                         )
@@ -1066,7 +1033,13 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
           </div>
         )}
 
-        {/* 翻牌揭晓浮标 */}
+        {/* 轻量位置指示 */}
+        {!shuffling && !error && !allPicked && activeDeck.length > 0 && !flippingCard?.flipped && (
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-2.5 py-0.5 rounded-full bg-black/45 border border-white/15 text-[11px] font-mono-num text-white/75">
+            第 {centerIdx + 1} / {activeDeck.length} 张
+          </div>
+        )}
+
         {flippingCard?.flipped && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-4 py-1.5 rounded-full bg-black/75 border border-amber-300/60 text-amber-100 text-xs sm:text-sm font-bold whitespace-nowrap shadow-xl">
             {getShortCardName(flippingCard.card.cardId, flippingCard.card.reversed)}
@@ -1102,7 +1075,7 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
                       ? '正在翻牌…'
                       : focusedCardObj
                         ? '翻开这张牌'
-                        : '先点击一张背面牌'}
+                        : '轻点居中卡牌选中'}
                   </span>
                 </button>
 
@@ -1117,7 +1090,7 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
                 </button>
               </div>
               <p className="text-[11px] text-white/60 text-center m-0">
-                单指左右拨动圆环选牌 · 轻触刹停 · 停稳点牌浮起，再点或按按钮翻开确认
+                左右滑动选牌 · 轻点侧牌移至居中并浮起，再点或按按钮翻开确认
               </p>
             </>
           ) : (
@@ -1133,7 +1106,6 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
         </div>
       </footer>
 
-      {/* 重新洗牌二次选择弹层 */}
       {reshuffleDialogOpen && (
         <div className="fixed inset-0 z-60 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-2xl bg-[#191c26] border border-white/15 p-5 space-y-4 text-white shadow-2xl">
@@ -1170,7 +1142,6 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
         </div>
       )}
 
-      {/* 已选部分牌退出二次确认弹层 */}
       {exitDialogOpen && (
         <div className="fixed inset-0 z-60 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-2xl bg-[#191c26] border border-white/15 p-5 space-y-4 text-white shadow-2xl">

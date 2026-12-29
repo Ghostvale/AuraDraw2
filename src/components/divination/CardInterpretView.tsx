@@ -20,14 +20,12 @@ import {
   X,
 } from 'lucide-react';
 import {
-  DEFAULT_LENORMAND_STYLE_ID,
+  LENORMAND_CARD_ASPECT,
   getLenormandSpread,
-  isLenormandStyleId,
 } from '../../data/lenormandDeckMeta';
 import {
-  DEFAULT_TAROT_STYLE_ID,
+  TAROT_CARD_ASPECT,
   getTarotSpread,
-  isTarotStyleId,
 } from '../../data/tarotDeckMeta';
 import { copyToClipboard } from '../../utils/clipboard';
 import {
@@ -253,26 +251,6 @@ export const CardInterpretView: React.FC<CardInterpretViewProps> = ({
     }
   };
 
-  const preferredTarotStyle = useMemo(() => {
-    try {
-      const raw = window.localStorage.getItem('auradraw_tarot_style');
-      if (raw && isTarotStyleId(raw)) return raw;
-    } catch {
-      // ignore storage errors
-    }
-    return DEFAULT_TAROT_STYLE_ID;
-  }, []);
-
-  const preferredLenormandStyle = useMemo(() => {
-    try {
-      const raw = window.localStorage.getItem('auradraw_lenormand_style');
-      if (raw && isLenormandStyleId(raw)) return raw;
-    } catch {
-      // ignore storage errors
-    }
-    return DEFAULT_LENORMAND_STYLE_ID;
-  }, []);
-
   const headerTitle = useMemo(() => {
     if (route.deck === 'tarot') {
       if (route.view === 'card') {
@@ -304,7 +282,6 @@ export const CardInterpretView: React.FC<CardInterpretViewProps> = ({
   const renderTarotDetailCard = (
     detail: TarotCardDetail,
     reversed: boolean,
-    styleId: TarotReadingRecord['styleId'],
     slotLabel?: string,
     slotRole?: string,
     slotIndex = 0
@@ -320,11 +297,11 @@ export const CardInterpretView: React.FC<CardInterpretViewProps> = ({
       >
         <div className="flex flex-col sm:flex-row gap-4">
           <div className="w-28 sm:w-32 shrink-0 mx-auto sm:mx-0">
-            <div className="rounded-lg overflow-hidden shadow-md" style={{ aspectRatio: '200 / 320' }}>
+            <div className="rounded-lg overflow-hidden shadow-md" style={{ aspectRatio: TAROT_CARD_ASPECT }}>
               <TarotCardFace
                 cardId={detail.id}
-                styleId={styleId}
                 reversed={reversed}
+                priority
                 className="w-full h-full"
               />
             </div>
@@ -467,7 +444,6 @@ export const CardInterpretView: React.FC<CardInterpretViewProps> = ({
 
   const renderLenormandDetailCard = (
     detail: LenormandCardDetail,
-    styleId: LenormandReadingRecord['styleId'],
     slotLabel?: string,
     slotRole?: string,
     slotIndex = 0
@@ -482,10 +458,10 @@ export const CardInterpretView: React.FC<CardInterpretViewProps> = ({
       >
         <div className="flex flex-col sm:flex-row gap-4">
           <div className="w-28 sm:w-32 shrink-0 mx-auto sm:mx-0">
-            <div className="rounded-lg overflow-hidden shadow-md" style={{ aspectRatio: '200 / 300' }}>
+            <div className="rounded-lg overflow-hidden shadow-md" style={{ aspectRatio: LENORMAND_CARD_ASPECT }}>
               <LenormandCardFace
                 cardId={detail.id}
-                styleId={styleId}
+                priority
                 className="w-full h-full"
               />
             </div>
@@ -777,7 +753,6 @@ export const CardInterpretView: React.FC<CardInterpretViewProps> = ({
                     deck="tarot"
                     spread={spread}
                     cards={tarotRecord.cards}
-                    tarotStyleId={tarotRecord.styleId}
                     compact
                     onCardClick={(slotIdx) => jumpToSlot(slotIdx)}
                   />
@@ -854,7 +829,6 @@ export const CardInterpretView: React.FC<CardInterpretViewProps> = ({
                       return renderTarotDetailCard(
                         detail,
                         drawn.reversed,
-                        tarotRecord.styleId,
                         slot?.label,
                         slot?.role,
                         drawn.slotIndex
@@ -869,7 +843,7 @@ export const CardInterpretView: React.FC<CardInterpretViewProps> = ({
           {!missingRecord && !loading && !error && route.deck === 'tarot' && route.view === 'card' && tarotData && (() => {
             const detail = tarotData.cards[route.cardId];
             if (!detail) return null;
-            return renderTarotDetailCard(detail, route.reversed, preferredTarotStyle);
+            return renderTarotDetailCard(detail, route.reversed);
           })()}
 
           {/* 雷诺曼完整牌阵解牌 */}
@@ -899,7 +873,6 @@ export const CardInterpretView: React.FC<CardInterpretViewProps> = ({
                     deck="lenormand"
                     spread={spread}
                     cards={lenormandRecord.cards}
-                    lenormandStyleId={lenormandRecord.styleId}
                     compact
                     onCardClick={(slotIdx) => jumpToSlot(slotIdx)}
                   />
@@ -1056,7 +1029,6 @@ export const CardInterpretView: React.FC<CardInterpretViewProps> = ({
                       const slot = spread.slots.find((s) => s.index === drawn.slotIndex);
                       return renderLenormandDetailCard(
                         detail,
-                        lenormandRecord.styleId,
                         slot?.label,
                         slot?.role,
                         drawn.slotIndex
@@ -1071,7 +1043,7 @@ export const CardInterpretView: React.FC<CardInterpretViewProps> = ({
           {!missingRecord && !loading && !error && route.deck === 'lenormand' && route.view === 'card' && lenormandData && (() => {
             const detail = lenormandData.cards[route.cardId - 1];
             if (!detail) return null;
-            return renderLenormandDetailCard(detail, preferredLenormandStyle);
+            return renderLenormandDetailCard(detail);
           })()}
         </div>
       </motion.div>

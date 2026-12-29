@@ -2,6 +2,20 @@
 
 本项目遵循 [语义化版本（Semantic Versioning）](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PATCH`（`x.x.x`）规则。
 
+## [2.9.0] - 2026-12-29
+
+### 新增
+- **塔罗牌与雷诺曼卡全面切换为真实公版高清原版扫描图（共 116 张 WebP，移除全部手绘 SVG 与多风格选择）**：
+  - **塔罗牌（78 张 + 牌背，`public/images/divination/tarot/`）**：采用 **1909 原始韦特塔罗（Rider-Waite-Smith, Pamela Colman Smith, Wikimedia Commons 公版高清扫描）** 及经典玫瑰百合（Roses & Lilies）原版牌背，统一 `500px` 宽高清 WebP（中位比例 `500 / 864`，零裁切、逆位使用 iOS Safari 兼容 2D `rotate(180deg)`）；
+  - **雷诺曼卡（36 张 + 牌背，`public/images/divination/lenormand/`）**：采用 **1799 纽伦堡原版《希望之戏》（*Das Spiel der Hoffnung*，大英博物馆公版馆藏，含手绘铜版画、编号 1–36 与德法双花色角标）**，去除扫描仪黑边并搭配 **1816 年欧洲古董蓝点花格 *tarotée* 纸牌牌背**（中位比例 `500 / 672`）；
+  - `public/_headers` 新增 `/images/divination/*` 长缓存策略（保留 `/` 与 `/index.html` `no-store`），`scripts/validate-divination-cards.mjs` 补齐 116 张 WebP 资产校验，历史 `sessionStorage` 记录向下兼容旧 `styleId` 字段。
+- **紧凑设置条与共享「牌阵选择 / 体系简介」弹窗（`DivinationSpreadSheet` / `TarotView` / `LenormandView`）**：参照掷签页 `OracleSystemSheet` 交互，将原先冗长的简介卡、风格网格与展开牌阵详情收归为顶部单张紧凑摘要卡与双 Tab 弹窗（塔罗保留 `78 全副 / 仅 22 大阿卡那` 分段胶囊、四季全副锁定提示与正逆位开关），首屏直接聚焦抽牌舞台。
+
+### 修复
+- **选牌阵缩略图不对称修复（`MiniSpreadDiagram`）**：抽取共享组件并改为以槽位 `(x, y)` 为中心减去矩形半宽/半高对称映射，修复原先左上角偏移与纵向不居中问题。
+- **手动选牌重做为无遮挡弧形扇面带（`cardDrumPhysics` / `CardDrumArena`）**：移除原先将 78 张牌挤压在窄圆周导致卡片重叠只露半张的 CSS 3D 圆柱布局，重写为连续循环卡位物理与画家算法分层弧形扇面带（居中牌 100% 完整露出、邻牌 `0.95 × 牌宽` 清晰展开、`useLayoutEffect` 防新边卡首帧闪现、惯性轻触刹停自动磁吸归中），保留单次 RANDOM.ORG 真随机洗牌、四季 5 堆与保留已选重洗。
+- **二择一牌阵顶角文字遮挡修复（`SpreadBoard` / `tarotDeckMeta`）**：拉宽二择一 V 形跨度与纵向行距、改为动态读取槽位坐标画连线并按 `slot.y` 排序 `zIndex`，同时将顶行左右两角（`选 A 结果` / `选 B 结果`）标签置顶渲染并避让正逆位角标，彻底消除移动端与桌面端文字压牌问题。
+
 ## [2.8.0] - 2026-12-28
 
 ### 新增

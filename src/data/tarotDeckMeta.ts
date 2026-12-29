@@ -1,13 +1,28 @@
 import type {
   DeckIntroDef,
-  DeckStyleDef,
   TarotCardMeta,
   TarotSpreadDef,
   TarotSpreadId,
-  TarotStyleId,
 } from '../utils/divinationTypes';
 
-export const DEFAULT_TAROT_STYLE_ID: TarotStyleId = 'rws-1909';
+/** 塔罗原版卡面宽高比单一真源（1909 RWS 实测 500×839–881，中位数 500×864，牌背 500×854） */
+export const TAROT_CARD_ASPECT = '500 / 864';
+
+export const TAROT_CARD_BACK_URL = '/images/divination/tarot/back.webp';
+
+export const TAROT_DECK_EDITION = {
+  label: '1909 韦特原版',
+  title: 'Rider-Waite-Smith（1909）公版原图',
+  description:
+    '采用 1909 年伦敦初版 Rider-Waite-Smith（帕梅拉·科尔曼·史密斯绘制）高清公版原图，完整保留 78 张历史卡面与经典玫瑰百合牌背。',
+} as const;
+
+export function getTarotCardImageUrl(id: number): string {
+  if (!Number.isInteger(id) || id < 0 || id > 77) {
+    throw new Error(`无效塔罗牌编号：${id}（有效范围 0–77）。`);
+  }
+  return `/images/divination/tarot/card-${String(id).padStart(2, '0')}.webp`;
+}
 
 export const TAROT_INTRO: DeckIntroDef = {
   title: '塔罗牌',
@@ -23,45 +38,6 @@ export const TAROT_INTRO: DeckIntroDef = {
   ],
   note: '同一具体问题建议间隔一段时间再问，避免反复抽牌稀释直觉聚焦。',
 };
-
-export const TAROT_STYLES: readonly DeckStyleDef<TarotStyleId>[] = [
-  {
-    id: 'rws-1909',
-    name: '原始韦特版',
-    era: '1909',
-    origin: '伦敦初版 Rider-Waite-Smith（Pamela Colman Smith）',
-    frontDesc: '做旧羊皮纸底、双细黑墨框与复古手工平涂色，底栏铭牌并列英文与中文牌名。',
-    backDesc: '初版经典 Roses & Lilies 深钴蓝底交错白玫瑰与百合纹格，180° 对称。',
-    swatchColors: ['#f5ebd6', '#1f3b64', '#d9a441'],
-  },
-  {
-    id: 'celestial-gold',
-    name: '鎏金星空版',
-    era: '经典星象系',
-    origin: '靛蓝烫金星象塔罗谱系（Celestial / Golden Foil）',
-    frontDesc: '午夜靛蓝渐变配烫金拱门线框、四角新月星芒与细星轨，顶部月相徽章标示罗马数字。',
-    backDesc: '深空蓝底双层鎏金花丝框，中央 16 芒日月星盘与对称星轨环。',
-    swatchColors: ['#0e162e', '#f5d78e', '#c8963e'],
-  },
-  {
-    id: 'marseille-1760',
-    name: '马赛古版',
-    era: '1760 / 1930',
-    origin: 'Nicolas Conver 木刻版 / B.P. Grimaud 标准版',
-    frontDesc: '原白棉纸与粗黑木刻边框，高饱和朱红/钴蓝/铬黄四色平涂，小阿卡那呈现对称植物花色排布。',
-    backDesc: 'Grimaud 经典巴黎蓝 tarotée 微菱格点阵配四角叶结与中央对称菱花。',
-    swatchColors: ['#faf6ec', '#234b7a', '#c82824'],
-  },
-  {
-    id: 'thoth-rosy',
-    name: '托特蔷薇版',
-    era: '1944',
-    origin: 'Aleister Crowley & Frieda Harris《托特之书》',
-    frontDesc: '灰绿羊皮纸外框与 Art Deco 阶梯切角框，棱镜斜射几何光束叠加元素与占星符印。',
-    backDesc: '经典 Thelemic Rosy Cross 蔷薇十字，四元素色十字架与中央 22 瓣金红神秘玫瑰。',
-    swatchColors: ['#d7d3c2', '#5b3a82', '#a62639'],
-  },
-] as const;
 
 export const TAROT_SPREADS: readonly TarotSpreadDef[] = [
   {
@@ -101,11 +77,11 @@ export const TAROT_SPREADS: readonly TarotSpreadDef[] = [
     bestFor: ['两份工作或项目取舍', '留守与迁徙等互斥决策', '对比两种行动策略利弊'],
     restrictions: ['抽牌前须先明确锁定 A 与 B 各自含义，翻牌后不可互换解释。'],
     slots: [
-      { index: 0, label: '现状', role: '提问者当下的真实立足点', x: 50, y: 80 },
-      { index: 1, label: '选 A 过程', role: '走向路径 A 的经历与考验', x: 26, y: 50 },
-      { index: 2, label: '选 B 过程', role: '走向路径 B 的经历与考验', x: 74, y: 50 },
-      { index: 3, label: '选 A 结果', role: '路径 A 指向的阶段落点', x: 18, y: 20 },
-      { index: 4, label: '选 B 结果', role: '路径 B 指向的阶段落点', x: 82, y: 20 },
+      { index: 0, label: '现状', role: '提问者当下的真实立足点', x: 50, y: 84 },
+      { index: 1, label: '选 A 过程', role: '走向路径 A 的经历与考验', x: 28, y: 50 },
+      { index: 2, label: '选 B 过程', role: '走向路径 B 的经历与考验', x: 72, y: 50 },
+      { index: 3, label: '选 A 结果', role: '路径 A 指向的阶段落点', x: 16, y: 16 },
+      { index: 4, label: '选 B 结果', role: '路径 B 指向的阶段落点', x: 84, y: 16 },
     ],
     boardAspect: '5 / 4',
   },
@@ -332,8 +308,4 @@ export function getTarotSpread(id: TarotSpreadId): TarotSpreadDef {
 
 export function isTarotSpreadId(id: string): id is TarotSpreadId {
   return TAROT_SPREAD_MAP.has(id as TarotSpreadId);
-}
-
-export function isTarotStyleId(id: string): id is TarotStyleId {
-  return TAROT_STYLES.some((s) => s.id === id);
 }

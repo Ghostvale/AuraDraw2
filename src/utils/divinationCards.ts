@@ -1,12 +1,10 @@
 import {
   getLenormandCardMeta,
   getLenormandSpread,
-  isLenormandStyleId,
 } from '../data/lenormandDeckMeta';
 import {
   getTarotCardMeta,
   getTarotSpread,
-  isTarotStyleId,
 } from '../data/tarotDeckMeta';
 import type {
   DivinationCardRoute,
@@ -658,13 +656,25 @@ function inferDeckFromRecord(
   if ('deckScope' in record || 'allowReversed' in record) {
     return 'tarot';
   }
-  if (isTarotStyleId(record.styleId)) {
-    return 'tarot';
-  }
-  if (isLenormandStyleId(record.styleId)) {
+  if (
+    record.spreadId === 'line-3' ||
+    record.spreadId === 'line-5' ||
+    record.spreadId === 'box-9'
+  ) {
     return 'lenormand';
   }
-  return 'tarot';
+  if (
+    record.spreadId === 'three-time' ||
+    record.spreadId === 'two-choices' ||
+    record.spreadId === 'four-seasons'
+  ) {
+    return 'tarot';
+  }
+  const firstCard = record.cards[0];
+  if (firstCard && 'reversed' in firstCard) {
+    return 'tarot';
+  }
+  return 'lenormand';
 }
 
 function isValidStoredRecord(

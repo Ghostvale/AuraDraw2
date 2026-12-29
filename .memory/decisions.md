@@ -93,3 +93,12 @@
   3. **单次 RANDOM.ORG 分组签名调用**：普通抽牌/洗牌与四季五池分组（可附带额外正逆位序列）均合并为单次 `generateSignedIntegers` 或 `generateSignedIntegerSequences` 请求；四季牌阵仅将剩余 ≥ 2 张的牌堆提交远程（满足 `min < max`），雷诺曼正统无正逆位且不请求方向序列。
   4. **虚拟化 CSS 3D 垂直滚筒选牌**：`CardDrumArena` 基于纯 CSS 3D 透视与虚拟窗口渲染未选牌堆，支持拖曳、惯性甩动、滚轮与按钮微调以及「保留已选重洗」，不引入额外 3D 引擎依赖。
 - **影响范围**：`src/data/{tarot,lenormand}DeckMeta.ts`、`src/utils/divination{Cards,Loader,Types}.ts`、`src/components/divination/*`、`public/data/divination/*.json`、`public/_headers`、`scripts/validate-divination-cards.mjs`。
+
+## ADR-009: 塔罗牌 / 雷诺曼卡改用自托管公版历史高清 WebP 原图、画家算法弧形扇面选牌与紧凑共享弹窗
+- **日期**：2026-12-29
+- **背景**：v2.8.0 的多风格手绘程序化 SVG 难以还原经典纸牌艺术质感，同时顶部的简介/风格/牌阵展开占用过多首屏空间、78 张牌硬塞进窄圆周 CSS 3D 滚筒导致牌面严重重叠仅露半张、二择一牌阵顶角下方标签压住中行牌面。
+- **结论**：
+  1. **单一正统历史原图 WebP 自托管**：移除全部手绘 SVG 与多风格切换，将 79 张 1909 Rider-Waite-Smith 原始韦特扫描（`500/864`）与 37 张 1799 纽伦堡《希望之戏》（*Das Spiel der Hoffnung*，去扫描黑边配 1816 古董蓝点花格牌背，`500/672`）作为静态 WebP 托管于 `public/images/divination/`，配合 `public/_headers` 长缓存与 `scripts/validate-divination-cards.mjs` 完整性校验；逆位旋转采用独立 2D `rotate(180deg)` 避开 iOS Safari 3D 翻牌闪烁；历史 `sessionStorage` 旧 `styleId` 向下兼容清洗。
+  2. **画家算法弧形扇面选牌**：放弃将全副牌绕窄圆周排布的 `preserve-3d` 圆柱，改用连续循环卡位物理与 `±5` 虚拟窗口 2D/透视混合弧形扇面（居中牌 100% 露出、邻牌间距 `0.95 × cardWidth`），以 `useLayoutEffect` 同步写入 transform 防边卡首帧闪现，轻触刹停自动磁吸归中。
+  3. **紧凑设置与共享弹窗**：统一由 `DivinationSpreadSheet` 承载牌阵选择（含几何居中 `MiniSpreadDiagram`）与体系简介双 Tab，收窄顶部摘要条让首屏直达抽牌舞台；`SpreadBoard` 二择一顶角槽位标签置顶避让角标，消除压牌。
+- **影响范围**：`public/images/divination/**`、`public/_headers`、`src/data/{tarot,lenormand}DeckMeta.ts`、`src/components/divination/*`、`src/utils/{cardDrumPhysics,divinationCards,divinationTypes}.ts`、`src/styles/skins.css`、`scripts/validate-divination-cards.mjs`、`src/utils/__tests__/{cardDrumPhysics,divinationCards}.test.ts`。

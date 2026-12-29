@@ -1,11 +1,12 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
-const DIVINATION_DIR = path.join(ROOT_DIR, 'public', 'data', 'divination');
+const DIVINATION_DIR = path.join(ROOT_DIR, 'public', 'images', 'divination');
+const DIVINATION_DATA_DIR = path.join(ROOT_DIR, 'public', 'data', 'divination');
 const LENORMAND_META_PATH = path.join(ROOT_DIR, 'src', 'data', 'lenormandDeckMeta.ts');
 
 const PLACEHOLDER_RE = /TODO|TBD|待补充|占位|敬请期待|placeholder|待完善|示例/i;
@@ -368,9 +369,46 @@ function readJson(filePath) {
   return JSON.parse(readFileSync(filePath, 'utf8'));
 }
 
+function validateCardImages() {
+  if (!existsSync(DIVINATION_DIR)) {
+    console.log('ℹ 未检测到 public/images/divination 目录，跳过卡面 WebP 资产校验（合并资产分支后自动启用）。');
+    return [];
+  }
+  const errors = [];
+  const checkWebp = (filePath, label) => {
+    if (!existsSync(filePath)) {
+      errors.push(`[images] 缺少 ${label}: ${path.relative(ROOT_DIR, filePath)}`);
+      return;
+    }
+    const size = statSync(filePath).size;
+    if (size <= 12) {
+      errors.push(`[images] 文件过小/空文件 ${label}: ${size} bytes`);
+      return;
+    }
+    const buf = readFileSync(filePath);
+    if (buf.subarray(0, 4).toString('ascii') !== 'RIFF' || buf.subarray(8, 12).toString('ascii') !== 'WEBP') {
+      errors.push(`[images] 非有效 WebP 文件 ${label}: ${path.relative(ROOT_DIR, filePath)}`);
+    }
+  };
+
+  for (let i = 0; i <= 77; i++) {
+    const name = `card-${String(i).padStart(2, '0')}.webp`;
+    checkWebp(path.join(DIVINATION_DIR, 'tarot', name), `tarot/${name}`);
+  }
+  checkWebp(path.join(DIVINATION_DIR, 'tarot', 'back.webp'), 'tarot/back.webp');
+
+  for (let i = 1; i <= 36; i++) {
+    const name = `card-${String(i).padStart(2, '0')}.webp`;
+    checkWebp(path.join(DIVINATION_DIR, 'lenormand', name), `lenormand/${name}`);
+  }
+  checkWebp(path.join(DIVINATION_DIR, 'lenormand', 'back.webp'), 'lenormand/back.webp');
+
+  return errors;
+}
+
 function main() {
-  const tarotPath = path.join(DIVINATION_DIR, 'tarot.json');
-  const lenormandPath = path.join(DIVINATION_DIR, 'lenormand.json');
+  const tarotPath = path.join(DIVINATION_DATA_DIR, 'tarot.json');
+  const lenormandPath = path.join(DIVINATION_DATA_DIR, 'lenormand.json');
 
   const allErrors = [];
   try {
@@ -395,6 +433,8 @@ function main() {
       allErrors.push(`[lenormand-meta] 读取失败: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
+
+  allErrors.push(...validateCardImages());
 
   if (allErrors.length > 0) {
     console.error(`校验失败（共 ${allErrors.length} 项问题）：`);

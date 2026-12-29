@@ -1,19 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  getLenormandCardImageUrl,
   getLenormandCardMeta,
   getLenormandSpread,
   LENORMAND_CARDS_META,
+  LENORMAND_CARD_BACK_URL,
   LENORMAND_INTRO,
   LENORMAND_SPREADS,
-  LENORMAND_STYLES,
 } from '../../data/lenormandDeckMeta';
 import {
+  getTarotCardImageUrl,
   getTarotCardMeta,
   getTarotSpread,
   TAROT_CARDS_META,
+  TAROT_CARD_BACK_URL,
   TAROT_INTRO,
   TAROT_SPREADS,
-  TAROT_STYLES,
 } from '../../data/tarotDeckMeta';
 import {
   buildDivinationCardHash,
@@ -177,7 +179,6 @@ function installMemorySessionStorage() {
 
 describe('deck metadata integrity', () => {
   it('defines 78 tarot cards 0..77 with RWS order (8=Strength, 11=Justice)', () => {
-    expect(TAROT_STYLES).toHaveLength(4);
     expect(TAROT_SPREADS).toHaveLength(4);
     expect(TAROT_INTRO.usageTips.length).toBeGreaterThanOrEqual(3);
     expect(TAROT_CARDS_META).toHaveLength(78);
@@ -192,10 +193,14 @@ describe('deck metadata integrity', () => {
     expect(getTarotCardMeta(64).suit).toBe('pentacles');
     expect(getTarotSpread('four-seasons').requiresFullDeck).toBe(true);
     expect(getTarotSpread('four-seasons').grouped).toBe(true);
+    expect(TAROT_CARD_BACK_URL).toBe('/images/divination/tarot/back.webp');
+    expect(getTarotCardImageUrl(0)).toBe('/images/divination/tarot/card-00.webp');
+    expect(getTarotCardImageUrl(77)).toBe('/images/divination/tarot/card-77.webp');
+    expect(() => getTarotCardImageUrl(-1)).toThrow();
+    expect(() => getTarotCardImageUrl(78)).toThrow();
   });
 
   it('defines 36 lenormand cards 1..36 with exact 36-card playing-card bijection', () => {
-    expect(LENORMAND_STYLES).toHaveLength(4);
     expect(LENORMAND_SPREADS).toHaveLength(4);
     expect(LENORMAND_INTRO.note).toContain('没有正逆位');
     expect(LENORMAND_CARDS_META).toHaveLength(36);
@@ -211,6 +216,11 @@ describe('deck metadata integrity', () => {
     expect(getLenormandCardMeta(1).playingCard.label).toBe('9♥');
     expect(getLenormandCardMeta(36).playingCard.label).toBe('6♣');
     expect(getLenormandSpread('box-9').cardCount).toBe(9);
+    expect(LENORMAND_CARD_BACK_URL).toBe('/images/divination/lenormand/back.webp');
+    expect(getLenormandCardImageUrl(1)).toBe('/images/divination/lenormand/card-01.webp');
+    expect(getLenormandCardImageUrl(36)).toBe('/images/divination/lenormand/card-36.webp');
+    expect(() => getLenormandCardImageUrl(0)).toThrow();
+    expect(() => getLenormandCardImageUrl(37)).toThrow();
   });
 });
 
@@ -521,7 +531,7 @@ describe('structure analysis, summary, routing, and storage', () => {
       id: 't-1',
       createdAt: '2026-12-28T14:00:00Z',
       spreadId: 'single',
-      styleId: 'rws-1909',
+      styleId: 'celestial-gold',
       mode: 'auto',
       deckScope: 'full',
       allowReversed: true,
@@ -530,9 +540,12 @@ describe('structure analysis, summary, routing, and storage', () => {
     };
 
     const tarotRec2: TarotReadingRecord = {
-      ...tarotRec,
       id: 't-2',
+      createdAt: '2026-12-28T14:00:00Z',
+      spreadId: 'single',
+      mode: 'auto',
       cards: [{ slotIndex: 0, cardId: 0, reversed: true }],
+      meta,
     };
 
     const lenormandRec: LenormandReadingRecord = {
@@ -546,14 +559,30 @@ describe('structure analysis, summary, routing, and storage', () => {
       shuffleSerials: [41, 42],
     };
 
+    const lenormandRec2: LenormandReadingRecord = {
+      id: 'l-2',
+      createdAt: '2026-12-28T14:02:00Z',
+      spreadId: 'line-3',
+      mode: 'auto',
+      cards: [
+        { slotIndex: 0, cardId: 1 },
+        { slotIndex: 1, cardId: 2 },
+        { slotIndex: 2, cardId: 3 },
+      ],
+      meta,
+    };
+
+    // 同时验证含旧 styleId 记录与无 styleId 新记录自动推断 deck
     saveReadingRecord(tarotRec);
     saveReadingRecord(tarotRec2);
     saveReadingRecord(lenormandRec);
+    saveReadingRecord(lenormandRec2);
 
     expect(listReadingRecords('tarot')).toHaveLength(2);
     expect(loadReadingRecord('tarot', 't-1')?.cards[0].cardId).toBe(19);
-    expect(listReadingRecords('lenormand')).toHaveLength(1);
+    expect(listReadingRecords('lenormand')).toHaveLength(2);
     expect(loadReadingRecord('lenormand', 'l-1')?.shuffleSerials).toEqual([41, 42]);
+    expect(loadReadingRecord('lenormand', 'l-2')?.spreadId).toBe('line-3');
 
     deleteReadingRecord('tarot', 't-1');
     expect(listReadingRecords('tarot').map((r) => r.id)).toEqual(['t-2']);

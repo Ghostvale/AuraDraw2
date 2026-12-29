@@ -1,137 +1,207 @@
-// 3D 垂直圆环滚筒纯函数物理引擎（零 Math.random / 零 DOM 强耦合）
+// 弧形扇面选牌带（Arched Coverflow Carousel）纯函数物理与几何引擎
+// 零 Math.random / 零 DOM 强耦合
 //
-// 角度约定：
-// - 第 i 张卡放在圆环 theta_i = i * (360 / cardCount) 度；
-// - 滚筒整体旋转 rotationDeg 时，第 i 张卡相对正前方屏幕中心（0°）的角度为：
-//   relDeg = shortestSignedAngleDeg(rotationDeg + theta_i)。
+// 坐标约定：
+// - 使用连续循环卡位 position ∈ [0, cardCount)，正方向向右滚动（下一张牌滑向正中）。
+// - 第 i 张卡相对屏幕正中（0）的有符号循环偏移为：
+//   relSlot = shortestCyclicDelta(i, position, cardCount) ∈ (-cardCount/2, cardCount/2]。
 
-export interface DrumPhysicsConfig {
+export interface CarouselPhysicsConfig {
   /** 粘性阻尼系数（1/s） */
   viscousDamping: number;
-  /** 库仑干摩擦恒定减速度（deg/s²） */
-  coulombFrictionDeg: number;
-  /** 最大角速度钳位（deg/s） */
-  maxAngularVelDeg: number;
-  /** 静摩擦自然刹停阈值（deg/s） */
-  stopThresholdDeg: number;
+  /** 库仑干摩擦恒定减速度（cards/s²） */
+  coulombFriction: number;
+  /** 最大滚动速度钳位（cards/s） */
+  maxVelocity: number;
+  /** 低于该速度进入平滑磁吸归中（cards/s） */
+  snapVelocityThreshold: number;
+  /** 磁吸弹簧刚度（1/s²） */
+  snapStiffness: number;
+  /** 磁吸临界阻尼系数（1/s） */
+  snapDamping: number;
+  /** 判定完全静止的位置误差阈值（cards） */
+  settlePosEpsilon: number;
+  /** 判定完全静止的速度误差阈值（cards/s） */
+  settleVelEpsilon: number;
 }
 
-export const DEFAULT_DRUM_PHYSICS_CONFIG: DrumPhysicsConfig = {
-  viscousDamping: 1.45,
-  coulombFrictionDeg: 42,
-  maxAngularVelDeg: 720,
-  stopThresholdDeg: 1.6,
+export const DEFAULT_CAROUSEL_PHYSICS_CONFIG: CarouselPhysicsConfig = {
+  viscousDamping: 3.2,
+  coulombFriction: 2.6,
+  maxVelocity: 26,
+  snapVelocityThreshold: 0.85,
+  snapStiffness: 36,
+  snapDamping: 11.5,
+  settlePosEpsilon: 0.004,
+  settleVelEpsilon: 0.02,
 };
 
-export interface DrumPhysicsState {
-  /** 当前滚筒角度（度），归一化于 [0, 360) */
-  rotationDeg: number;
-  /** 当前角速度（deg/s），正值向右滑/顺时针增角 */
-  angularVelDeg: number;
+export interface CarouselPhysicsState {
+  /** 当前连续循环卡位，归一化于 [0, cardCount) */
+  position: number;
+  /** 当前滚动速度（cards/s） */
+  velocity: number;
+  /** 磁吸目标整数卡位（惯性进入低速或点击侧牌时激活） */
+  snapTarget: number | null;
 }
 
-export interface DrumDragSample {
-  /** 采样时刻滚筒角度（deg） */
-  rotationDeg: number;
+export interface CarouselDragSample {
+  /** 采样时刻卡位 */
+  position: number;
   /** 高精度时间戳（ms） */
   timeMs: number;
 }
 
-export interface VisibleDrumCard {
+export interface VisibleCarouselCard {
   index: number;
-  relDeg: number;
+  relSlot: number;
   isCentered: boolean;
   zIndex: number;
   opacity: number;
+}
+
+export interface CarouselCardLayout {
+  xPx: number;
+  yPx: number;
+  rotateZDeg: number;
+  rotateYDeg: number;
+  scale: number;
+  opacity: number;
+  zIndex: number;
 }
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-/** 归一化角度至 [0, 360) */
-export function normalizeAngle(deg: number): number {
-  const m = deg % 360;
-  return m < 0 ? m + 360 : m === 0 ? 0 : m;
-}
-
-/** 有符号最短角差，范围 (-180, 180] */
-export function shortestSignedAngleDeg(deg: number): number {
-  let m = normalizeAngle(deg);
-  if (m > 180) m -= 360;
-  return m === 0 ? 0 : m;
+/** 将卡位归一化至 [0, cardCount) */
+export function normalizePosition(pos: number, cardCount: number): number {
+  if (cardCount <= 0) return 0;
+  const m = pos % cardCount;
+  return m < 0 ? m + cardCount : m === 0 ? 0 : m;
 }
 
 /**
- * 自适应 3D 滚筒半径（px），适配 14 / 22 / 36 / 78 张密度。
+ * 计算从 fromPos 指向 toPos 的有符号最短循环位移，范围 (-cardCount/2, cardCount/2]。
  */
-export function computeDrumRadius(cardCount: number, cardWidth: number): number {
-  const safeCount = Math.max(1, cardCount);
-  const safeWidth = Math.max(1, cardWidth);
-  const raw = (safeCount * safeWidth * 0.48) / (2 * Math.PI);
-  return clamp(raw, safeWidth * 2.1, safeWidth * 6.2);
+export function shortestCyclicDelta(
+  toPos: number,
+  fromPos: number,
+  cardCount: number
+): number {
+  if (cardCount <= 0) return 0;
+  let d = normalizePosition(toPos - fromPos, cardCount);
+  if (d > cardCount / 2) {
+    d -= cardCount;
+  }
+  return d === 0 ? 0 : d;
 }
 
-export function createInitialDrumPhysicsState(rotationDeg = 0): DrumPhysicsState {
+export function createInitialCarouselState(
+  position = 0,
+  cardCount = 1
+): CarouselPhysicsState {
   return {
-    rotationDeg: normalizeAngle(rotationDeg),
-    angularVelDeg: 0,
+    position: normalizePosition(position, Math.max(1, cardCount)),
+    velocity: 0,
+    snapTarget: null,
   };
 }
 
 /**
- * 推进单步 3D 滚筒角动力学（粘性 + 库仑干摩擦 + 自然刹停阈值 + 角度归一化）。
+ * 获取当前最接近屏幕正中（0）的整数卡位索引。
  */
-export function stepDrumPhysics(
-  state: DrumPhysicsState,
-  dtSec: number,
-  config: DrumPhysicsConfig = DEFAULT_DRUM_PHYSICS_CONFIG
-): DrumPhysicsState {
-  const dt = clamp(dtSec, 0, 0.05);
-  let angularVelDeg = clamp(
-    state.angularVelDeg,
-    -config.maxAngularVelDeg,
-    config.maxAngularVelDeg
-  );
+export function getCenteredCardIndex(cardCount: number, position: number): number {
+  if (cardCount <= 0) return -1;
+  if (cardCount === 1) return 0;
+  return Math.round(normalizePosition(position, cardCount)) % cardCount;
+}
 
-  if (dt <= 0 || angularVelDeg === 0) {
+/**
+ * 推进单步连续卡位物理（粘性 + 库仑干摩擦 + 低速平滑磁吸归中）。
+ */
+export function stepCarouselPhysics(
+  state: CarouselPhysicsState,
+  dtSec: number,
+  cardCount: number,
+  config: CarouselPhysicsConfig = DEFAULT_CAROUSEL_PHYSICS_CONFIG
+): CarouselPhysicsState {
+  if (cardCount <= 0) {
+    return { position: 0, velocity: 0, snapTarget: null };
+  }
+  if (cardCount === 1) {
+    return { position: 0, velocity: 0, snapTarget: null };
+  }
+
+  const dt = clamp(dtSec, 0, 0.05);
+  let position = normalizePosition(state.position, cardCount);
+  let velocity = clamp(state.velocity, -config.maxVelocity, config.maxVelocity);
+  let snapTarget = state.snapTarget;
+
+  if (dt <= 0) {
+    return { position, velocity, snapTarget };
+  }
+
+  // 若未指定磁吸目标但速度已低于阈值，则锁定最近整数卡位准备磁吸
+  if (snapTarget === null && Math.abs(velocity) < config.snapVelocityThreshold) {
+    const nearest = Math.round(position) % cardCount;
+    const dist = Math.abs(shortestCyclicDelta(nearest, position, cardCount));
+    if (dist <= config.settlePosEpsilon && Math.abs(velocity) <= config.settleVelEpsilon) {
+      return { position: normalizePosition(nearest, cardCount), velocity: 0, snapTarget: null };
+    }
+    snapTarget = nearest;
+  }
+
+  if (snapTarget !== null) {
+    const target = normalizePosition(Math.round(snapTarget), cardCount);
+    const error = shortestCyclicDelta(target, position, cardCount);
+    const accel = error * config.snapStiffness - velocity * config.snapDamping;
+    velocity = clamp(velocity + accel * dt, -config.maxVelocity, config.maxVelocity);
+    position = normalizePosition(position + velocity * dt, cardCount);
+
+    const nextError = shortestCyclicDelta(target, position, cardCount);
+    if (
+      Math.abs(nextError) <= config.settlePosEpsilon &&
+      Math.abs(velocity) <= config.settleVelEpsilon
+    ) {
+      return { position: target, velocity: 0, snapTarget: null };
+    }
+    return { position, velocity, snapTarget: target };
+  }
+
+  // 高速自由滑行阶段：粘性阻尼 + 库仑干摩擦
+  const sign = Math.sign(velocity);
+  const dragAccel = -velocity * config.viscousDamping - sign * config.coulombFriction;
+  let nextVel = velocity + dragAccel * dt;
+
+  // 防止干摩擦导致速度反向抖动
+  if (Math.sign(nextVel) !== sign || Math.abs(nextVel) < config.snapVelocityThreshold) {
+    nextVel = Math.sign(nextVel) !== sign ? 0 : nextVel;
+    const nextPos = normalizePosition(position + nextVel * dt, cardCount);
     return {
-      rotationDeg: normalizeAngle(state.rotationDeg),
-      angularVelDeg: Math.abs(angularVelDeg) < config.stopThresholdDeg ? 0 : angularVelDeg,
+      position: nextPos,
+      velocity: nextVel,
+      snapTarget: Math.round(nextPos) % cardCount,
     };
   }
 
-  const sign = Math.sign(angularVelDeg);
-  const dragAccel =
-    -angularVelDeg * config.viscousDamping - sign * config.coulombFrictionDeg;
-  let nextVel = angularVelDeg + dragAccel * dt;
-
-  // 防止干摩擦导致速度过零反向抖动
-  if (Math.sign(nextVel) !== sign || Math.abs(nextVel) < config.stopThresholdDeg) {
-    nextVel = 0;
-  } else {
-    nextVel = clamp(nextVel, -config.maxAngularVelDeg, config.maxAngularVelDeg);
-  }
-
-  const nextRotation = normalizeAngle(state.rotationDeg + nextVel * dt);
-
-  return {
-    rotationDeg: nextRotation,
-    angularVelDeg: nextVel,
-  };
+  nextVel = clamp(nextVel, -config.maxVelocity, config.maxVelocity);
+  const nextPos = normalizePosition(position + nextVel * dt, cardCount);
+  return { position: nextPos, velocity: nextVel, snapTarget: null };
 }
 
 /**
- * 基于释放前近 110ms 拖拽采样窗口估算角速度（deg/s），并钳位到最大角速度。
+ * 基于释放前近 110ms 拖拽采样窗口估算滚动速度（cards/s）。
  */
 export function computeReleaseVelocity(
-  samples: readonly DrumDragSample[],
+  samples: readonly CarouselDragSample[],
+  cardCount: number,
   nowMs?: number,
-  config: DrumPhysicsConfig = DEFAULT_DRUM_PHYSICS_CONFIG,
+  config: CarouselPhysicsConfig = DEFAULT_CAROUSEL_PHYSICS_CONFIG,
   windowMs = 110,
   pauseCutoffMs = 160
 ): number {
-  if (samples.length < 2) return 0;
+  if (cardCount <= 1 || samples.length < 2) return 0;
   const last = samples[samples.length - 1];
   const refNow = nowMs ?? last.timeMs;
   if (refNow - last.timeMs > pauseCutoffMs) return 0;
@@ -144,65 +214,82 @@ export function computeReleaseVelocity(
     startIdx = samples.length - 2;
   }
 
-  let totalDeltaDeg = 0;
+  let totalDelta = 0;
   for (let i = startIdx + 1; i < samples.length; i++) {
-    totalDeltaDeg += shortestSignedAngleDeg(
-      samples[i].rotationDeg - samples[i - 1].rotationDeg
+    totalDelta += shortestCyclicDelta(
+      samples[i].position,
+      samples[i - 1].position,
+      cardCount
     );
   }
 
   const dtSec = (last.timeMs - samples[startIdx].timeMs) / 1000;
   if (dtSec <= 0.004) return 0;
 
-  const rawVel = totalDeltaDeg / dtSec;
-  if (Math.abs(rawVel) < 8) return 0;
-  return clamp(rawVel, -config.maxAngularVelDeg, config.maxAngularVelDeg);
+  const rawVel = totalDelta / dtSec;
+  if (Math.abs(rawVel) < 0.2) return 0;
+  return clamp(rawVel, -config.maxVelocity, config.maxVelocity);
 }
 
 /**
- * 获取当前最接近屏幕正中（0°）的卡牌索引。
+ * 无 3D 穿插弧形扇面选牌带单卡布局公式（纯函数，保证居中卡完整无遮挡、邻牌自然展开）。
  */
-export function getCenteredCardIndex(cardCount: number, rotationDeg: number): number {
-  if (cardCount <= 0) return -1;
-  if (cardCount === 1) return 0;
-  const stepDeg = 360 / cardCount;
-  const targetSlot = normalizeAngle(-rotationDeg) / stepDeg;
-  return Math.round(targetSlot) % cardCount;
+export function computeCarouselCardLayout(
+  relSlot: number,
+  cardWidth: number
+): CarouselCardLayout {
+  const absD = Math.abs(relSlot);
+  const sign = relSlot === 0 ? 0 : Math.sign(relSlot);
+
+  const xPx =
+    sign * (Math.min(absD, 1) * 0.95 + Math.max(0, absD - 1) * 0.6) * cardWidth;
+  const yPx = Math.pow(Math.min(absD, 4.5), 1.6) * 8.5;
+  const rotateZDeg = sign * Math.min(absD * 3.6, 15);
+  const rotateYDeg = -sign * Math.min(absD * 6.5, 24);
+  const scale = Math.max(0.62, 1 - absD * 0.12 + Math.max(0, absD - 1) * 0.04);
+  const opacity =
+    absD > 4.6 ? 0 : Math.max(0.24, 1 - Math.max(0, absD - 1) * 0.22);
+  const zIndex = Math.round(200 - absD * 25);
+
+  return {
+    xPx: Number(xPx.toFixed(2)),
+    yPx: Number(yPx.toFixed(2)),
+    rotateZDeg: Number(rotateZDeg.toFixed(2)),
+    rotateYDeg: Number(rotateYDeg.toFixed(2)),
+    scale: Number(scale.toFixed(3)),
+    opacity: Number(opacity.toFixed(3)),
+    zIndex,
+  };
 }
 
 /**
- * 返回虚拟化可见窗口内的卡牌列表（正前方 ±halfWindow 张，最多 2*halfWindow + 1 项）。
+ * 返回虚拟化可见窗口内的卡牌列表（默认正中 ±5 张，最多 11 项 DOM）。
  */
-export function getVisibleDrumCards(
+export function getVisibleCarouselCards(
   cardCount: number,
-  rotationDeg: number,
-  halfWindow = 10
-): VisibleDrumCard[] {
+  position: number,
+  halfWindow = 5
+): VisibleCarouselCard[] {
   if (cardCount <= 0) return [];
   const safeHalf = Math.max(0, Math.floor(halfWindow));
-  const stepDeg = 360 / cardCount;
-  const centerIdx = getCenteredCardIndex(cardCount, rotationDeg);
+  const centerIdx = getCenteredCardIndex(cardCount, position);
   const visited = new Set<number>();
-  const result: VisibleDrumCard[] = [];
+  const result: VisibleCarouselCard[] = [];
 
   for (let offset = -safeHalf; offset <= safeHalf; offset++) {
     const index = ((centerIdx + offset) % cardCount + cardCount) % cardCount;
     if (visited.has(index)) continue;
     visited.add(index);
 
-    const relDeg = shortestSignedAngleDeg(rotationDeg + index * stepDeg);
-    const absRel = Math.abs(relDeg);
-    const normDist = safeHalf > 0 ? Math.min(1, Math.abs(offset) / (safeHalf + 1)) : 0;
-    // 越接近 0° 层级越高、越不透明
-    const zIndex = Math.round(100 - absRel * 0.5);
-    const opacity = absRel > 115 ? 0 : Number((1 - normDist * 0.58).toFixed(3));
+    const relSlot = shortestCyclicDelta(index, position, cardCount);
+    const layout = computeCarouselCardLayout(relSlot, 120);
 
     result.push({
       index,
-      relDeg,
+      relSlot,
       isCentered: index === centerIdx,
-      zIndex,
-      opacity,
+      zIndex: layout.zIndex,
+      opacity: layout.opacity,
     });
   }
 
@@ -210,30 +297,36 @@ export function getVisibleDrumCards(
 }
 
 /**
- * 统计滚筒从 prevDeg 转至 nextDeg 时，有多少张卡牌经过了正中 0°。
- * 同时兼容连续未归一化角度与归一化 [0, 360) 角度（单步大于 180° 时按最短方向展开）。
+ * 统计滚轮从 prevPos 滑至 nextPos 时，有多少张整数卡位经过了正中。
+ * 兼容跨 0 / cardCount 首尾循环边界的归一化位置（单步位移按最短循环方向展开）。
  */
 export function countCenterCrossings(
-  prevDeg: number,
-  nextDeg: number,
+  prevPos: number,
+  nextPos: number,
   cardCount: number
 ): number {
-  if (cardCount <= 0) return 0;
-  let delta = nextDeg - prevDeg;
+  if (cardCount <= 1) return 0;
+  let delta = nextPos - prevPos;
   if (Math.abs(delta) < 1e-6) return 0;
-  // 若传入的是 [0, 360) 归一化跨零点角度，展开至最短有符号位移
-  if (prevDeg >= 0 && prevDeg < 360 && nextDeg >= 0 && nextDeg < 360 && Math.abs(delta) > 180) {
-    delta = shortestSignedAngleDeg(delta);
-  }
-  const endDeg = prevDeg + delta;
-  const stepDeg = 360 / cardCount;
 
-  if (delta > 0) {
-    return Math.floor(endDeg / stepDeg) - Math.floor(prevDeg / stepDeg);
+  // 若传入归一化循环位置且跨过边界，按最短循环位移展开
+  if (
+    prevPos >= 0 &&
+    prevPos < cardCount &&
+    nextPos >= 0 &&
+    nextPos < cardCount &&
+    Math.abs(delta) > cardCount / 2
+  ) {
+    delta = shortestCyclicDelta(nextPos, prevPos, cardCount);
   }
-  return Math.ceil(prevDeg / stepDeg) - Math.ceil(endDeg / stepDeg);
+
+  const endPos = prevPos + delta;
+  if (delta > 0) {
+    return Math.floor(endPos + 0.5) - Math.floor(prevPos + 0.5);
+  }
+  return Math.ceil(prevPos - 0.5) - Math.ceil(endPos - 0.5);
 }
 
-export function isDrumSettled(state: DrumPhysicsState): boolean {
-  return state.angularVelDeg === 0;
+export function isCarouselSettled(state: CarouselPhysicsState): boolean {
+  return state.velocity === 0 && state.snapTarget === null;
 }

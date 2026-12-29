@@ -2,18 +2,6 @@ import type { SignedMeta } from './randomSigned';
 
 export type DivinationDeckId = 'tarot' | 'lenormand';
 
-export type TarotStyleId =
-  | 'rws-1909'
-  | 'celestial-gold'
-  | 'marseille-1760'
-  | 'thoth-rosy';
-
-export type LenormandStyleId =
-  | 'blue-owl'
-  | 'red-owl'
-  | 'dondorf-1880'
-  | 'gilded-reverie';
-
 export type TarotSuit = 'major' | 'wands' | 'cups' | 'swords' | 'pentacles';
 
 export type TarotArcana = 'major' | 'minor';
@@ -110,16 +98,6 @@ export interface LenormandSpreadDef {
   boardAspect: string;
 }
 
-export interface DeckStyleDef<T extends string = string> {
-  id: T;
-  name: string;
-  era: string;
-  origin: string;
-  frontDesc: string;
-  backDesc: string;
-  swatchColors: [string, string, string];
-}
-
 export interface DeckIntroDef {
   title: string;
   subtitle: string;
@@ -209,7 +187,8 @@ export interface TarotReadingRecord {
   id: string;
   createdAt: string;
   spreadId: TarotSpreadId;
-  styleId: TarotStyleId;
+  /** @deprecated 兼容历史 sessionStorage 旧记录；新记录不再写入 */
+  styleId?: string;
   mode: 'auto' | 'manual';
   deckScope?: TarotDeckScope;
   allowReversed?: boolean;
@@ -222,7 +201,8 @@ export interface LenormandReadingRecord {
   id: string;
   createdAt: string;
   spreadId: LenormandSpreadId;
-  styleId: LenormandStyleId;
+  /** @deprecated 兼容历史 sessionStorage 旧记录；新记录不再写入 */
+  styleId?: string;
   mode: 'auto' | 'manual';
   cards: DrawnLenormandCard[];
   meta: SignedMeta;
