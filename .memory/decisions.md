@@ -102,3 +102,13 @@
   2. **画家算法弧形扇面选牌**：放弃将全副牌绕窄圆周排布的 `preserve-3d` 圆柱，改用连续循环卡位物理与 `±5` 虚拟窗口 2D/透视混合弧形扇面（居中牌 100% 露出、邻牌间距 `0.95 × cardWidth`），以 `useLayoutEffect` 同步写入 transform 防边卡首帧闪现，轻触刹停自动磁吸归中。
   3. **紧凑设置与共享弹窗**：统一由 `DivinationSpreadSheet` 承载牌阵选择（含几何居中 `MiniSpreadDiagram`）与体系简介双 Tab，收窄顶部摘要条让首屏直达抽牌舞台；`SpreadBoard` 二择一顶角槽位标签置顶避让角标，消除压牌。
 - **影响范围**：`public/images/divination/**`、`public/_headers`、`src/data/{tarot,lenormand}DeckMeta.ts`、`src/components/divination/*`、`src/utils/{cardDrumPhysics,divinationCards,divinationTypes}.ts`、`src/styles/skins.css`、`scripts/validate-divination-cards.mjs`、`src/utils/__tests__/{cardDrumPhysics,divinationCards}.test.ts`。
+
+## ADR-010: 可控系统熵降级策略（非主动切换 + 本地测试默认降级）与非主页文案收束
+- **日期**：2026-12-29
+- **背景**：线上 RANDOM.ORG 上游或边缘网络偶发不可用时，若完全阻断会影响部分场景体验；本地 `pnpm dev` 测试时每次配置 `RANDOM_ORG_API_KEY` 与代理也增加调试门槛。同时，原先非主页过多重复解释大气噪声/RANDOM.ORG 原理，喧宾夺主。
+- **结论**：
+  1. **受控系统熵降级**：仅允许在 `src/utils/randomSigned.ts` 中使用无偏拒绝采样的 Web Crypto `crypto.getRandomValues()`（`Math.random()` 仍 100% 禁用）作为大气随机数的降级兜底，支持整数与多序列抽样；
+  2. **明确的「同意降级」语义**：在全局设置提供「允许在大气随机数不可用时，使用系统熵降级」开关（`localStorage: auradraw-allow-entropy-fallback`）。生产环境默认关闭，开启后仍始终优先请求大气随机数，仅在请求失败时降级，绝非主动切换；本地开发模式（`import.meta.env.DEV` 且非单测、未设 `VITE_USE_LIVE_RANDOM=1`）默认开启并直接走系统熵以便零依赖测试；
+  3. **三态透明标识**：降级结果标记 `source: 'system-entropy'`、`signature: ''` 与 `fallbackReason`，在 `SignatureCard`、热敏/大字打票与 PNG 导出中清晰区分「大气随机」「系统熵降级」「手动自选」，绝不伪造签名；
+  4. **文案收束**：大气随机数概念与签名原理详述保留在 `HomePage`，其余页面仅以「大气随机数」带过，聚焦各自页面功能描述。
+- **影响范围**：`src/utils/randomSigned.ts`、`src/theme/ThemeContext.tsx`、`src/components/{SettingsSheet,SignatureCard,NavBar,TicketPrinterModal,FullscreenTicketView}.tsx`、`src/utils/ticketCanvas.ts`、`src/pages/{HomePage,RandomPage,LotteryPage}.tsx`、`src/components/{games,divination}/*`、`AGENTS.md`。

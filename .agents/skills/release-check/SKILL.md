@@ -12,7 +12,7 @@ description: >-
 在完成面向用户或运行时的功能迭代、Bug 修复准备提交或发布前，按顺序执行以下核查：
 
 ## 1. 红线合规快速扫描
-- 确认 `src/` 中没有使用 `Math.random()` 或 `crypto.getRandomValues()` 决定任何抽签、摇奖、游戏或占卜结果。
+- 确认 `src/` 中没有使用 `Math.random()` 决定任何抽签、摇奖、游戏或占卜结果；确认 `crypto.getRandomValues()` 仅存在于 `src/utils/randomSigned.ts` 的受控系统熵降级路径（ADR-010）。
 - 确认主交互路径没有新增 `React.lazy`（ADR-006，iOS 主屏 PWA 卡死）。
 - 确认 `public/_headers` 保持 `/` 与 `/index.html` 的 `no-store` 防白屏策略（ADR-003）。
 - 确认未泄露 `RANDOM_ORG_API_KEY` 明文、未手动改动 `dist/`。

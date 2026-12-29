@@ -20,7 +20,7 @@
 - `functions/api/random.js` & `dev/proxy.mjs`：线上/本地同源代理（改代理规则另见 `functions/AGENTS.md`）。
 - **严禁事项**：
   - 严禁将 `RANDOM_ORG_API_KEY` 写入代码、配置、日志或提交到 Git。
-  - 严禁使用 `Math.random()` 或 `crypto.getRandomValues()` 决定任何抽签、摇奖、骰子、硬币、转盘、洗牌、手指决胜或占卜结果；签名结果必须 100% 来自 RANDOM.ORG Signed API。无签名「自选」仅限体彩手选及 3D 物理手动摇骰/手动转盘/手动掷筊（保持确定性初始姿态，使用 `SignatureCard` 无 `meta` 模式）。
+  - 严禁使用 `Math.random()` 决定任何抽签、摇奖、骰子、硬币、转盘、洗牌、手指决胜或占卜结果；`crypto.getRandomValues()` **仅限** `src/utils/randomSigned.ts` 中经用户设置同意的系统熵降级路径（`source: 'system-entropy'`，本地 `pnpm dev` 默认开启降级方便测试，生产环境默认关闭且仅在大气随机数不可用时兜底，绝不伪造签名，见 ADR-010）。无签名「自选」仅限体彩手选及 3D 物理手动摇骰/手动转盘/手动掷筊（保持确定性初始姿态，使用 `SignatureCard` 无 `meta` 模式）。
   - 严禁在主交互路径引入 `React.lazy`（iOS 主屏独立 `WKWebView` 挂起卡死，见 ADR-006）；严禁破坏 `public/_headers` 对 `/` 与 `/index.html` 的 `no-store` 防白屏策略（见 ADR-003）。
   - 严禁手动修改 `dist/` 或 `node_modules/`。
   - 修改 `functions/api/random.js` 或 `src/utils/randomSigned.ts` 响应/错误协议时，须同步核对 `dev/proxy.mjs`。

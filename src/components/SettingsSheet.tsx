@@ -1,8 +1,9 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, ExternalLink, Moon, Palette, ShieldCheck, Sun, Volume2, VolumeX, X } from 'lucide-react';
+import { Check, Cpu, ExternalLink, Moon, Palette, ShieldCheck, Sun, Volume2, VolumeX, X } from 'lucide-react';
 import { SKIN_LIST } from '../theme/skins';
 import { useTheme } from '../theme/ThemeContext';
+import { isLocalDevFallbackDefault } from '../utils/randomSigned';
 import { playClick } from '../utils/sound';
 
 interface SettingsSheetProps {
@@ -11,7 +12,17 @@ interface SettingsSheetProps {
 }
 
 export const SettingsSheet: React.FC<SettingsSheetProps> = ({ open, onClose }) => {
-  const { skin, setSkin, mode, setMode, soundEnabled, setSoundEnabled } = useTheme();
+  const {
+    skin,
+    setSkin,
+    mode,
+    setMode,
+    soundEnabled,
+    setSoundEnabled,
+    allowEntropyFallback,
+    setAllowEntropyFallback,
+  } = useTheme();
+  const isLocalDev = isLocalDevFallbackDefault();
 
   return (
     <AnimatePresence>
@@ -164,7 +175,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({ open, onClose }) =
             </div>
 
             {/* Section 3: Procedural Sound Effects */}
-            <div className="p-3.5 skin-well flex items-center justify-between gap-3 mb-5">
+            <div className="p-3.5 skin-well flex items-center justify-between gap-3 mb-3.5">
               <div className="flex items-center gap-2.5">
                 {soundEnabled ? (
                   <Volume2 className="w-5 h-5 shrink-0" style={{ color: 'var(--accent)' }} />
@@ -185,26 +196,74 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({ open, onClose }) =
                   setSoundEnabled(next);
                   if (next) setTimeout(() => playClick(860), 15);
                 }}
-                className={soundEnabled ? 'skin-btn-primary px-3 py-1.5 text-xs' : 'skin-btn-ghost px-3 py-1.5 text-xs'}
+                className={soundEnabled ? 'skin-btn-primary px-3 py-1.5 text-xs shrink-0' : 'skin-btn-ghost px-3 py-1.5 text-xs shrink-0'}
               >
                 {soundEnabled ? '已开启' : '已静音'}
               </button>
             </div>
 
-            {/* Section 4: RANDOM.ORG Verification Info */}
+            {/* Section 4: System-Entropy Fallback Consent */}
+            <div className="p-3.5 skin-well space-y-2.5 mb-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <Cpu
+                    className="w-5 h-5 shrink-0 mt-0.5"
+                    style={{ color: allowEntropyFallback ? 'var(--warning)' : 'var(--fg-muted)' }}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">
+                      允许在大气随机数不可用时，使用系统熵降级
+                    </div>
+                    <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--fg-muted)' }}>
+                      此选项仅代表您<strong>同意兜底降级</strong>，并非主动切换随机源。正常情况下始终优先使用大气随机数；仅当服务不可用时才降级为本机系统熵（Web Crypto，无数字签名）。
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-pressed={allowEntropyFallback}
+                  onClick={() => {
+                    playClick(720);
+                    setAllowEntropyFallback(!allowEntropyFallback);
+                  }}
+                  className={
+                    allowEntropyFallback
+                      ? 'skin-btn-primary px-3 py-1.5 text-xs shrink-0'
+                      : 'skin-btn-ghost px-3 py-1.5 text-xs shrink-0'
+                  }
+                >
+                  {allowEntropyFallback ? '同意降级' : '不允许'}
+                </button>
+              </div>
+              {isLocalDev && (
+                <div
+                  className="text-[11px] px-2.5 py-1.5"
+                  style={{
+                    background: 'color-mix(in srgb, var(--warning) 12%, var(--bg-card))',
+                    color: 'var(--fg-secondary)',
+                    borderRadius: 'var(--radius-control)',
+                    border: '1px solid color-mix(in srgb, var(--warning) 35%, transparent)',
+                  }}
+                >
+                  当前为本地测试环境：同意降级时默认直接使用系统熵；如需联调线上大气随机数，请关闭此项或配置代理。
+                </div>
+              )}
+            </div>
+
+            {/* Section 5: Compact Verification Link */}
             <div
-              className="p-3.5 flex items-start justify-between gap-3 text-xs"
+              className="p-3 flex items-center justify-between gap-3 text-xs"
               style={{
                 background: 'var(--bg-well)',
                 borderRadius: 'var(--radius-control)',
                 border: '1px dashed var(--border-strong)',
               }}
             >
-              <div className="flex items-start gap-2">
-                <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--success)' }} />
-                <div style={{ color: 'var(--fg-secondary)' }}>
-                  全站随机结果 100% 源自 <strong>RANDOM.ORG Signed API v4</strong>，您可在任意结果卡片复制完整验签载荷前往官方公钥工具核验。
-                </div>
+              <div className="flex items-center gap-2 min-w-0">
+                <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--success)' }} />
+                <span className="truncate" style={{ color: 'var(--fg-secondary)' }}>
+                  大气随机数结果均可在卡片展开验签详情。
+                </span>
               </div>
               <a
                 href="https://api.random.org/signatures/form"

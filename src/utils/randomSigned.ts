@@ -1,11 +1,17 @@
-// RANDOM.ORG Signed API (Release 4) 同源代理客户端与全站真随机纯逻辑
-// 严禁在此文件或任何业务组件中使用 Math.random / crypto.getRandomValues 决定随机结果。
+// RANDOM.ORG Signed API (Release 4) 同源代理客户端、系统熵降级引擎与全站随机纯逻辑
+// 严禁使用 Math.random() 决定任何随机结果；crypto.getRandomValues() 仅限本文件受控的系统熵降级路径。
 
 const API_ENDPOINT = '/api/random';
 const REQUEST_TIMEOUT_MS = 25_000;
 const FRONTEND_RETRY_DELAY_MS = 600;
 
+export type RandomSource = 'atmospheric' | 'system-entropy';
+
 export interface SignedMeta {
+  /** 随机源类型；缺省视为历史大气随机数记录 */
+  source?: RandomSource;
+  /** 触发系统熵降级的原因说明 */
+  fallbackReason?: string;
   method: string;
   completionTime: string;
   localTime: string;
@@ -18,6 +24,36 @@ export interface SignedMeta {
   requestsLeft: number;
   advisoryDelay: number;
   rawRandom: Record<string, unknown>;
+}
+
+const viteEnv = (import.meta as { env?: { DEV?: boolean; MODE?: string; VITE_USE_LIVE_RANDOM?: string } }).env;
+const DEFAULT_LOCAL_DEV_FALLBACK = Boolean(
+  viteEnv?.DEV && viteEnv?.MODE !== 'test' && viteEnv?.VITE_USE_LIVE_RANDOM !== '1'
+);
+
+let entropyFallbackAllowed = DEFAULT_LOCAL_DEV_FALLBACK;
+let localDevPreferFallback = DEFAULT_LOCAL_DEV_FALLBACK;
+let fallbackSerialCounter = 1;
+
+export function isLocalDevFallbackDefault(): boolean {
+  return DEFAULT_LOCAL_DEV_FALLBACK;
+}
+
+export function isEntropyFallbackEnabled(): boolean {
+  return entropyFallbackAllowed;
+}
+
+export function setEntropyFallbackEnabled(enabled: boolean): void {
+  entropyFallbackAllowed = Boolean(enabled);
+}
+
+/** 仅供单测覆盖本地开发直连降级行为 */
+export function setLocalDevPreferFallback(prefer: boolean): void {
+  localDevPreferFallback = Boolean(prefer);
+}
+
+export function isSystemEntropyMeta(meta?: SignedMeta | null): boolean {
+  return meta?.source === 'system-entropy';
 }
 
 export interface SignedIntegersResponse extends SignedMeta {
@@ -257,6 +293,7 @@ async function postInvoke<D>(method: string, params: Record<string, unknown>): P
 
 function toSignedMeta<D>(result: SignedRpcResult<D>): SignedMeta {
   return {
+    source: 'atmospheric',
     method: result.random.method,
     completionTime: result.random.completionTime,
     localTime: formatCompletionTime(result.random.completionTime),
@@ -270,6 +307,128 @@ function toSignedMeta<D>(result: SignedRpcResult<D>): SignedMeta {
     advisoryDelay: result.advisoryDelay,
     rawRandom: result.random as Record<string, unknown>,
   };
+}
+
+// ==========================================
+// 0. 无偏系统熵降级生成器（Web Crypto CSPRNG）
+// ==========================================
+
+function randomSystemInt(min: number, max: number): number {
+  const span = max - min + 1;
+  if (span <= 1) return min;
+  const cryptoObj = globalThis.crypto;
+  if (!cryptoObj || typeof cryptoObj.getRandomValues !== 'function') {
+    throw new Error('当前环境不支持系统熵随机数（Web Crypto 不可用）。');
+  }
+  const limit = Math.floor(0x1_0000_0000 / span) * span;
+  const buf = new Uint32Array(1);
+  let value = 0;
+  do {
+    cryptoObj.getRandomValues(buf);
+    value = buf[0];
+  } while (value >= limit);
+  return min + (value % span);
+}
+
+export function sampleSystemIntegers(
+  n: number,
+  min: number,
+  max: number,
+  replacement = true
+): number[] {
+  validateIntegers(n, min, max);
+  replacementCheck(n, min, max, replacement);
+
+  if (replacement) {
+    const out: number[] = [];
+    for (let i = 0; i < n; i++) {
+      out.push(randomSystemInt(min, max));
+    }
+    return out;
+  }
+
+  const span = max - min + 1;
+  if (span <= n * 4) {
+    const pool = new Array<number>(span);
+    for (let i = 0; i < span; i++) pool[i] = min + i;
+    for (let i = 0; i < n; i++) {
+      const pickIdx = randomSystemInt(i, span - 1);
+      const tmp = pool[i];
+      pool[i] = pool[pickIdx];
+      pool[pickIdx] = tmp;
+    }
+    return pool.slice(0, n);
+  }
+
+  const picked = new Set<number>();
+  while (picked.size < n) {
+    picked.add(randomSystemInt(min, max));
+  }
+  return Array.from(picked);
+}
+
+function resolveSequenceArg<T>(arg: T | T[], index: number, n: number, name: string): T {
+  if (Array.isArray(arg)) {
+    if (arg.length !== n) {
+      throw new Error(`参数 ${name} 数组长度 (${arg.length}) 必须等于序列数量 n (${n})。`);
+    }
+    return arg[index];
+  }
+  return arg;
+}
+
+export function sampleSystemIntegerSequences(
+  n: number,
+  length: number | number[],
+  min: number | number[],
+  max: number | number[],
+  replacement?: boolean | boolean[]
+): number[][] {
+  validateSequences(n);
+  const rows: number[][] = [];
+  for (let i = 0; i < n; i++) {
+    const rowLen = resolveSequenceArg(length, i, n, 'length');
+    const rowMin = resolveSequenceArg(min, i, n, 'min');
+    const rowMax = resolveSequenceArg(max, i, n, 'max');
+    const rowRep =
+      replacement === undefined ? true : resolveSequenceArg(replacement, i, n, 'replacement');
+    rows.push(sampleSystemIntegers(rowLen, rowMin, rowMax, rowRep));
+  }
+  return rows;
+}
+
+function buildSystemEntropyMeta<D>(method: string, data: D, fallbackReason: string): SignedMeta {
+  const now = new Date();
+  const completionTime = now.toISOString();
+  const serialNumber = fallbackSerialCounter++;
+  return {
+    source: 'system-entropy',
+    fallbackReason,
+    method,
+    completionTime,
+    localTime: formatLocalTime(now),
+    serialNumber,
+    hashedApiKey: '',
+    signature: '',
+    cost: 0,
+    bitsUsed: 0,
+    bitsLeft: 0,
+    requestsLeft: 0,
+    advisoryDelay: 0,
+    rawRandom: {
+      source: 'system-entropy',
+      method,
+      data,
+      completionTime,
+      fallbackReason,
+    },
+  };
+}
+
+function attachFallbackHint(err: unknown): Error {
+  const base = err instanceof Error ? err.message : String(err);
+  if (base.includes('系统熵降级')) return err instanceof Error ? err : new Error(base);
+  return new Error(`${base} 如需备用方案，可在设置中同意「大气随机数不可用时使用系统熵降级」。`);
 }
 
 // ==========================================
@@ -310,18 +469,38 @@ export async function generateSignedIntegers(
   validateIntegers(n, min, max);
   replacementCheck(n, min, max, replacement);
 
-  const result = await postInvoke<number[]>('generateSignedIntegers', {
-    n,
-    min,
-    max,
-    replacement,
-    base: 10,
-  });
+  if (localDevPreferFallback && entropyFallbackAllowed) {
+    const data = sampleSystemIntegers(n, min, max, replacement);
+    return {
+      ...buildSystemEntropyMeta('generateSignedIntegers', data, '本地测试模式默认使用系统熵降级'),
+      data,
+    };
+  }
 
-  return {
-    ...toSignedMeta(result),
-    data: result.random.data.map((v) => Number(v)),
-  };
+  try {
+    const result = await postInvoke<number[]>('generateSignedIntegers', {
+      n,
+      min,
+      max,
+      replacement,
+      base: 10,
+    });
+
+    return {
+      ...toSignedMeta(result),
+      data: result.random.data.map((v) => Number(v)),
+    };
+  } catch (err) {
+    if (!entropyFallbackAllowed) {
+      throw attachFallbackHint(err);
+    }
+    const reason = err instanceof Error ? err.message : String(err);
+    const data = sampleSystemIntegers(n, min, max, replacement);
+    return {
+      ...buildSystemEntropyMeta('generateSignedIntegers', data, reason),
+      data,
+    };
+  }
 }
 
 export async function generateSignedInteger(min: number, max: number): Promise<SignedIntegersResponse> {
@@ -346,15 +525,41 @@ export async function generateSignedIntegerSequences(
   replacement?: boolean | boolean[]
 ): Promise<SignedSequencesResponse> {
   validateSequences(n);
+
+  if (localDevPreferFallback && entropyFallbackAllowed) {
+    const data = sampleSystemIntegerSequences(n, length, min, max, replacement);
+    return {
+      ...buildSystemEntropyMeta(
+        'generateSignedIntegerSequences',
+        data,
+        '本地测试模式默认使用系统熵降级'
+      ),
+      data,
+    };
+  }
+
   const params: Record<string, unknown> = { n, length, min, max };
   if (replacement !== undefined) {
     params.replacement = replacement;
   }
-  const result = await postInvoke<number[][]>('generateSignedIntegerSequences', params);
-  return {
-    ...toSignedMeta(result),
-    data: result.random.data.map((row) => row.map((v) => Number(v))),
-  };
+
+  try {
+    const result = await postInvoke<number[][]>('generateSignedIntegerSequences', params);
+    return {
+      ...toSignedMeta(result),
+      data: result.random.data.map((row) => row.map((v) => Number(v))),
+    };
+  } catch (err) {
+    if (!entropyFallbackAllowed) {
+      throw attachFallbackHint(err);
+    }
+    const reason = err instanceof Error ? err.message : String(err);
+    const data = sampleSystemIntegerSequences(n, length, min, max, replacement);
+    return {
+      ...buildSystemEntropyMeta('generateSignedIntegerSequences', data, reason),
+      data,
+    };
+  }
 }
 
 /** 超级大乐透单注：n=2，前区 5 个 1–35 不重复 + 后区 2 个 1–12 不重复 */
@@ -401,6 +606,8 @@ export interface TicketEntry {
   front: number[];
   back: number[];
   manual: boolean;
+  /** 是否由系统熵降级生成（无大气随机数字签名） */
+  fallback?: boolean;
   seqNumber?: number;
   serialNumber?: number;
   completionTime?: string;
@@ -461,11 +668,61 @@ export function formatTicketNumber(n: number, kind: LotteryKind): string {
   return kind === 'lotto' ? String(n).padStart(2, '0') : String(n);
 }
 
+export interface TicketSourceSummary {
+  atmosphericCount: number;
+  fallbackCount: number;
+  manualCount: number;
+  summaryText: string;
+  stampText: string;
+  footerTag: string;
+}
+
+export function summarizeTicketSources(entries: readonly TicketEntry[]): TicketSourceSummary {
+  let atmosphericCount = 0;
+  let fallbackCount = 0;
+  let manualCount = 0;
+  for (const e of entries) {
+    if (e.manual) manualCount++;
+    else if (e.fallback) fallbackCount++;
+    else atmosphericCount++;
+  }
+  const parts: string[] = [];
+  if (atmosphericCount > 0 || fallbackCount === 0) parts.push(`大气随机 ${atmosphericCount} 注`);
+  if (fallbackCount > 0) parts.push(`系统熵降级 ${fallbackCount} 注`);
+  parts.push(`自选 ${manualCount} 注`);
+
+  let stampText = '自选纪念票';
+  let footerTag = 'MANUAL SELF-PICK TICKET';
+  if (atmosphericCount > 0 && fallbackCount === 0) {
+    stampText = '大气随机票';
+    footerTag = 'ATMOSPHERIC RANDOM';
+  } else if (fallbackCount > 0 && atmosphericCount === 0) {
+    stampText = '系统熵降级';
+    footerTag = 'SYSTEM ENTROPY FALLBACK';
+  } else if (atmosphericCount > 0 && fallbackCount > 0) {
+    stampText = '混合来源票';
+    footerTag = 'ATMOSPHERIC + SYSTEM ENTROPY';
+  }
+
+  return {
+    atmosphericCount,
+    fallbackCount,
+    manualCount,
+    summaryText: parts.join(' · '),
+    stampText,
+    footerTag,
+  };
+}
+
 export function formatTicketPageText(page: TicketPage): string {
   const fmt = (nums: number[]) => nums.map((n) => formatTicketNumber(n, page.kind)).join(' ');
   const lines = [`${lotteryKindTitle(page.kind)}（共 ${page.entries.length} 注）`];
   page.entries.forEach((e, idx) => {
-    const tag = e.manual ? '手动自选' : `真随机#${e.serialNumber ?? e.seqNumber ?? idx + 1}`;
+    const tag = e.manual
+      ? '手动自选'
+      : e.fallback
+        ? '系统熵降级'
+        : `大气随机#${e.serialNumber ?? e.seqNumber ?? idx + 1}`;
     const numIdx = String(idx + 1).padStart(2, '0');
     lines.push(`${numIdx}. ${fmt(e.front)} + ${fmt(e.back)} [${tag}]`);
   });

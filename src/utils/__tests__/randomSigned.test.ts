@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   applyCardOrder,
   buildFingerJumpSteps,
@@ -12,11 +12,19 @@ import {
   formatLocalTime,
   formatTicketPageText,
   formatWeightPercent,
+  generateSignedIntegerSequences,
+  generateSignedIntegers,
   groupTicketPages,
+  isSystemEntropyMeta,
   lottoBalls,
   parseSignedRpcResponse,
   pickWeightedOption,
   qixingBalls,
+  sampleSystemIntegerSequences,
+  sampleSystemIntegers,
+  setEntropyFallbackEnabled,
+  setLocalDevPreferFallback,
+  summarizeTicketSources,
   validateCustomLotto,
   validateCustomQixing,
   validateIntegers,
@@ -221,5 +229,126 @@ describe('Games pure logic (Dice, Coin, Weighted Wheel, Card Shuffle, Finger Jum
     expect(steps.length).toBeGreaterThanOrEqual(8);
     expect(steps[steps.length - 1].fingerIndex).toBe(2);
     expect(steps[steps.length - 1].delayMs).toBeGreaterThan(steps[0].delayMs);
+  });
+});
+
+describe('System-entropy fallback engine & consent policy', () => {
+  afterEach(() => {
+    setEntropyFallbackEnabled(false);
+    setLocalDevPreferFallback(false);
+    vi.restoreAllMocks();
+  });
+
+  it('samples unbiased integers & sequences within bounds (dense shuffle and sparse range)', () => {
+    const deck = sampleSystemIntegers(78, 0, 77, false);
+    expect(deck).toHaveLength(78);
+    expect(new Set(deck).size).toBe(78);
+    expect(Math.min(...deck)).toBe(0);
+    expect(Math.max(...deck)).toBe(77);
+
+    const sparse = sampleSystemIntegers(5, -1_000_000_000, 1_000_000_000, false);
+    expect(sparse).toHaveLength(5);
+    expect(new Set(sparse).size).toBe(5);
+    expect(sparse.every((v) => v >= -1_000_000_000 && v <= 1_000_000_000)).toBe(true);
+
+    const lottoSeq = sampleSystemIntegerSequences(2, [5, 2], [1, 1], [35, 12], [false, false]);
+    expect(lottoSeq).toHaveLength(2);
+    expect(lottoSeq[0]).toHaveLength(5);
+    expect(new Set(lottoSeq[0]).size).toBe(5);
+    expect(lottoSeq[1]).toHaveLength(2);
+    expect(new Set(lottoSeq[1]).size).toBe(2);
+    expect(() => sampleSystemIntegerSequences(2, [5], [1, 1], [35, 12])).toThrow();
+  });
+
+  it('throws with settings hint when atmospheric API fails and fallback consent is disabled', async () => {
+    setEntropyFallbackEnabled(false);
+    setLocalDevPreferFallback(false);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(() =>
+        Promise.resolve(new Response(JSON.stringify({ error: 'upstream down' }), { status: 502 }))
+      )
+    );
+
+    await expect(generateSignedIntegers(1, 1, 10)).rejects.toThrow(/系统熵降级/);
+  });
+
+  it('prioritizes atmospheric randomness even when fallback consent is enabled in production', async () => {
+    setEntropyFallbackEnabled(true);
+    setLocalDevPreferFallback(false);
+    const rpcOk = JSON.stringify({
+      jsonrpc: '2.0',
+      result: {
+        random: {
+          method: 'generateSignedIntegers',
+          hashedApiKey: 'hash==',
+          data: [42],
+          completionTime: '2026-12-29 12:00:00Z',
+          serialNumber: 9001,
+        },
+        signature: 'realSig==',
+        cost: 0,
+        bitsUsed: 7,
+        bitsLeft: 1000,
+        requestsLeft: 100,
+        advisoryDelay: 0,
+      },
+      id: 1,
+    });
+    const fetchMock = vi.fn().mockResolvedValue(new Response(rpcOk, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const resp = await generateSignedIntegers(1, 1, 100);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(resp.data).toEqual([42]);
+    expect(isSystemEntropyMeta(resp)).toBe(false);
+    expect(resp.signature).toBe('realSig==');
+  });
+
+  it('falls back to system entropy when atmospheric API fails and user consented', async () => {
+    setEntropyFallbackEnabled(true);
+    setLocalDevPreferFallback(false);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ error: 'server not configured' }), { status: 500 })
+        )
+      )
+    );
+
+    const resp = await generateSignedIntegerSequences(2, [5, 2], [1, 1], [35, 12], [false, false]);
+    expect(isSystemEntropyMeta(resp)).toBe(true);
+    expect(resp.signature).toBe('');
+    expect(resp.fallbackReason).toContain('server not configured');
+    expect(resp.data[0]).toHaveLength(5);
+    expect(resp.data[1]).toHaveLength(2);
+  });
+
+  it('uses system entropy directly in local dev default mode without calling fetch', async () => {
+    setEntropyFallbackEnabled(true);
+    setLocalDevPreferFallback(true);
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const resp = await generateSignedIntegers(3, 1, 6, true);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(isSystemEntropyMeta(resp)).toBe(true);
+    expect(resp.fallbackReason).toContain('本地测试');
+    expect(resp.data).toHaveLength(3);
+    expect(resp.data.every((n) => n >= 1 && n <= 6)).toBe(true);
+  });
+
+  it('summarizes ticket sources cleanly across atmospheric, fallback, and manual entries', () => {
+    const entries: TicketEntry[] = [
+      { id: 'f1', kind: 'lotto', front: [1, 2, 3, 4, 5], back: [1, 2], manual: false, fallback: true },
+      { id: 'm1', kind: 'lotto', front: [6, 7, 8, 9, 10], back: [3, 4], manual: true },
+    ];
+    const summary = summarizeTicketSources(entries);
+    expect(summary.atmosphericCount).toBe(0);
+    expect(summary.fallbackCount).toBe(1);
+    expect(summary.manualCount).toBe(1);
+    expect(summary.stampText).toBe('系统熵降级');
+    expect(formatTicketPageText({ kind: 'lotto', entries })).toContain('[系统熵降级]');
   });
 });

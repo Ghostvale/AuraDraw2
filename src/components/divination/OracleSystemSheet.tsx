@@ -224,7 +224,7 @@ export const OracleSystemSheet: React.FC<OracleSystemSheetProps> = ({
                       className="text-xs font-mono-num px-2 py-0.5 skin-well"
                       style={{ color: 'var(--fg-muted)' }}
                     >
-                      共 {previewMeta.totalLots} 签 · RANDOM.ORG 真随机
+                      共 {previewMeta.totalLots} 签 · 大气随机数
                     </span>
                     {isAlreadySelected && (
                       <span className="skin-badge text-[11px] font-bold px-2 py-0.5">

@@ -37,7 +37,7 @@ description: >-
 3. **Worker Brief 必含上下文**（Swarm worker 不会自动挂载全局插件规则与 MCP）：
    - 明确该角色拥有的文件边界与「完成定义（Definition of Done）」；
    - 注明遵循 `ponytail`（默认 `full`）最小完整改动原则，多文件读取优先并行 `read_file`；
-   - 注明项目硬红线：严禁 `Math.random()` / `crypto.getRandomValues()` 决定随机结果、无签名「自选」仅限体彩手选与 3D 物理手动摇骰/转盘/掷筊、严禁泄露 `RANDOM_ORG_API_KEY`、修改 `/api/random` 须同步 `dev/proxy.mjs`、严禁在主交互路径引入 `React.lazy`（iOS PWA 卡死，见 ADR-006）。
+   - 注明项目硬红线：严禁 `Math.random()` 决定随机结果、`crypto.getRandomValues()` 仅限 `randomSigned.ts` 受控系统熵降级（ADR-010）、无签名「自选」仅限体彩手选与 3D 物理手动摇骰/转盘/掷筊、严禁泄露 `RANDOM_ORG_API_KEY`、修改 `/api/random` 须同步 `dev/proxy.mjs`、严禁在主交互路径引入 `React.lazy`（iOS PWA 卡死，见 ADR-006）。
 4. **合并与收尾**：
    - 使用 `workspace: "share"` 的写入角色（`frontend` / `backend`）完工后，Coordinator 须先合入其改动、运行 `pnpm typecheck && pnpm test && pnpm build` 验证通过，再执行 `swarm(action="kill", ...)`（`kill` 会永久删除独立工作区）。
    - 收尾前按需同步 `package.json`、`CHANGELOG.md` 与 `.memory/active.md`。

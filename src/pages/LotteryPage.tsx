@@ -6,6 +6,7 @@ import {
   formatLocalTime,
   generateSignedLotto,
   generateSignedQixing,
+  isSystemEntropyMeta,
   lotteryKindLabel,
   lottoBalls,
   qixingBalls,
@@ -174,6 +175,7 @@ export const LotteryPage: React.FC = () => {
       front: r.front,
       back: r.back,
       manual: r.manual,
+      fallback: isSystemEntropyMeta(r.resp),
       seqNumber: r.seqNumber,
       serialNumber: r.resp?.serialNumber,
       completionTime: r.resp?.localTime ?? r.localTime,
@@ -190,7 +192,7 @@ export const LotteryPage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Ticket className="w-5 h-5" style={{ color: 'var(--accent)' }} />
-            <h1 className="font-display font-bold text-xl">体彩真随机摇奖中心</h1>
+            <h1 className="font-display font-bold text-xl">体彩选号与打票</h1>
           </div>
 
           {/* Game Switcher Tabs */}
@@ -220,8 +222,8 @@ export const LotteryPage: React.FC = () => {
           <div className="text-xs sm:text-sm space-y-1">
             <div className="font-bold">
               {kind === 'lotto'
-                ? '体彩 · 超级大乐透（单注真随机签名）'
-                : '体彩 · 七星彩（单注真随机签名）'}
+                ? '超级大乐透 · 大气随机数选号'
+                : '七星彩 · 大气随机数选号'}
             </div>
             <p className="text-xs" style={{ color: 'var(--fg-muted)' }}>
               {kind === 'lotto'
@@ -345,7 +347,7 @@ export const LotteryPage: React.FC = () => {
             <Ticket className="w-7 h-7 mx-auto opacity-45" style={{ color: 'var(--accent)' }} />
             <p className="text-sm font-semibold">尚无摇奖号码</p>
             <p className="text-xs" style={{ color: 'var(--fg-muted)' }}>
-              点击上方「开始摇奖」获取 RANDOM.ORG 签名号码，或点击「自选号码」手动录入；随后可点击「打票展示」查看拟真热敏票、大字打票单或全屏亮号。
+              点击上方「开始摇奖」由大气随机数机选号码，或点击「自选号码」手动录入；随后可点击「打票展示」查看拟真热敏票、大字打票单或全屏亮号。
             </p>
           </div>
         ) : (
@@ -415,8 +417,8 @@ export const LotteryPage: React.FC = () => {
                   {stagePhase === 'mixing'
                     ? '气动摇奖舱高速搅动中…'
                     : stagePhase === 'dropping'
-                      ? '签名已返回 · 号码球依次落槽'
-                      : '摇奖完成 · 号码已签发'}
+                      ? '号码已就绪 · 彩球依次落槽'
+                      : '摇奖完成'}
                 </span>
               </div>
 
@@ -548,7 +550,7 @@ export const LotteryPage: React.FC = () => {
                     className="skin-btn-ghost px-4 py-2 text-xs inline-flex items-center gap-1.5"
                   >
                     <FastForward className="w-3.5 h-3.5" />
-                    <span>{pendingDraw ? '跳过落球动画' : '等待 RANDOM.ORG 签名…'}</span>
+                    <span>{pendingDraw ? '跳过落球动画' : '等待摇奖结果…'}</span>
                   </button>
                 ) : (
                   <button

@@ -920,7 +920,7 @@ export const ManualJiaobeiArena: React.FC<ManualJiaobeiArenaProps> = ({ onAdopt,
                 <span>开始掷筊</span>
               </button>
               <div className="text-[11px] text-amber-100/60">
-                物理手动掷筊将记录为「自选」无签名结果，不消耗 RANDOM.ORG 额度
+                物理手动掷筊将记录为「自选」结果，由 3D 物理碰撞决定
               </div>
             </div>
           )}

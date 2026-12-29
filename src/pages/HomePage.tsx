@@ -3,6 +3,7 @@ import { ArrowRight, Dices, ExternalLink, Hash, Palette, Printer, Radio, ScrollT
 import type { RouteKey } from '../components/NavBar';
 import { useTheme } from '../theme/ThemeContext';
 import { SKIN_LIST } from '../theme/skins';
+import { isLocalDevFallbackDefault } from '../utils/randomSigned';
 import { playClick } from '../utils/sound';
 
 interface HomePageProps {
@@ -11,7 +12,8 @@ interface HomePageProps {
 }
 
 export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenSettings }) => {
-  const { skin, setSkin } = useTheme();
+  const { skin, setSkin, allowEntropyFallback } = useTheme();
+  const isLocalDev = isLocalDevFallbackDefault();
 
   const go = (target: RouteKey) => {
     playClick(740);
@@ -101,9 +103,16 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenSettings }
               <span className="font-semibold">RSA-SHA512</span>
             </div>
             <div className="flex items-center justify-between">
-              <span style={{ color: 'var(--fg-muted)' }}>LOCAL PRNG</span>
-              <span className="font-bold" style={{ color: 'var(--accent)' }}>
-                0% (DISABLED)
+              <span style={{ color: 'var(--fg-muted)' }}>FALLBACK</span>
+              <span
+                className="font-bold"
+                style={{ color: allowEntropyFallback ? 'var(--warning)' : 'var(--accent)' }}
+              >
+                {allowEntropyFallback
+                  ? isLocalDev
+                    ? '系统熵降级（本地默认）'
+                    : '允许系统熵降级'
+                  : '关闭（仅大气随机）'}
               </span>
             </div>
           </div>
@@ -250,14 +259,14 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenSettings }
                 <ScrollText className="w-5 h-5" />
               </div>
               <span className="text-xs font-mono-num px-2 py-0.5 skin-badge">
-                60 签真随机
+                4 套占卜体系
               </span>
             </div>
 
             <div>
               <h2 className="font-display font-bold text-lg">占卜问签</h2>
               <p className="text-xs sm:text-sm mt-1 leading-relaxed" style={{ color: 'var(--fg-secondary)' }}>
-                4 套材质签筒、体感摇签与点击双模式，真随机抽取 60 支原创古风签并附完整白话解签与验签证明。
+                7 大灵签 904 签、3D 拟物掷筊、1909 韦特塔罗与 1799 雷诺曼卡，以大气随机数驱动抽签与洗牌。
               </p>
             </div>
           </div>

@@ -424,7 +424,7 @@ export const TarotView: React.FC<TarotViewProps> = ({
                 </div>
               </div>
               <p className="text-sm font-semibold m-0 oracle-accent-label">
-                正在交错洗牌并向 RANDOM.ORG 请求真随机牌阵…
+                正在以大气随机数洗牌排阵…
               </p>
             </div>
           )}
@@ -452,7 +452,7 @@ export const TarotView: React.FC<TarotViewProps> = ({
                 </div>
               </div>
               <p className="text-xs sm:text-sm m-0 max-w-md" style={{ color: 'var(--fg-secondary)' }}>
-                静心默念所问之事，可一键「真随机自动抽牌」，或进入「全屏扇面手动选牌」亲手拨动翻牌。
+                静心默念所问之事，可一键「自动抽牌」，或进入「全屏扇面手动选牌」亲手拨动翻牌（由大气随机数洗牌）。
               </p>
             </div>
           )}
@@ -502,7 +502,7 @@ export const TarotView: React.FC<TarotViewProps> = ({
             className="skin-btn-primary px-5 py-2.5 text-sm inline-flex items-center gap-2"
           >
             <Sparkles className="w-4 h-4" />
-            <span>{cooldown ? '冷却中…' : isBusy ? '抽牌中…' : '真随机自动抽牌'}</span>
+            <span>{cooldown ? '冷却中…' : isBusy ? '抽牌中…' : '自动抽牌'}</span>
           </button>
 
           <button
@@ -566,7 +566,7 @@ export const TarotView: React.FC<TarotViewProps> = ({
             className="skin-card p-6 text-center text-xs sm:text-sm"
             style={{ color: 'var(--fg-muted)' }}
           >
-            尚未抽牌。完成一次自动抽牌或全屏扇面选牌后，将在此保存几何牌阵与 RANDOM.ORG 数字签名记录。
+            尚未抽牌。完成一次自动抽牌或全屏扇面选牌后，将在此保存牌阵记录并支持查看完整解牌。
           </div>
         ) : (
           <div className="space-y-3">
@@ -574,7 +574,7 @@ export const TarotView: React.FC<TarotViewProps> = ({
               const recSpread = getTarotSpread(record.spreadId);
               const summary = summarizeTarotSpread(record.cards);
               const badge =
-                record.mode === 'manual' ? '真随机洗牌 · 手动翻牌' : '真随机抽牌';
+                record.mode === 'manual' ? '手动翻牌' : '自动抽牌';
               const subtitle =
                 record.mode === 'manual' &&
                 record.shuffleSerials &&

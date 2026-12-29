@@ -16,6 +16,7 @@ import {
   groupTicketPages,
   lotteryKindLabel,
   lotteryKindTitle,
+  summarizeTicketSources,
   type TicketEntry,
   type TicketPage,
 } from '../utils/randomSigned';
@@ -103,8 +104,7 @@ const ThermalTicketPaper: React.FC<TicketPaperProps> = ({
   showActions,
 }) => {
   const accent = page.kind === 'lotto' ? '#d9381e' : '#1d4ed8';
-  const randomCount = page.entries.filter((e) => !e.manual).length;
-  const manualCount = page.entries.length - randomCount;
+  const summary = summarizeTicketSources(page.entries);
   const nowStr = useMemo(() => {
     const d = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -166,9 +166,11 @@ const ThermalTicketPaper: React.FC<TicketPaperProps> = ({
                 <div className="pl-4 text-[10.5px] mt-0.5 flex items-center justify-between text-zinc-500">
                   {entry.manual ? (
                     <span>[手动自选]</span>
+                  ) : entry.fallback ? (
+                    <span className="text-amber-700 font-medium truncate">[系统熵降级]</span>
                   ) : (
                     <span className="text-emerald-700 font-medium truncate">
-                      [真随机 SN#{entry.serialNumber ?? entry.seqNumber ?? idx + 1}]
+                      [大气随机 SN#{entry.serialNumber ?? entry.seqNumber ?? idx + 1}]
                     </span>
                   )}
                 </div>
@@ -181,12 +183,8 @@ const ThermalTicketPaper: React.FC<TicketPaperProps> = ({
 
         <div className="flex items-center justify-between gap-2">
           <div className="text-[11px] text-zinc-600 space-y-0.5">
-            <div className="font-semibold text-zinc-800">
-              真随机 {randomCount} 注 · 自选 {manualCount} 注
-            </div>
-            <div className="font-mono-num text-[10px] text-zinc-400">
-              {randomCount > 0 ? 'RANDOM.ORG RSA-SHA512 VERIFIED' : 'MANUAL SELF-PICK TICKET'}
-            </div>
+            <div className="font-semibold text-zinc-800">{summary.summaryText}</div>
+            <div className="font-mono-num text-[10px] text-zinc-400">{summary.footerTag}</div>
           </div>
 
           <div
@@ -196,7 +194,7 @@ const ThermalTicketPaper: React.FC<TicketPaperProps> = ({
               color: 'rgba(200, 62, 43, 0.88)',
             }}
           >
-            {randomCount > 0 ? '真随机验签' : '自选纪念票'}
+            {summary.stampText}
           </div>
         </div>
 
@@ -242,8 +240,7 @@ const LargePrintTicketPaper: React.FC<TicketPaperProps> = ({
   showActions,
 }) => {
   const accent = page.kind === 'lotto' ? '#d9381e' : '#1d4ed8';
-  const randomCount = page.entries.filter((e) => !e.manual).length;
-  const manualCount = page.entries.length - randomCount;
+  const summary = summarizeTicketSources(page.entries);
 
   return (
     <div className="w-full max-w-[400px] mx-auto select-text">
@@ -299,7 +296,7 @@ const LargePrintTicketPaper: React.FC<TicketPaperProps> = ({
         </div>
 
         <div className="px-4 py-2.5 border-t border-zinc-200 bg-zinc-50 text-[11px] text-zinc-500 flex items-center justify-between">
-          <span>真随机 {randomCount} 注 · 自选 {manualCount} 注</span>
+          <span>{summary.summaryText}</span>
           <span>AuraDraw 打票单</span>
         </div>
       </div>

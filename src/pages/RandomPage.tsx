@@ -4,6 +4,7 @@ import { AlertCircle, FastForward, Hash, Radio, Sparkles, Trash2 } from 'lucide-
 import {
   clampAdvisoryDelayMs,
   generateSignedInteger,
+  isSystemEntropyMeta,
   validateIntegers,
   type SignedIntegersResponse,
 } from '../utils/randomSigned';
@@ -164,10 +165,10 @@ export const RandomPage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div className="flex items-center gap-2">
             <Hash className="w-5 h-5" style={{ color: 'var(--accent)' }} />
-            <h1 className="font-display font-bold text-xl">大气真随机整数</h1>
+            <h1 className="font-display font-bold text-xl">随机整数生成</h1>
           </div>
           <span className="text-xs font-mono-num" style={{ color: 'var(--fg-muted)' }}>
-            闭区间 [min, max] · 100% 签名核验
+            闭区间 [min, max] · 大气随机数
           </span>
         </div>
 
@@ -231,7 +232,7 @@ export const RandomPage: React.FC = () => {
               className="skin-btn-primary w-full py-2.5 px-5 text-base flex items-center justify-center gap-2"
             >
               <Radio className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-              <span>{loading ? '大气采样中…' : cooldown ? '熵池冷却中…' : '生成真随机数'}</span>
+              <span>{loading ? '生成中…' : cooldown ? '请稍候…' : '生成随机数'}</span>
             </button>
           </div>
         </form>
@@ -277,9 +278,9 @@ export const RandomPage: React.FC = () => {
         {records.length === 0 ? (
           <div className="skin-card p-8 text-center space-y-2">
             <Sparkles className="w-7 h-7 mx-auto opacity-45" style={{ color: 'var(--accent)' }} />
-            <p className="text-sm font-semibold">尚无采样记录</p>
+            <p className="text-sm font-semibold">尚无生成记录</p>
             <p className="text-xs" style={{ color: 'var(--fg-muted)' }}>
-              设定区间并点击「生成真随机数」，结果将置顶展示并附带 RANDOM.ORG 官方数字签名。
+              设定整数上下界并点击「生成随机数」，将使用大气随机数生成并记录每次结果。
             </p>
           </div>
         ) : (
@@ -298,7 +299,7 @@ export const RandomPage: React.FC = () => {
                     {rec.value}
                   </span>
                   <span className="text-xs font-mono-num shrink-0" style={{ color: 'var(--fg-muted)' }}>
-                    TRUE RANDOM
+                    {isSystemEntropyMeta(rec.resp) ? 'SYSTEM ENTROPY' : '大气随机数'}
                   </span>
                 </div>
               </SignatureCard>
@@ -332,10 +333,10 @@ export const RandomPage: React.FC = () => {
                 <Radio className={`w-3.5 h-3.5 ${stagePhase !== 'done' ? 'animate-spin' : ''}`} />
                 <span>
                   {stagePhase === 'sampling'
-                    ? '正在捕获大气无线电熵源…'
+                    ? '正在生成大气随机数…'
                     : stagePhase === 'revealing'
-                      ? '签名已抵达 · 正在逐位锁定'
-                      : '真随机签名结果已锁定'}
+                      ? '结果已就绪 · 正在逐位锁定'
+                      : '结果已锁定'}
                 </span>
               </div>
 
@@ -392,7 +393,7 @@ export const RandomPage: React.FC = () => {
                     className="skin-btn-ghost px-4 py-2 text-xs inline-flex items-center gap-1.5"
                   >
                     <FastForward className="w-3.5 h-3.5" />
-                    <span>{pendingResp ? '跳过逐位动画' : '等待 RANDOM.ORG 响应…'}</span>
+                    <span>{pendingResp ? '跳过逐位动画' : '正在等待结果…'}</span>
                   </button>
                 ) : (
                   <button
@@ -403,7 +404,7 @@ export const RandomPage: React.FC = () => {
                     }}
                     className="skin-btn-primary px-6 py-2.5 text-sm"
                   >
-                    完成 · 查看签名卡片
+                    完成 · 查看记录
                   </button>
                 )}
               </div>

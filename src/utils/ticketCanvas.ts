@@ -2,6 +2,7 @@ import {
   formatTicketNumber,
   lotteryKindLabel,
   lotteryKindTitle,
+  summarizeTicketSources,
   type TicketPage,
 } from './randomSigned';
 
@@ -142,13 +143,12 @@ function renderLargeTicketCanvas(
   ctx.lineTo(logicalW - 20, footerY + 6);
   ctx.stroke();
 
-  const randomCount = page.entries.filter((e) => !e.manual).length;
-  const manualCount = page.entries.length - randomCount;
+  const summary = summarizeTicketSources(page.entries);
   ctx.fillStyle = '#71717a';
   ctx.font = '11px -apple-system, "PingFang SC", sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText(
-    `AuraDraw 大字打票单 · 真随机 ${randomCount} 注 / 自选 ${manualCount} 注 · 请现场核对`,
+    `AuraDraw 大字打票单 · ${summary.summaryText} · 请现场核对`,
     20,
     footerY + 32
   );
@@ -275,16 +275,19 @@ export function renderTicketCanvas(
     ctx.fillStyle = accentColor;
     ctx.fillText(`+ ${backText}`, marginX + 16 + frontW + 4, cursorY);
 
-    // Source tag + signature snippet
+    // Source tag
     ctx.font = '10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
     if (entry.manual) {
       ctx.fillStyle = '#71717a';
       ctx.fillText('来源: 手动自选号码', marginX + 34, cursorY + 17);
+    } else if (entry.fallback) {
+      ctx.fillStyle = '#b45309';
+      ctx.fillText('来源: 系统熵降级（无数字签名）', marginX + 34, cursorY + 17);
     } else {
       ctx.fillStyle = '#047857';
-      const sigPreview = entry.signature ? `SIG:${entry.signature.slice(0, 14)}…` : 'RANDOM.ORG';
+      const sigPreview = entry.signature ? `SIG:${entry.signature.slice(0, 14)}…` : '大气随机数';
       ctx.fillText(
-        `真随机签名 SN#${entry.serialNumber ?? entry.seqNumber ?? idx + 1} · ${sigPreview}`,
+        `大气随机 SN#${entry.serialNumber ?? entry.seqNumber ?? idx + 1} · ${sigPreview}`,
         marginX + 34,
         cursorY + 17
       );
@@ -296,12 +299,11 @@ export function renderTicketCanvas(
   drawDashed(cursorY - 12);
 
   // Summary row
-  const randomCount = page.entries.filter((e) => !e.manual).length;
-  const manualCount = page.entries.length - randomCount;
+  const summary = summarizeTicketSources(page.entries);
   ctx.fillStyle = '#27272a';
   ctx.font = 'bold 12px -apple-system, "PingFang SC", sans-serif';
   ctx.fillText(
-    `合计 ${page.entries.length} 注（真随机 ${randomCount} 注 / 自选 ${manualCount} 注）`,
+    `合计 ${page.entries.length} 注（${summary.summaryText}）`,
     marginX + 16,
     cursorY + 10
   );
@@ -329,16 +331,16 @@ export function renderTicketCanvas(
     barX += w + gap;
   }
 
-  // Footer verification note & Vermilion Stamp
+  // Footer note & Vermilion Stamp
   ctx.fillStyle = '#71717a';
   ctx.font = '10px -apple-system, "PingFang SC", sans-serif';
   ctx.fillText(
-    `AuraDraw 2.0 拟真纪念票面 · ${lotteryKindLabel(page.kind)} · ${randomCount > 0 ? 'RANDOM.ORG 大气熵源' : '手动自选号码'}`,
+    `AuraDraw 2.0 拟真纪念票面 · ${lotteryKindLabel(page.kind)} · ${summary.stampText}`,
     marginX + 16,
     barY + barH + 18
   );
 
-  // Red verification seal stamp
+  // Red seal stamp
   ctx.save();
   ctx.translate(marginX + paperW - 56, cursorY + 6);
   ctx.rotate(-0.12);
@@ -348,7 +350,7 @@ export function renderTicketCanvas(
   ctx.fillStyle = 'rgba(200, 62, 43, 0.86)';
   ctx.font = 'bold 10px -apple-system, "PingFang SC", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(randomCount > 0 ? '真随机验签' : '自选纪念票', 0, 4);
+  ctx.fillText(summary.stampText, 0, 4);
   ctx.restore();
 
   return canvas;

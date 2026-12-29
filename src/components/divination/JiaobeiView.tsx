@@ -307,7 +307,7 @@ export const JiaobeiView: React.FC<JiaobeiViewProps> = ({ isActive }) => {
               className="text-[11px] font-mono-num px-2 py-0.5 skin-well shrink-0"
               style={{ color: 'var(--fg-muted)' }}
             >
-              3D 拟物木筊 · 大气噪声签发
+              3D 拟物木筊 · 大气随机数
             </span>
           </div>
           <p className="text-xs sm:text-sm leading-relaxed m-0" style={{ color: 'var(--fg-secondary)' }}>
@@ -368,7 +368,7 @@ export const JiaobeiView: React.FC<JiaobeiViewProps> = ({ isActive }) => {
         <div className="text-center min-h-[2.6rem] flex flex-col items-center justify-center gap-1">
           {stageMode === 'hovering' && (
             <p className="text-sm font-semibold oracle-accent-label m-0">
-              合掌静候，正在向 RANDOM.ORG 请求真随机掷筊签名…
+              合掌静候，正在以大气随机数掷筊…
             </p>
           )}
           {stageMode === 'tossing' && (
@@ -479,7 +479,7 @@ export const JiaobeiView: React.FC<JiaobeiViewProps> = ({ isActive }) => {
             className="skin-card p-6 text-center text-xs sm:text-sm"
             style={{ color: 'var(--fg-muted)' }}
           >
-            尚未掷筊。诚心求问后，将在此保存每次结果与 RANDOM.ORG RSA-SHA512 验签记录。
+            尚未掷筊。诚心求问后，将在此保存每次掷筊结果与卦象解读。
           </div>
         ) : (
           <div className="space-y-3">

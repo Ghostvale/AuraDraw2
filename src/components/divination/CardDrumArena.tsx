@@ -913,14 +913,14 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
               </div>
             </div>
             <div className="text-sm font-bold text-amber-100">
-              正在向 RANDOM.ORG 请求大气真随机洗牌…
+              正在以大气随机数洗牌…
             </div>
             <p className="text-xs text-white/60 m-0 max-w-xs">
               {isGrouped
                 ? '正在独立洗匀权杖 / 圣杯 / 宝剑 / 星币 / 大阿卡那 5 组牌堆与正逆位'
                 : deck === 'tarot'
-                  ? `正在真随机洗匀 ${deckScope === 'major' ? '22 张大阿卡那' : '78 张全副塔罗'}排位`
-                  : '正在真随机洗匀 36 张雷诺曼卡排位'}
+                  ? `正在洗匀 ${deckScope === 'major' ? '22 张大阿卡那' : '78 张全副塔罗'}排位`
+                  : '正在洗匀 36 张雷诺曼卡排位'}
             </p>
           </div>
         )}

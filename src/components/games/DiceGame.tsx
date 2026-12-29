@@ -424,7 +424,7 @@ export const DiceGame: React.FC = () => {
       : cupPhase === 'covering'
         ? '手握骰盅扣下收拢骰子…'
         : cupPhase === 'shaking'
-          ? '摇晃骰盅 · 采集 RANDOM.ORG 真随机点数…'
+          ? '摇晃骰盅 · 大气随机数摇点中…'
           : cupPhase === 'lifting'
             ? '提盅揭晓中…'
             : '开盅揭晓！';

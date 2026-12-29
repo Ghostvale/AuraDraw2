@@ -638,7 +638,7 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({
                 className="text-[11px] font-mono-num px-2 py-0.5 skin-well shrink-0"
                 style={{ color: 'var(--fg-muted)' }}
               >
-                共 {systemMeta.totalLots} 签 · 大气噪声签发
+                共 {systemMeta.totalLots} 签 · 大气随机数
               </span>
             </div>
 
@@ -742,7 +742,7 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({
         <div className="text-center space-y-1 min-h-[2.4rem]">
           {phase === 'shaking' && (
             <p className="text-sm font-semibold oracle-accent-label">
-              正在摇动签筒并向 RANDOM.ORG 请求「{systemMeta.shortName}」真随机签号…
+              正在摇动签筒，以大气随机数抽取「{systemMeta.shortName}」灵签…
             </p>
           )}
           {phase === 'ejecting' && (
@@ -871,7 +871,7 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({
             className="skin-card p-6 text-center text-xs sm:text-sm"
             style={{ color: 'var(--fg-muted)' }}
           >
-            尚未求签。摇出第一支签后，将在此展示签诗与 RANDOM.ORG RSA-SHA512 验签记录。
+            尚未求签。摇出第一支签后，将在此展示签诗并可查看完整解签。
           </div>
         ) : (
           <div className="space-y-3">
@@ -959,7 +959,7 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({
                       </div>
                     ) : (
                       <p className="text-xs sm:text-sm m-0" style={{ color: 'var(--fg-muted)' }}>
-                        已保存 {recSystem.name} {codeLabel} 验签记录，点击右侧「解签」加载完整签诗与七模块详解。
+                        已保存 {recSystem.name} {codeLabel} 抽签记录，点击右侧「解签」加载完整签诗与七模块详解。
                       </p>
                     )}
 

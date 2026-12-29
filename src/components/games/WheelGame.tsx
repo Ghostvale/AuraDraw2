@@ -814,7 +814,7 @@ export const WheelGame: React.FC = () => {
             className="sm:col-span-7 skin-btn-primary py-3 px-4 text-base flex items-center justify-center gap-2"
           >
             <Sparkles className={`w-4 h-4 ${spinning ? 'animate-spin' : ''}`} />
-            <span>{spinning ? '真随机采样旋转中…' : '转动幸运转盘'}</span>
+            <span>{spinning ? '转盘旋转中…' : '转动幸运转盘'}</span>
           </button>
 
           <button

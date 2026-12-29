@@ -15,7 +15,7 @@ interface NavBarProps {
 
 const NAV_ITEMS: { key: RouteKey; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: 'home', label: '首页', shortLabel: '首页', icon: Home },
-  { key: 'random', label: '真随机数', shortLabel: '随机数', icon: Hash },
+  { key: 'random', label: '随机数', shortLabel: '随机数', icon: Hash },
   { key: 'lottery', label: '体彩中心', shortLabel: '彩票', icon: Ticket },
   { key: 'games', label: '趣味游戏', shortLabel: '游戏', icon: Dices },
   { key: 'divination', label: '占卜问签', shortLabel: '占卜', icon: ScrollText },
@@ -56,7 +56,7 @@ export const NavBar: React.FC<NavBarProps> = ({ route, onNavigate, onOpenSetting
                   </span>
                 </div>
                 <p className="text-[11px] truncate" style={{ color: 'var(--fg-muted)' }}>
-                  大气噪声真随机终端
+                  大气随机数工具箱
                 </p>
               </div>
             </button>

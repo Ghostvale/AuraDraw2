@@ -6,6 +6,7 @@ import {
   formatTicketPageText,
   lotteryKindLabel,
   lotteryKindTitle,
+  summarizeTicketSources,
   type TicketPage,
 } from '../utils/randomSigned';
 import type { TicketStyle } from '../utils/ticketCanvas';
@@ -102,8 +103,7 @@ export const FullscreenTicketView: React.FC<FullscreenTicketViewProps> = ({
 
   const checkedInPage = currentPage.entries.filter((e) => checkedIds.has(e.id)).length;
   const isThermal = ticketStyle === 'thermal';
-  const randomCount = currentPage.entries.filter((e) => !e.manual).length;
-  const manualCount = currentPage.entries.length - randomCount;
+  const summary = summarizeTicketSources(currentPage.entries);
 
   return (
     <AnimatePresence>
@@ -250,9 +250,11 @@ export const FullscreenTicketView: React.FC<FullscreenTicketViewProps> = ({
                         <div className="pl-6 text-xs mt-1 text-zinc-500">
                           {entry.manual ? (
                             <span>[手动自选]</span>
+                          ) : entry.fallback ? (
+                            <span className="text-amber-700 font-medium">[系统熵降级]</span>
                           ) : (
                             <span className="text-emerald-700 font-medium">
-                              [真随机 SN#{entry.serialNumber ?? entry.seqNumber ?? idx + 1}]
+                              [大气随机 SN#{entry.serialNumber ?? entry.seqNumber ?? idx + 1}]
                             </span>
                           )}
                         </div>
@@ -265,12 +267,8 @@ export const FullscreenTicketView: React.FC<FullscreenTicketViewProps> = ({
 
                 <div className="flex items-center justify-between gap-2">
                   <div className="text-xs sm:text-sm text-zinc-600 space-y-0.5">
-                    <div className="font-semibold text-zinc-800">
-                      真随机 {randomCount} 注 · 自选 {manualCount} 注
-                    </div>
-                    <div className="font-mono-num text-[11px] text-zinc-400">
-                      {randomCount > 0 ? 'RANDOM.ORG RSA-SHA512 VERIFIED' : 'MANUAL SELF-PICK TICKET'}
-                    </div>
+                    <div className="font-semibold text-zinc-800">{summary.summaryText}</div>
+                    <div className="font-mono-num text-[11px] text-zinc-400">{summary.footerTag}</div>
                   </div>
 
                   <div
@@ -280,7 +278,7 @@ export const FullscreenTicketView: React.FC<FullscreenTicketViewProps> = ({
                       color: 'rgba(200, 62, 43, 0.88)',
                     }}
                   >
-                    {randomCount > 0 ? '真随机验签' : '自选纪念票'}
+                    {summary.stampText}
                   </div>
                 </div>
 

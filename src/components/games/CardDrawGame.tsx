@@ -232,11 +232,11 @@ export const CardDrawGame: React.FC = () => {
           <div className="flex items-center justify-between text-xs" style={{ color: 'var(--fg-muted)' }}>
             <span>
               {phase === 'idle'
-                ? '点击下方「真随机洗牌发牌」开始本轮抽卡'
+                ? '点击下方「洗牌发牌」以大气随机数开始本轮抽卡'
                 : phase === 'gathering'
                   ? '正在收拢全部卡牌成叠…'
                   : phase === 'shuffling'
-                    ? '正在交错切牌并请求 RANDOM.ORG 全排列签名…'
+                    ? '正在以大气随机数交错洗牌…'
                     : phase === 'dealing'
                       ? `正在逐张发牌（${dealtCount} / ${deckLabels.length}）…`
                       : '发牌完成！请点击任意卡牌 3D 翻面揭晓'}
@@ -412,7 +412,7 @@ export const CardDrawGame: React.FC = () => {
                           <div className="font-bold text-xs sm:text-sm leading-snug break-words px-0.5">
                             {label}
                           </div>
-                          <div className="text-[10px] font-mono-num opacity-45">SIGNED</div>
+                          <div className="text-[10px] font-mono-num opacity-45">DRAWN</div>
                         </div>
                       </div>
                     </motion.button>
@@ -438,8 +438,8 @@ export const CardDrawGame: React.FC = () => {
                 : phase === 'dealing'
                   ? '正在逐张发牌…'
                   : phase === 'dealt'
-                    ? '重新真随机洗牌发牌'
-                    : '开始真随机洗牌发牌'}
+                    ? '重新洗牌发牌'
+                    : '开始洗牌发牌'}
           </span>
         </button>
 

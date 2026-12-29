@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Copy, Hand, ShieldCheck, Trash2 } from 'lucide-react';
-import type { SignedMeta } from '../utils/randomSigned';
+import { Check, ChevronDown, ChevronUp, Copy, Cpu, Hand, ShieldCheck, Trash2 } from 'lucide-react';
+import { isSystemEntropyMeta, type SignedMeta } from '../utils/randomSigned';
 import { copyToClipboard } from '../utils/clipboard';
 import { playClick } from '../utils/sound';
 
@@ -41,9 +41,11 @@ export const SignatureCard: React.FC<SignatureCardProps> = ({
 }) => {
   const [expanded, setExpanded] = useState(false);
   const [copiedMode, setCopiedMode] = useState<'sig' | 'full' | null>(null);
+  const isFallback = isSystemEntropyMeta(meta);
+  const isSignedAtmospheric = Boolean(meta && !isFallback);
 
   const handleCopy = async (kind: 'sig' | 'full') => {
-    if (!meta) return;
+    if (!meta || isFallback) return;
     playClick(780);
     const content =
       kind === 'sig'
@@ -91,6 +93,12 @@ export const SignatureCard: React.FC<SignatureCardProps> = ({
             #{seqNumber}
           </span>
           {badge && <span className="skin-badge text-xs font-semibold px-2.5 py-0.5">{badge}</span>}
+          {isFallback && (
+            <span className="skin-badge-manual text-xs font-bold px-2 py-0.5 inline-flex items-center gap-1 shrink-0">
+              <Cpu className="w-3 h-3" />
+              <span>系统熵降级</span>
+            </span>
+          )}
           {!meta && (
             <span className="skin-badge-manual text-xs font-bold px-2 py-0.5 inline-flex items-center gap-1 shrink-0">
               <Hand className="w-3 h-3" />
@@ -121,12 +129,17 @@ export const SignatureCard: React.FC<SignatureCardProps> = ({
         className="mt-3.5 pt-3 flex flex-wrap items-center justify-between gap-2 text-xs"
         style={{ borderTop: '1px dashed var(--border-subtle)' }}
       >
-        {meta ? (
+        {isSignedAtmospheric && meta ? (
           <div className="flex items-center gap-1.5 min-w-0" style={{ color: 'var(--fg-muted)' }}>
             <ShieldCheck className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--success)' }} />
             <span className="font-mono-num truncate">
-              SN:{meta.serialNumber} · {shortenSignature(meta.signature)}
+              大气随机数 · SN:{meta.serialNumber} · {shortenSignature(meta.signature)}
             </span>
+          </div>
+        ) : isFallback ? (
+          <div className="flex items-center gap-1.5 min-w-0" style={{ color: 'var(--fg-muted)' }}>
+            <Cpu className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--warning)' }} />
+            <span className="truncate">系统熵降级（Web Crypto）· 无数字签名</span>
           </div>
         ) : (
           <div className="flex items-center gap-1.5 min-w-0" style={{ color: 'var(--fg-muted)' }}>
@@ -136,7 +149,7 @@ export const SignatureCard: React.FC<SignatureCardProps> = ({
         )}
 
         <div className="flex items-center gap-1.5 shrink-0 ml-auto">
-          {meta && (
+          {isSignedAtmospheric && (
             <>
               <button
                 type="button"
@@ -171,6 +184,20 @@ export const SignatureCard: React.FC<SignatureCardProps> = ({
             </>
           )}
 
+          {isFallback && meta?.fallbackReason && (
+            <button
+              type="button"
+              onClick={() => {
+                playClick(660);
+                setExpanded((v) => !v);
+              }}
+              className="skin-btn-ghost px-2.5 py-1 text-xs inline-flex items-center gap-1"
+            >
+              <span>{expanded ? '收起' : '降级说明'}</span>
+              {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+          )}
+
           {onDelete && (
             <button
               type="button"
@@ -190,8 +217,8 @@ export const SignatureCard: React.FC<SignatureCardProps> = ({
         </div>
       </div>
 
-      {/* Expandable Full Cryptographic Payload */}
-      {meta && expanded && (
+      {/* Expandable Full Cryptographic Payload or Fallback Details */}
+      {isSignedAtmospheric && meta && expanded && (
         <div className="mt-3 p-3 skin-well text-xs space-y-2 font-mono-num">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5" style={{ color: 'var(--fg-secondary)' }}>
             <div>方法: {meta.method}</div>
@@ -232,6 +259,20 @@ export const SignatureCard: React.FC<SignatureCardProps> = ({
                 </>
               )}
             </button>
+          </div>
+        </div>
+      )}
+
+      {isFallback && meta && expanded && (
+        <div className="mt-3 p-3 skin-well text-xs space-y-1.5">
+          <div className="font-semibold" style={{ color: 'var(--fg-secondary)' }}>
+            系统熵降级详情（Web Crypto CSPRNG）
+          </div>
+          <div className="break-words [overflow-wrap:anywhere]" style={{ color: 'var(--fg-muted)' }}>
+            降级原因：{meta.fallbackReason || '大气随机数暂不可用'}
+          </div>
+          <div className="font-mono-num" style={{ color: 'var(--fg-muted)' }}>
+            生成时间：{meta.localTime} · 本地序号 #{meta.serialNumber}（无官方数字签名）
           </div>
         </div>
       )}

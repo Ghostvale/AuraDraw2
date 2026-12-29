@@ -298,9 +298,9 @@ export const FingerGame: React.FC = () => {
             <Fingerprint className="w-7 h-7" />
           </div>
           <div className="space-y-1">
-            <h3 className="font-display font-bold text-lg">多指触控真随机决胜</h3>
+            <h3 className="font-display font-bold text-lg">多指触控决胜</h3>
             <p className="text-xs sm:text-sm max-w-md mx-auto leading-relaxed" style={{ color: 'var(--fg-muted)' }}>
-              聚会谁买单？进入全屏触控台，每人按下一根手指，<strong>满 2 指及以上自动开启 3 秒倒计时</strong>，由 RANDOM.ORG 选出唯一天选之指！
+              聚会谁买单？进入全屏触控台，每人按下一根手指，<strong>满 2 指及以上自动开启 3 秒倒计时</strong>，由大气随机数选出唯一天选之指！
             </p>
           </div>
         </div>
@@ -424,7 +424,7 @@ export const FingerGame: React.FC = () => {
                       </>
                     )
                   : arenaPhase === 'jumping'
-                    ? '正在请求 RANDOM.ORG 决胜…'
+                    ? '正在由大气随机数决胜…'
                     : `🎉 ${displayedFingers[winnerIdx ?? 0]?.slotLabel ?? 1} 号触点获胜！`}
               </span>
             </div>
