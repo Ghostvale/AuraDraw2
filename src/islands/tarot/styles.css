@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: radial-gradient(circle at 50% 20%, #241b4b 0%, #110d27 60%, #090717 100%);
+  color: #f4e6c1;
+  font-family: "Songti SC", Georgia, "Times New Roman", serif;
+}

@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: linear-gradient(180deg, #faf4e8 0%, #f1e5d0 100%);
+  color: #2c2118;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}

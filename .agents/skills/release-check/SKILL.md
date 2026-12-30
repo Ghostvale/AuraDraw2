@@ -1,38 +1,37 @@
 ---
 name: release-check
 description: >-
-  AuraDraw2 pre-commit and release verification checklist: true-random & iOS PWA
-  compliance scans, oracle/divination asset validation, typecheck/test/build, and
-  SemVer + CHANGELOG + .memory synchronization. Load before committing or releasing
-  runtime/user-facing changes.
+  AuraDraw pre-commit and release verification checklist: true-random & iOS PWA
+  compliance scans, child-node isolation, oracle/divination asset validation,
+  typecheck/test/build, and SemVer + CHANGELOG + .memory synchronization (relaxed
+  on v3-wip during scratch rebuild). Load before committing runtime/user-facing changes.
 ---
 
-# AuraDraw2 发版与提交前门禁清单
+# AuraDraw 提交与发版门禁清单
 
-在完成面向用户或运行时的功能迭代、Bug 修复准备提交或发布前，按顺序执行以下核查：
+在完成运行时或面向用户的改动准备提交或发布前，按以下阶段核查：
 
-## 1. 红线合规快速扫描
-- 确认 `src/` 中没有使用 `Math.random()` 决定任何抽签、摇奖、游戏或占卜结果；确认 `crypto.getRandomValues()` 仅存在于 `src/utils/randomSigned.ts` 的受控系统熵降级路径（ADR-010）。
-- 确认主交互路径没有新增 `React.lazy`（ADR-006，iOS 主屏 PWA 卡死）。
-- 确认 `public/_headers` 保持 `/` 与 `/index.html` 的 `no-store` 防白屏策略（ADR-003）。
+## 1. 硬红线合规扫描（全分支强制）
+- 确认业务代码中没有 `Math.random()`；确认 `crypto.getRandomValues()` 仅存在于共享随机内核的受控系统熵降级路径且绝不伪造签名（ADR-010）。
+- 确认没有在交互路径引入会触发 iOS 独立 `WKWebView` 挂起的动态 `import()` 懒加载（ADR-006）。
+- 确认 `public/_headers` 对 `/` 及全部子路由 HTML 入口保持 `no-store`，并保留 `public/404.html`（ADR-003）。
 - 确认未泄露 `RANDOM_ORG_API_KEY` 明文、未手动改动 `dist/`。
-- 若改动了 `functions/api/random.js` 或 `src/utils/randomSigned.ts`，确认已同步核对 `dev/proxy.mjs`。
+- 若改动了 `functions/api/random.js` 或前端随机协议，确认已同步核对 `dev/proxy.mjs`（ADR-001）。
+- **V3 子节点自治核查**：确认各子路由节点之间无跨节点样式/UI 组件 import（ADR-011），非主页文案未冗长复述大气随机数原理（ADR-010）。
 
-## 2. 资产校验 + 类型 + 单测 + 生产构建
-执行全量验证并确保零错误通过：
+## 2. 资产校验 + 构建与测试
+运行当前工程已启用的数据校验、类型检查、单测与构建命令（如保留的灵签与牌库脚本）：
 
 ```bash
-node scripts/validate-oracles.mjs && node scripts/validate-divination-cards.mjs && pnpm typecheck && pnpm test && pnpm build
+node scripts/validate-oracles.mjs && node scripts/validate-divination-cards.mjs
 ```
 
-## 3. 版本号与文档同步（SemVer）
-- **纯 `docs` / `chore` / `.agents/` / `.memory/` 调整**：**无需**递增版本号。
-- **用户可见或运行时变更**：必须递增 `package.json` 的 `version`（`MAJOR.MINOR.PATCH`）：
-  - `MAJOR`：不兼容架构、路由协议或交互大改版；
-  - `MINOR`：向下兼容的新功能、新玩法或新视觉风格；
-  - `PATCH`：向下兼容的 Bug 修复、样式微调、性能优化或配置修正。
-- 每次升版须同步：
-  1. 在 `CHANGELOG.md` 顶部按 `## [x.x.x] - YYYY-MM-DD` 追加条目（分类用 `新增` / `优化` / `修复`）；
-  2. 新增核心功能或变更用户使用方式时同步更新 `README.md`；
-  3. 更新 `.memory/active.md`（保持精简，仅保留当前状态、最近 1–2 个版本摘要与下一步）；
-  4. 若涉及架构取舍、API 协议或浏览器踩坑，按模板追加 ADR 到 `.memory/decisions.md`。
+再执行当前分支的 `typecheck` / `test` / `build` 命令，确保零错误通过。
+
+## 3. 版本号与文档同步
+- **在 `v3-wip` 建设分支期间**：
+  - **免除**每次提交都递增 `package.json` 版本号与写 `CHANGELOG.md`，避免前期高频探索被发版仪式拖慢；
+  - 须更新 `.memory/active.md` 记录阶段状态，关键架构或技术选型决策追加 ADR 到 `.memory/decisions.md`。
+- **正式合入 `main` 或发布 `v3.0.0` 及后续版本时（恢复严格 SemVer）**：
+  - 纯 `docs` / `chore` / `.agents/` / `.memory/` 调整无需升版；用户可见或运行时变更必须递增 `package.json#version`；
+  - 同步更新 `CHANGELOG.md`（顶部按 `## [x.x.x] - YYYY-MM-DD` 分类 `新增` / `优化` / `修复`）、`README.md`、`.memory/active.md` 及相关 ADR。

@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: linear-gradient(180deg, #f6efe2 0%, #eadec8 100%);
+  color: #2c1e16;
+  font-family: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+}

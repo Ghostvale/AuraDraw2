@@ -2,7 +2,7 @@
 
 修改本目录下任何 Cloudflare Pages Function 时必须遵守以下约束（详见根目录 `.memory/decisions.md` 的 ADR-001）：
 
-1. **双端协议同步**：改动 `functions/api/random.js` 的请求校验、白名单、重试策略或错误 JSON 结构时，**必须同步核对并更新** `dev/proxy.mjs` 与 `src/utils/randomSigned.ts`。
+1. **双端协议同步**：改动 `functions/api/random.js` 的请求校验、白名单、重试策略或错误 JSON 结构时，**必须同步核对并更新** `dev/proxy.mjs` 与前端共享随机客户端模块。
 2. **安全与同源防盗刷**：
    - 严禁记录、回显或透传 `env.RANDOM_ORG_API_KEY`。
    - 保持仅允许 `POST` 与 RPC 方法白名单（`generateSignedIntegers` / `generateSignedIntegerSequences`）。

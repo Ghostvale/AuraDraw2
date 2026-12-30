@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <title>熵源观象台 · AuraDraw</title>
+    <meta name="description" content="高空大气随机数区间采样与公开验签观象台" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=3" />
+    <link rel="manifest" href="/manifest.webmanifest?v=3" />
+    <script>
+      (function () {
+        document.documentElement.style.backgroundColor = '#0f172a';
+        window.__auradrawHardReload = function () {
+          var go = function () { window.location.href = window.location.origin + window.location.pathname + '?v=' + Date.now(); };
+          try { if ('caches' in window) { caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }).then(go, go); return; } } catch (_) {}
+          go();
+        };
+        window.addEventListener('error', function (ev) {
+          var t = ev && ev.target;
+          if (t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK') && !window.__auradrawMounted) {
+            var last = Number(sessionStorage.getItem('auradraw-boot-retry') || '0');
+            if (Date.now() - last > 15000) { sessionStorage.setItem('auradraw-boot-retry', String(Date.now())); window.__auradrawHardReload(); }
+          }
+        }, true);
+        window.addEventListener('pageshow', function (ev) { if (ev.persisted && !window.__auradrawMounted) window.__auradrawHardReload(); });
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/islands/random/main.tsx"></script>
+  </body>
+</html>

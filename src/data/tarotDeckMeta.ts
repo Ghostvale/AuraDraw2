@@ -3,7 +3,7 @@ import type {
   TarotCardMeta,
   TarotSpreadDef,
   TarotSpreadId,
-} from '../utils/divinationTypes';
+} from '../core/divinationTypes';
 
 /** 塔罗原版卡面宽高比单一真源（1909 RWS 实测 500×839–881，中位数 500×864，牌背 500×854） */
 export const TAROT_CARD_ASPECT = '500 / 864';

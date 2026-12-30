@@ -1,4 +1,4 @@
-import type { OracleSystemId, OracleSystemMeta } from '../utils/oracleTypes';
+import type { OracleSystemId, OracleSystemMeta } from '../core/oracleTypes';
 
 export const DEFAULT_ORACLE_SYSTEM_ID: OracleSystemId = 'auradraw';
 

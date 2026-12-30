@@ -3,7 +3,7 @@ import type {
   LenormandCardMeta,
   LenormandSpreadDef,
   LenormandSpreadId,
-} from '../utils/divinationTypes';
+} from '../core/divinationTypes';
 
 /** 雷诺曼原版卡面宽高比单一真源（1799《希望之戏》实测 500×635–690，中位数 500×672，牌背 500×672） */
 export const LENORMAND_CARD_ASPECT = '500 / 672';

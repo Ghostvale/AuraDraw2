@@ -1,36 +1,39 @@
-# AGENTS.md
+# AGENTS.md（V3 云海浮空岛架构规范）
 
-## 项目简介
-**AuraDraw2 (v2.9.x)** 是基于 **React 19 + TypeScript + Vite + Tailwind CSS v4 + Motion + Three.js + cannon-es** 的大气真随机数 Web 应用，内置「视觉风格 Skin × 明暗模式 Light/Dark」双轴主题系统，经 Cloudflare Pages Functions 同源代理调用 **RANDOM.ORG Signed API (Release 4)**，提供：
-- **真随机数**、**体彩中心**（超级大乐透 / 七星彩，含自选、热敏/大字打票与 3x PNG 导出）；
-- **5 款趣味游戏**（骰子含 3D 物理骰盅、硬币、幸运转盘含 3D 物理转盘、抽卡、手指决胜）；
-- **4 套占卜体系**（7 大灵签 904 签按需 JSON、全 3D 拟物掷筊、1909 原始韦特塔罗 78 张原图、1799 雷诺曼 36 张原图）。
+## 项目定位与分支状态
+- **AuraDraw V3** 正在 `v3-wip` 分支从零重构，**暂不合并至 `main`**（`main` 保持 `v2.10.1` 线上可用；旧版 v1.x 归档于 `archive/v1-rust-leptos`）。
+- **核心架构（ADR-012）**：**Vite 6 + React 19 + TypeScript + Tailwind CSS v4**，采用 **Vite MPA 多入口子路径**（`/` 云海浮空岛主页 + `/random/`、`/lottery/`、`/games/`、`/oracle/`、`/tarot/` 5 座独立风格浮空岛），主页采用 2.5D 分层透明 WebP 浮岛精灵 + Canvas 流动云海与极光粒子。
+- **常用命令**：
+  - 全量校验：`node scripts/validate-oracles.mjs && node scripts/validate-divination-cards.mjs && pnpm typecheck && pnpm test && pnpm build`
+  - 本地联调：`pnpm dev`（默认系统熵降级零密钥调试）或 `RANDOM_ORG_API_KEY=<key> pnpm dev:all`
 
-> 旧版 v1.x（Rust + Leptos）已归档于 `archive/v1-rust-leptos` 分支及 `v1.1.0` 标签。
+## 目录边界
+- `index.html`、`{random,lottery,games,oracle,tarot}/index.html`：6 个 MPA 独立入口（与 `vite.config.ts` 及 `public/_headers` 严格对齐）。
+- `src/core/`：跨岛共享无头内核（`randomSigned.ts`、`settings.ts`、`islands.ts`、`sound.ts`、纯类型与单测）。
+- `src/data/`：静态占卜轻量元数据（`oracleSystems.ts`、`tarotDeckMeta.ts`、`lenormandDeckMeta.ts`）。
+- `src/hub/`：云海浮空岛门户主页（承载大气随机数原理说明、全局设置与索引抽屉）。
+- `src/islands/<id>/`：各独立风格子世界（各自配 ≤10 行局部 `AGENTS.md`）。
+- `functions/api/random.js` & `dev/proxy.mjs`：线上/本地同源代理（另见 `functions/AGENTS.md`）。
 
-## 常用命令
-- **全量校验**：`node scripts/validate-oracles.mjs && node scripts/validate-divination-cards.mjs && pnpm typecheck && pnpm test && pnpm build`
-- **单元测试**：`pnpm test`（Vitest，覆盖 `src/utils/__tests__/*.test.ts` 全部纯逻辑、加载器与 3D 物理单测）
-- **本地联调**：`RANDOM_ORG_API_KEY=<key> pnpm dev:all`（前端 `http://127.0.0.1:5173`，`/api/*` 代理至 `127.0.0.1:8787`；亦可分终端跑 `dev:proxy` 与 `dev`）
-- **生产部署**：推送 `main` 触发 Cloudflare Pages 自动构建（`pnpm build` → `dist`）
+## 不可变硬红线
+1. **密钥与构建物保护**：严禁将 `RANDOM_ORG_API_KEY` 写入代码、配置、日志或提交 Git；严禁手动修改 `dist/` 或 `node_modules/`（由 `.agents/hooks/pre-tool-guard.mjs` 强制拦截）。
+2. **真随机与可控降级边界（ADR-002 / ADR-010）**：
+   - 前端业务代码 **100% 严禁使用 `Math.random()`** 决定任何随机/抽签/游戏/占卜结果（已由 PreToolUse 守卫拦截）。
+   - `crypto.getRandomValues()` **仅限** `src/core/randomSigned.ts` 中的受控系统熵降级路径（`source: 'system-entropy'`）：生产默认关闭，同意后仍优先请求大气随机数、仅失败时兜底，绝不伪造签名；本地 dev 默认开启。
+   - 无签名「自选」仅限纯手动选号与纯物理体感交互（确定性初始姿态，清晰标识无签名）。
+3. **iOS 主屏 PWA 与缓存底线（ADR-003 / ADR-006）**：
+   - `public/_headers` 必须对 `/` 及所有子岛 HTML 入口保持 `no-store`，保留 `public/404.html`。
+   - 严禁在交互路径依赖运行时动态 `import()` / `React.lazy` 懒加载导致 iOS 独立 `WKWebView` 挂起卡死。
+4. **代理双端同步（ADR-001）**：修改 `functions/api/random.js` 或 `src/core/randomSigned.ts` 协议时，必须同步核对 `dev/proxy.mjs`。
+5. **文案聚焦（ADR-010）**：大气随机数概念与签名原理详述**仅在主页 `src/hub/` 呈现**；所有子岛提到随机数时仅以「大气随机数」带过，聚焦各自体验。
 
-## 目录边界与硬红线
-- `src/`：前端源码（`theme/`、`utils/`、`data/` 轻量元数据、`components/`、`pages/`、`styles/`）。
-- `public/`：`_headers`、`404.html`、`manifest.webmanifest`、图标、`data/{oracles,divination}/*.json` 与 `images/divination/*` 高清原图。
-- `functions/api/random.js` & `dev/proxy.mjs`：线上/本地同源代理（改代理规则另见 `functions/AGENTS.md`）。
-- **严禁事项**：
-  - 严禁将 `RANDOM_ORG_API_KEY` 写入代码、配置、日志或提交到 Git。
-  - 严禁使用 `Math.random()` 决定任何抽签、摇奖、骰子、硬币、转盘、洗牌、手指决胜或占卜结果；`crypto.getRandomValues()` **仅限** `src/utils/randomSigned.ts` 中经用户设置同意的系统熵降级路径（`source: 'system-entropy'`，本地 `pnpm dev` 默认开启降级方便测试，生产环境默认关闭且仅在大气随机数不可用时兜底，绝不伪造签名，见 ADR-010）。无签名「自选」仅限体彩手选及 3D 物理手动摇骰/手动转盘/手动掷筊（保持确定性初始姿态，使用 `SignatureCard` 无 `meta` 模式）。
-  - 严禁在主交互路径引入 `React.lazy`（iOS 主屏独立 `WKWebView` 挂起卡死，见 ADR-006）；严禁破坏 `public/_headers` 对 `/` 与 `/index.html` 的 `no-store` 防白屏策略（见 ADR-003）。
-  - 严禁手动修改 `dist/` 或 `node_modules/`。
-  - 修改 `functions/api/random.js` 或 `src/utils/randomSigned.ts` 响应/错误协议时，须同步核对 `dev/proxy.mjs`。
+## V3 子节点完全自治原则（ADR-011）
+- **零跨岛耦合**：各子岛拥有完全独立的视觉语言与 CSS，**严禁 `src/islands/<a>` import `src/islands/<b>` 的样式或组件**；跨岛复用仅限 `src/core/` 与 `src/data/`。
+- **新增岛屿**：按 `.agents/skills/new-island/SKILL.md` 清单一次性同步入口 HTML、Vite input、`_headers`、注册表、透明 WebP 精灵与局部 `AGENTS.md`。
 
-## 开发、记忆与发版规范
-- 修改 API 协议、代理逻辑、主题架构、静态资产缓存或部署配置前，**先读 `.memory/decisions.md`**。
-- 新增视觉风格遵循 `data-skin` Token 扩展（`src/styles/skins.css` + `src/theme/skins.ts`），业务组件零风格分支硬编码。
-- **发版与合规门禁**：涉及面向用户或运行时的改动提交前，按需加载 `.agents/skills/release-check/SKILL.md` 执行合规扫描、构建验证与 SemVer / `CHANGELOG.md` 同步（纯 `docs`/`chore`/`.agents/`/`.memory/` 调整无需升版）。
-- **`.memory/` 维护**：`SessionStart` hook 会自动注入 `.memory/active.md` 摘要（未注入时按需读取）；任务完成或 `git commit` 前须更新 `.memory/active.md`；架构取舍与踩坑修复按模板追加到 `.memory/decisions.md`。
-
-## Ponytail 与 Swarm 协作约定
-- **Ponytail**：默认启用 `full` 级别（仅当用户显式切换时变更）；委派 subagent 或 swarm worker 时须在 prompt/brief 中显式传递 `ponytail (full)` 与上述项目硬红线。
-- **Swarm（严格显式触发）**：日常任务严禁主动启动或探测 `swarm`（单步委派用 `invoke_subagent`）；仅在用户显式输入 `/swarm` 或要求多智能体协作时加载 `.agents/skills/auradraw-swarm/SKILL.md`。
+## 记忆、门禁与协作约定
+- 修改 API 协议、代理逻辑、静态资产缓存或部署配置前，**先读 `.memory/decisions.md`**。
+- 提交运行时或面向用户改动前按需加载 `.agents/skills/release-check/SKILL.md`（`v3-wip` 建设期免除逐次 SemVer 升版，合入 `main` 发 v3.0.0 时恢复）。
+- 阶段完成或 `git commit` 前更新 `.memory/active.md`；新架构取舍追加 ADR 至 `.memory/decisions.md`。
+- **Ponytail**：默认启用 `full` 级别；委派 subagent 或 swarm worker 时须传递 `ponytail (full)` 与上述硬红线。
+- **Swarm（严格显式触发）**：日常任务严禁主动启动或探测 `swarm`；仅在用户显式输入 `/swarm` 时加载 `.agents/skills/auradraw-swarm/SKILL.md`。
