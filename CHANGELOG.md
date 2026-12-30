@@ -2,6 +2,11 @@
 
 本项目遵循 [语义化版本（Semantic Versioning）](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PATCH`（`x.x.x`）规则。
 
+## [2.10.1] - 2026-12-30
+
+### 修复
+- **塔罗与雷诺曼手动选牌确认弹窗被卡牌遮挡（`CardDrumArena` / `skins.css`）**：修正「放弃当前选牌？」与「重新洗牌」确认弹窗的无效 Tailwind 类 `z-60` 为 `z-[60]`（并补齐 `role="alertdialog"` 与 `aria-modal="true"`），同时为选牌舞台 `.card-drum-stage` 与卡牌带 `.card-drum-cylinder` 补齐 `isolation: isolate` / `z-index: 0` 堆叠上下文隔离（顶/底操作栏显式置于 `z-10`），彻底杜绝卡牌动态 `z-index`（`75–280`）逸出遮挡确认弹窗与操作浮标；并修复 React StrictMode 下卸载清理递增 `requestIdRef` 却未重置 `didInitShuffleRef` 导致开发环境首轮洗牌卡住的问题。
+
 ## [2.10.0] - 2026-12-29
 
 ### 新增

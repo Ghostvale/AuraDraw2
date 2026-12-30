@@ -933,7 +933,11 @@ html[data-skin="brutal"] .card-drum-backdrop {
     radial-gradient(ellipse 90% 52% at 50% 42%, rgba(44, 54, 92, 0.44) 0%, rgba(16, 16, 20, 0.96) 68%, #09090b 100%);
 }
 
+/* 隔离卡牌 75–280 的局部 z-index，避免压过顶部/底部浮标与确认弹窗 */
 .card-drum-stage {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -942,6 +946,8 @@ html[data-skin="brutal"] .card-drum-backdrop {
 
 .card-drum-cylinder {
   position: relative;
+  z-index: 0;
+  isolation: isolate;
 }
 
 .card-drum-item {

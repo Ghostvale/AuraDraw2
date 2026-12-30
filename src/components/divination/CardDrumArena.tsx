@@ -279,11 +279,14 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  const didInitShuffleRef = useRef(false);
+
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       requestIdRef.current += 1;
+      didInitShuffleRef.current = false;
       document.body.style.overflow = prevOverflow;
       stopRaf();
       if (revealTimerRef.current !== null) {
@@ -388,7 +391,6 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     ]
   );
 
-  const didInitShuffleRef = useRef(false);
   useEffect(() => {
     if (didInitShuffleRef.current) return;
     didInitShuffleRef.current = true;
@@ -789,7 +791,7 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
       aria-label={`${spread.name}全屏滚筒选牌`}
     >
       {/* 顶部栏 */}
-      <header className="pt-safe px-3 sm:px-5 pt-2.5 pb-2 space-y-2.5 shrink-0 border-b border-white/10 bg-black/20 backdrop-blur-sm">
+      <header className="relative z-10 pt-safe px-3 sm:px-5 pt-2.5 pb-2 space-y-2.5 shrink-0 border-b border-white/10 bg-black/20 backdrop-blur-sm">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Layers className="w-4 h-4 shrink-0 text-amber-300" />
@@ -1048,7 +1050,7 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
       </main>
 
       {/* 底部操作区 */}
-      <footer className="pb-safe px-4 pt-2.5 pb-4 shrink-0 border-t border-white/10 bg-black/25 backdrop-blur-sm">
+      <footer className="relative z-10 pb-safe px-4 pt-2.5 pb-4 shrink-0 border-t border-white/10 bg-black/25 backdrop-blur-sm">
         <div className="max-w-lg mx-auto flex flex-col items-center gap-2.5">
           {!allPicked ? (
             <>
@@ -1107,7 +1109,12 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
       </footer>
 
       {reshuffleDialogOpen && (
-        <div className="fixed inset-0 z-60 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-[60] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="重新洗牌确认"
+        >
           <div className="w-full max-w-sm rounded-2xl bg-[#191c26] border border-white/15 p-5 space-y-4 text-white shadow-2xl">
             <div className="space-y-1">
               <h3 className="text-base font-bold m-0">重新洗牌</h3>
@@ -1143,7 +1150,12 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
       )}
 
       {exitDialogOpen && (
-        <div className="fixed inset-0 z-60 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-[60] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="退出选牌确认"
+        >
           <div className="w-full max-w-sm rounded-2xl bg-[#191c26] border border-white/15 p-5 space-y-4 text-white shadow-2xl">
             <div className="space-y-1">
               <h3 className="text-base font-bold m-0">放弃当前选牌？</h3>
