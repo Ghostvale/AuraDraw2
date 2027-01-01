@@ -385,6 +385,8 @@ export const DiceGame: React.FC = () => {
 
     // Start RANDOM.ORG request immediately in parallel with visual cup choreography
     const apiPromise = generateSignedIntegers(count, 1, 6, true, { signal: ac.signal });
+    // Prevent unhandled promise rejection if aborted or failed during pre-await animation
+    apiPromise.catch(() => {});
 
     try {
       // Phase 1: Show the exact selected dice resting on the felt tray (360ms)

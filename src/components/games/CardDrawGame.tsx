@@ -110,6 +110,8 @@ export const CardDrawGame: React.FC = () => {
     const apiPromise = generateSignedIntegers(labels.length, 0, labels.length - 1, false, {
       signal: ac.signal,
     });
+    // Prevent unhandled promise rejection if aborted or failed during pre-await animation
+    apiPromise.catch(() => {});
 
     try {
       await new Promise((r) => setTimeout(r, 420));

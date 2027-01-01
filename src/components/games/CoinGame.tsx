@@ -267,6 +267,8 @@ export const CoinGame: React.FC = () => {
 
     // Start RANDOM.ORG request immediately in parallel with hand flick / toss choreography
     const apiPromise = generateSignedIntegers(activeCount, 0, 1, true, { signal: ac.signal });
+    // Prevent unhandled promise rejection if aborted or failed during pre-await animation
+    apiPromise.catch(() => {});
 
     try {
       if (activeCount === 1) {

@@ -42,7 +42,12 @@ export const RandomPage: React.FC = () => {
   // Stage modal state
   const [stageOpen, setStageOpen] = useState(false);
   const [stagePhase, setStagePhase] = useState<'sampling' | 'revealing' | 'done'>('sampling');
-  const [pendingResp, setPendingResp] = useState<{ min: number; max: number; resp: SignedIntegersResponse } | null>(null);
+  const [pendingResp, setPendingResp] = useState<{
+    min: number;
+    max: number;
+    resp: SignedIntegersResponse;
+    receivedAt: number;
+  } | null>(null);
   const [revealedCount, setRevealedCount] = useState(0);
   const [rollingTick, setRollingTick] = useState(0);
   const committedRef = useRef(false);
@@ -71,7 +76,12 @@ export const RandomPage: React.FC = () => {
     return () => window.clearInterval(id);
   }, [stageOpen, stagePhase]);
 
-  const commitResult = (payload: { min: number; max: number; resp: SignedIntegersResponse }) => {
+  const commitResult = (payload: {
+    min: number;
+    max: number;
+    resp: SignedIntegersResponse;
+    receivedAt: number;
+  }) => {
     if (committedRef.current) return;
     committedRef.current = true;
     const val = payload.resp.data[0] ?? 0;
@@ -88,7 +98,10 @@ export const RandomPage: React.FC = () => {
       ...prev,
     ]);
 
-    const delay = clampAdvisoryDelayMs(payload.resp.advisoryDelay);
+    const delay = Math.max(
+      0,
+      clampAdvisoryDelayMs(payload.resp.advisoryDelay) - (Date.now() - payload.receivedAt)
+    );
     if (delay > 0) {
       setCooldown(true);
       if (cooldownTimerRef.current !== null) {
@@ -190,13 +203,14 @@ export const RandomPage: React.FC = () => {
     const startedAt = Date.now();
     try {
       const resp = await generateSignedInteger(min, max, { signal: ac.signal });
+      const receivedAt = Date.now();
       if (runId !== runIdRef.current) return;
-      const elapsed = Date.now() - startedAt;
+      const elapsed = receivedAt - startedAt;
       if (elapsed < 650) {
         await new Promise((r) => setTimeout(r, 650 - elapsed));
         if (runId !== runIdRef.current) return;
       }
-      setPendingResp({ min, max, resp });
+      setPendingResp({ min, max, resp, receivedAt });
       setStagePhase('revealing');
     } catch (err) {
       if (runId !== runIdRef.current || isRequestAbortedError(err)) return;
@@ -505,7 +519,7 @@ export const RandomPage: React.FC = () => {
                       }}
                       className="skin-btn-primary px-5 py-2.5 text-sm"
                     >
-                      保存并再来一次
+                      {cooldown ? '冷却中…' : '保存并再来一次'}
                     </button>
                   </>
                 )}

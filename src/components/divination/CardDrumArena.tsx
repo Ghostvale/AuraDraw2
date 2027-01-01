@@ -128,6 +128,7 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
   const requestIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const savedRoundRef = useRef(false);
+  const lastShuffleModeRef = useRef<'full' | 'remaining'>('full');
   const revealTimerRef = useRef<number | null>(null);
   const latestMetaRef = useRef<SignedMeta | null>(null);
   const shuffleSerialsRef = useRef<number[]>([]);
@@ -321,6 +322,7 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
       abortRef.current = ac;
 
       const requestId = ++requestIdRef.current;
+      lastShuffleModeRef.current = mode;
       if (revealTimerRef.current !== null) {
         window.clearTimeout(revealTimerRef.current);
         revealTimerRef.current = null;
@@ -807,6 +809,12 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
 
   const handleFinishAndAgain = () => {
     commitRound(true);
+    savedRoundRef.current = false;
+    flatDeckRef.current = [];
+    setPicked([]);
+    setFlatDeck([]);
+    setGroupDecks(new Map());
+    setActiveSlotIndex(spread.slots[0]?.index ?? 0);
     void runShuffle('full');
   };
 
@@ -1000,7 +1008,7 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
-                onClick={() => void runShuffle(pickedCount > 0 ? 'remaining' : 'full')}
+                onClick={() => void runShuffle(lastShuffleModeRef.current)}
                 className="px-4 py-2 rounded-xl bg-amber-400 text-zinc-950 font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4" />
@@ -1025,7 +1033,7 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => void runShuffle(pickedCount > 0 ? 'remaining' : 'full')}
+              onClick={() => void runShuffle(lastShuffleModeRef.current)}
               className="px-4 py-2 rounded-xl bg-amber-400 text-zinc-950 font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RefreshCw className="w-4 h-4" />
