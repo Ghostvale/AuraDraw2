@@ -7,11 +7,13 @@ import {
   Smartphone,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   clampAdvisoryDelayMs,
   formatLocalTime,
   generateSignedIntegers,
+  isRequestAbortedError,
   type SignedIntegersResponse,
 } from '../../utils/randomSigned';
 import {
@@ -151,6 +153,7 @@ export const JiaobeiView: React.FC<JiaobeiViewProps> = ({ isActive }) => {
 
   const seqRef = useRef<number>(records.reduce((max, r) => Math.max(max, r.seqNumber), 0) + 1);
   const runIdRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
   const busyRef = useRef(false);
   const pendingRef = useRef<PendingToss | null>(null);
   const cooldownTimerRef = useRef<number | null>(null);
@@ -162,10 +165,23 @@ export const JiaobeiView: React.FC<JiaobeiViewProps> = ({ isActive }) => {
   useEffect(() => {
     return () => {
       runIdRef.current += 1;
+      abortRef.current?.abort();
+      abortRef.current = null;
       if (cooldownTimerRef.current !== null) {
         window.clearTimeout(cooldownTimerRef.current);
       }
     };
+  }, []);
+
+  const handleAbortToss = useCallback(() => {
+    playClick(600);
+    runIdRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    pendingRef.current = null;
+    setPendingReady(false);
+    setStageMode('idle');
+    busyRef.current = false;
   }, []);
 
   const commitSignedRecord = useCallback((pending: PendingToss) => {
@@ -209,6 +225,9 @@ export const JiaobeiView: React.FC<JiaobeiViewProps> = ({ isActive }) => {
   const handleSignedToss = useCallback(async () => {
     if (busyRef.current || cooldown) return;
     busyRef.current = true;
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
     const runId = ++runIdRef.current;
 
     playClick(740);
@@ -220,7 +239,7 @@ export const JiaobeiView: React.FC<JiaobeiViewProps> = ({ isActive }) => {
     const startedAt = Date.now();
 
     try {
-      const resp = await generateSignedIntegers(2, 0, 1, true);
+      const resp = await generateSignedIntegers(2, 0, 1, true, { signal: ac.signal });
       if (runId !== runIdRef.current) return;
 
       const { faces } = mapSignedIntegersToJiaobei(resp.data);
@@ -237,12 +256,16 @@ export const JiaobeiView: React.FC<JiaobeiViewProps> = ({ isActive }) => {
       setPendingReady(true);
       setStageMode('tossing');
     } catch (err) {
-      if (runId !== runIdRef.current) return;
+      if (runId !== runIdRef.current || isRequestAbortedError(err)) return;
       pendingRef.current = null;
       setPendingReady(false);
       setStageMode('idle');
       busyRef.current = false;
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (abortRef.current === ac) {
+        abortRef.current = null;
+      }
     }
   }, [cooldown]);
 
@@ -399,7 +422,17 @@ export const JiaobeiView: React.FC<JiaobeiViewProps> = ({ isActive }) => {
 
         {/* 双模式操作栏（对齐 DiceGame 7/5 布局） */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-          {pendingReady && stageMode === 'tossing' ? (
+          {stageMode === 'hovering' ? (
+            <button
+              type="button"
+              onClick={handleAbortToss}
+              className="sm:col-span-7 skin-btn-ghost py-3 px-4 text-base font-bold flex items-center justify-center gap-2"
+              style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}
+            >
+              <X className="w-4 h-4" />
+              <span>中止请求</span>
+            </button>
+          ) : pendingReady && stageMode === 'tossing' ? (
             <button
               type="button"
               onClick={handleSkipToss}

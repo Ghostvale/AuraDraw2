@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertCircle, Hand, Minus, Plus, RotateCcw, SlidersHorizontal, Sparkles, Trash2, X } from 'lucide-react';
 import {
@@ -6,6 +6,7 @@ import {
   formatLocalTime,
   formatWeightPercent,
   generateSignedInteger,
+  isRequestAbortedError,
   pickWeightedOption,
   validateWheelOptions,
   wheelTargetAngleForSlice,
@@ -502,12 +503,42 @@ export const WheelGame: React.FC = () => {
   const [themeId, setThemeId] = useState<WheelThemeId>('aurora');
   const [angle, setAngle] = useState(0);
   const [spinning, setSpinning] = useState(false);
+  const [requesting, setRequesting] = useState(false);
   const [winnerBanner, setWinnerBanner] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [manualArenaOpen, setManualArenaOpen] = useState(false);
 
   const [records, setRecords] = useState<WheelRecord[]>([]);
   const seqRef = useRef(1);
+  const runIdRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const tickTimersRef = useRef<number[]>([]);
+
+  const clearTickTimers = () => {
+    for (const id of tickTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    tickTimersRef.current = [];
+  };
+
+  useEffect(() => {
+    return () => {
+      runIdRef.current += 1;
+      abortRef.current?.abort();
+      abortRef.current = null;
+      clearTickTimers();
+    };
+  }, []);
+
+  const handleAbortRequest = () => {
+    playClick(600);
+    runIdRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    clearTickTimers();
+    setRequesting(false);
+    setSpinning(false);
+  };
 
   const theme = WHEEL_THEMES.find((t) => t.id === themeId) ?? WHEEL_THEMES[0];
   const slices = useMemo(() => buildWheelSlices(options), [options]);
@@ -526,12 +557,22 @@ export const WheelGame: React.FC = () => {
       return;
     }
 
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+    const runId = ++runIdRef.current;
+    clearTickTimers();
+
     const weightSum = validOpts.reduce((acc, o) => acc + o.weight, 0);
     playClick(760);
     setSpinning(true);
+    setRequesting(true);
 
     try {
-      const resp = await generateSignedInteger(0, weightSum - 1);
+      const resp = await generateSignedInteger(0, weightSum - 1, { signal: ac.signal });
+      if (runId !== runIdRef.current) return;
+      setRequesting(false);
+
       const ticket = resp.data[0] ?? 0;
       const winOptionIdx = pickWeightedOption(validOpts, ticket);
       const validSlices = buildWheelSlices(validOpts);
@@ -543,10 +584,18 @@ export const WheelGame: React.FC = () => {
 
       // Play decelerating ratchet ticks during 3.8s spin
       [120, 260, 430, 630, 880, 1180, 1550, 1980, 2500, 3100].forEach((ms) => {
-        window.setTimeout(() => playWheelTick(), ms);
+        const tid = window.setTimeout(() => {
+          if (runId === runIdRef.current) playWheelTick();
+        }, ms);
+        tickTimersRef.current.push(tid);
       });
 
-      await new Promise((r) => setTimeout(r, 3850));
+      await new Promise((r) => {
+        const tid = window.setTimeout(r, 3850);
+        tickTimersRef.current.push(tid);
+      });
+      if (runId !== runIdRef.current) return;
+      clearTickTimers();
 
       const winOpt = validOpts[winOptionIdx];
       const prob = formatWeightPercent(winOpt.weight, weightSum);
@@ -567,9 +616,17 @@ export const WheelGame: React.FC = () => {
         ...prev,
       ]);
     } catch (err) {
+      if (runId !== runIdRef.current || isRequestAbortedError(err)) return;
+      clearTickTimers();
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setSpinning(false);
+      if (abortRef.current === ac) {
+        abortRef.current = null;
+      }
+      if (runId === runIdRef.current) {
+        setRequesting(false);
+        setSpinning(false);
+      }
     }
   };
 
@@ -807,15 +864,27 @@ export const WheelGame: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-          <button
-            type="button"
-            disabled={spinning}
-            onClick={handleSpin}
-            className="sm:col-span-7 skin-btn-primary py-3 px-4 text-base flex items-center justify-center gap-2"
-          >
-            <Sparkles className={`w-4 h-4 ${spinning ? 'animate-spin' : ''}`} />
-            <span>{spinning ? '转盘旋转中…' : '转动幸运转盘'}</span>
-          </button>
+          {requesting ? (
+            <button
+              type="button"
+              onClick={handleAbortRequest}
+              className="sm:col-span-7 skin-btn-ghost py-3 px-4 text-base font-bold flex items-center justify-center gap-2"
+              style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}
+            >
+              <X className="w-4 h-4" />
+              <span>中止请求</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={spinning}
+              onClick={() => void handleSpin()}
+              className="sm:col-span-7 skin-btn-primary py-3 px-4 text-base flex items-center justify-center gap-2"
+            >
+              <Sparkles className={`w-4 h-4 ${spinning ? 'animate-spin' : ''}`} />
+              <span>{spinning ? '转盘旋转中…' : '转动幸运转盘'}</span>
+            </button>
+          )}
 
           <button
             type="button"

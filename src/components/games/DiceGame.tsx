@@ -1,10 +1,11 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertCircle, Box, FastForward, Layers, Smartphone, Sparkles, Trash2 } from 'lucide-react';
+import { AlertCircle, Box, FastForward, Layers, Smartphone, Sparkles, Trash2, X } from 'lucide-react';
 import {
   formatDiceResult,
   formatLocalTime,
   generateSignedIntegers,
+  isRequestAbortedError,
   type SignedIntegersResponse,
 } from '../../utils/randomSigned';
 import {
@@ -263,13 +264,41 @@ export const DiceGame: React.FC = () => {
   const [pendingRes, setPendingRes] = useState<{ rolls: number[]; resp: SignedIntegersResponse } | null>(null);
   const committedRef = useRef(false);
   const runIdRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
-  // Cancel any in-flight timers cleanly on unmount
+  // Cancel any in-flight request/timers cleanly on unmount
   useEffect(() => {
     return () => {
       runIdRef.current++;
+      abortRef.current?.abort();
+      abortRef.current = null;
     };
   }, []);
+
+  const handleAbortAndClose = () => {
+    playClick(600);
+    runIdRef.current++;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setLoading(false);
+    setPendingRes(null);
+    setModalOpen(false);
+  };
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (cupPhase === 'done') {
+        playClick(720);
+        setModalOpen(false);
+      } else {
+        handleAbortAndClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [modalOpen, cupPhase]);
 
   const handleSelectCount = (n: number) => {
     playClick(700);
@@ -334,14 +363,18 @@ export const DiceGame: React.FC = () => {
     setManualArenaOpen(false);
   };
 
-  const handleRoll = async () => {
+  const handleRoll = async (overrideSnapshot?: number[]) => {
     if (loading) return;
     setError(null);
     playClick(760);
 
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+
     const runId = ++runIdRef.current;
     const activeDim = dimension;
-    const snapshotDice = [...stageValues];
+    const snapshotDice = [...(overrideSnapshot ?? stageValues)];
 
     setLoading(true);
     committedRef.current = false;
@@ -351,7 +384,7 @@ export const DiceGame: React.FC = () => {
     setModalOpen(true);
 
     // Start RANDOM.ORG request immediately in parallel with visual cup choreography
-    const apiPromise = generateSignedIntegers(count, 1, 6, true);
+    const apiPromise = generateSignedIntegers(count, 1, 6, true, { signal: ac.signal });
 
     try {
       // Phase 1: Show the exact selected dice resting on the felt tray (360ms)
@@ -393,11 +426,13 @@ export const DiceGame: React.FC = () => {
       playRevealChord();
       commitRoll({ rolls, resp }, activeDim);
     } catch (err) {
-      if (runIdRef.current === runId) {
-        setModalOpen(false);
-        setError(err instanceof Error ? err.message : String(err));
-      }
+      if (runIdRef.current !== runId || isRequestAbortedError(err)) return;
+      setModalOpen(false);
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
+      if (abortRef.current === ac) {
+        abortRef.current = null;
+      }
       if (runIdRef.current === runId) {
         setLoading(false);
       }
@@ -487,7 +522,7 @@ export const DiceGame: React.FC = () => {
           <button
             type="button"
             disabled={loading}
-            onClick={handleRoll}
+            onClick={() => void handleRoll()}
             className="sm:col-span-7 skin-btn-primary py-3 px-4 text-base flex items-center justify-center gap-2"
           >
             <Sparkles className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -584,7 +619,23 @@ export const DiceGame: React.FC = () => {
               exit={{ opacity: 0, scale: 0.95 }}
               className="relative z-10 w-full max-w-md sm:max-w-[580px] skin-card p-4 sm:p-6 text-center space-y-5"
             >
-              <div className="text-sm font-bold">{phaseTitle}</div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (cupPhase === 'done') {
+                    playClick(720);
+                    setModalOpen(false);
+                  } else {
+                    handleAbortAndClose();
+                  }
+                }}
+                className="skin-btn-ghost absolute top-3.5 right-3.5 w-8 h-8 flex items-center justify-center"
+                aria-label={cupPhase === 'done' ? '关闭弹窗' : '中止请求并关闭'}
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              <div className="text-sm font-bold px-8">{phaseTitle}</div>
 
               {/* Green Baize Felt Stage */}
               <div
@@ -632,28 +683,53 @@ export const DiceGame: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex justify-center">
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
                 {cupPhase !== 'done' ? (
-                  <button
-                    type="button"
-                    disabled={!pendingRes}
-                    onClick={handleSkip}
-                    className="skin-btn-ghost px-4 py-2 text-xs inline-flex items-center gap-1.5"
-                  >
-                    <FastForward className="w-3.5 h-3.5" />
-                    <span>{pendingRes ? '立即开盅' : '等待签名返回…'}</span>
-                  </button>
+                  pendingRes ? (
+                    <button
+                      type="button"
+                      onClick={handleSkip}
+                      className="skin-btn-ghost px-4 py-2 text-xs inline-flex items-center gap-1.5"
+                    >
+                      <FastForward className="w-3.5 h-3.5" />
+                      <span>立即开盅</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleAbortAndClose}
+                      className="skin-btn-ghost px-4 py-2 text-xs inline-flex items-center gap-1.5"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>中止请求</span>
+                    </button>
+                  )
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playClick(720);
-                      setModalOpen(false);
-                    }}
-                    className="skin-btn-primary px-6 py-2.5 text-sm"
-                  >
-                    收下结果
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (pendingRes) commitRoll(pendingRes, dimension);
+                        playClick(720);
+                        setModalOpen(false);
+                      }}
+                      className="skin-btn-ghost px-5 py-2.5 text-sm"
+                    >
+                      保存关闭
+                    </button>
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => {
+                        const prevRolls = pendingRes?.rolls;
+                        if (pendingRes) commitRoll(pendingRes, dimension);
+                        void handleRoll(prevRolls);
+                      }}
+                      className="skin-btn-primary px-5 py-2.5 text-sm"
+                    >
+                      保存并再来一次
+                    </button>
+                  </>
                 )}
               </div>
             </motion.div>

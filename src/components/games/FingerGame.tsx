@@ -3,6 +3,7 @@ import { AlertCircle, Fingerprint, RotateCcw, Trash2, X } from 'lucide-react';
 import {
   buildFingerJumpSteps,
   generateSignedInteger,
+  isRequestAbortedError,
   type SignedIntegersResponse,
 } from '../../utils/randomSigned';
 import { SignatureCard } from '../SignatureCard';
@@ -226,6 +227,7 @@ export const FingerGame: React.FC = () => {
     }
 
     let cancelled = false;
+    const ac = new AbortController();
     let spinIdx = 0;
     const waitingInterval = window.setInterval(() => {
       spinIdx = (spinIdx + 1) % snapshot.length;
@@ -235,7 +237,7 @@ export const FingerGame: React.FC = () => {
 
     (async () => {
       try {
-        const resp = await generateSignedInteger(0, snapshot.length - 1);
+        const resp = await generateSignedInteger(0, snapshot.length - 1, { signal: ac.signal });
         if (cancelled) return;
         window.clearInterval(waitingInterval);
 
@@ -270,18 +272,29 @@ export const FingerGame: React.FC = () => {
         ]);
       } catch (err) {
         window.clearInterval(waitingInterval);
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : String(err));
-          setArenaPhase('waiting');
-        }
+        if (cancelled || isRequestAbortedError(err)) return;
+        setError(err instanceof Error ? err.message : String(err));
+        setArenaPhase('waiting');
       }
     })();
 
     return () => {
       cancelled = true;
+      ac.abort();
       window.clearInterval(waitingInterval);
     };
   }, [arenaOpen, arenaPhase]);
+
+  useEffect(() => {
+    if (!arenaOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      playClick(600);
+      setArenaOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [arenaOpen]);
 
   const displayedFingers = arenaPhase === 'jumping' || arenaPhase === 'winner' ? lockedFingersRef.current : fingers;
   const activeFocusFinger =
@@ -430,18 +443,32 @@ export const FingerGame: React.FC = () => {
             </div>
 
             <div className="mt-3 flex items-center gap-2">
-              {(arenaPhase === 'winner' || displayedFingers.length > 0) && (
+              {arenaPhase === 'jumping' ? (
                 <button
                   type="button"
                   onClick={() => {
-                    playClick(680);
+                    playClick(600);
                     resetArena();
                   }}
                   className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>再来一局</span>
+                  <X className="w-3.5 h-3.5" />
+                  <span>中止请求</span>
                 </button>
+              ) : (
+                (arenaPhase === 'winner' || displayedFingers.length > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playClick(680);
+                      resetArena();
+                    }}
+                    className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{arenaPhase === 'winner' ? '已保存 · 再来一局' : '重置重来'}</span>
+                  </button>
+                )
               )}
               <button
                 type="button"

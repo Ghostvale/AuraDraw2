@@ -43,7 +43,7 @@ import type {
   TarotDeckScope,
   TarotSpreadDef,
 } from '../../utils/divinationTypes';
-import type { SignedMeta } from '../../utils/randomSigned';
+import { isRequestAbortedError, type SignedMeta } from '../../utils/randomSigned';
 import { playCardFlip, playClick, playDrumTick, playRevealChord } from '../../utils/sound';
 import { DivinationFlipCard } from './DivinationFlipCard';
 import { LenormandCardBack, LenormandCardFace } from './LenormandCardArtwork';
@@ -61,7 +61,7 @@ export interface CardDrumArenaProps {
   spread: TarotSpreadDef | LenormandSpreadDef;
   deckScope?: TarotDeckScope;
   allowReversed?: boolean;
-  onComplete: (result: CardDrumResult) => void;
+  onComplete: (result: CardDrumResult, opts?: { keepOpen?: boolean }) => void;
   onClose: () => void;
 }
 
@@ -123,8 +123,11 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
 
   const [reshuffleDialogOpen, setReshuffleDialogOpen] = useState(false);
   const [exitDialogOpen, setExitDialogOpen] = useState(false);
+  const [shuffleAborted, setShuffleAborted] = useState(false);
 
   const requestIdRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const savedRoundRef = useRef(false);
   const revealTimerRef = useRef<number | null>(null);
   const latestMetaRef = useRef<SignedMeta | null>(null);
   const shuffleSerialsRef = useRef<number[]>([]);
@@ -286,6 +289,8 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     document.body.style.overflow = 'hidden';
     return () => {
       requestIdRef.current += 1;
+      abortRef.current?.abort();
+      abortRef.current = null;
       didInitShuffleRef.current = false;
       document.body.style.overflow = prevOverflow;
       stopRaf();
@@ -296,8 +301,25 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     };
   }, [stopRaf]);
 
+  const abortInFlightShuffle = useCallback(() => {
+    requestIdRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+  }, []);
+
+  const handleAbortShuffle = useCallback(() => {
+    playClick(600);
+    abortInFlightShuffle();
+    setShuffling(false);
+    setShuffleAborted(true);
+  }, [abortInFlightShuffle]);
+
   const runShuffle = useCallback(
     async (mode: 'full' | 'remaining') => {
+      abortRef.current?.abort();
+      const ac = new AbortController();
+      abortRef.current = ac;
+
       const requestId = ++requestIdRef.current;
       if (revealTimerRef.current !== null) {
         window.clearTimeout(revealTimerRef.current);
@@ -311,6 +333,7 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
       setFlippingCard(null);
       setReshuffleDialogOpen(false);
       setError(null);
+      setShuffleAborted(false);
       setShuffling(true);
 
       const currentPicked = mode === 'remaining' ? picked : [];
@@ -322,15 +345,20 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
 
       try {
         if (deck === 'tarot') {
-          const res = await shuffleTarotDrum(spread.id as Parameters<typeof shuffleTarotDrum>[0], {
-            deckScope,
-            allowReversed,
-            excludeIds,
-            unpickedSlotIndices: isGrouped ? unpickedSlotIndices : undefined,
-          });
+          const res = await shuffleTarotDrum(
+            spread.id as Parameters<typeof shuffleTarotDrum>[0],
+            {
+              deckScope,
+              allowReversed,
+              excludeIds,
+              unpickedSlotIndices: isGrouped ? unpickedSlotIndices : undefined,
+            },
+            { signal: ac.signal }
+          );
           if (requestId !== requestIdRef.current) return;
 
           if (mode === 'full') {
+            savedRoundRef.current = false;
             setPicked([]);
           }
 
@@ -355,27 +383,32 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
           }
 
           setLatestMeta(res.meta);
-          setShuffleSerials((prev) => [...prev, res.meta.serialNumber]);
+          setShuffleSerials((prev) => (mode === 'full' ? [res.meta.serialNumber] : [...prev, res.meta.serialNumber]));
           setShuffling(false);
           playClick(760);
         } else {
-          const res = await shuffleLenormandDrum(excludeIds);
+          const res = await shuffleLenormandDrum(excludeIds, { signal: ac.signal });
           if (requestId !== requestIdRef.current) return;
 
           if (mode === 'full') {
+            savedRoundRef.current = false;
             setPicked([]);
             setActiveSlotIndex(spread.slots[0]?.index ?? 0);
           }
           setFlatDeck(res.cards);
           setLatestMeta(res.meta);
-          setShuffleSerials((prev) => [...prev, res.meta.serialNumber]);
+          setShuffleSerials((prev) => (mode === 'full' ? [res.meta.serialNumber] : [...prev, res.meta.serialNumber]));
           setShuffling(false);
           playClick(760);
         }
       } catch (err) {
-        if (requestId !== requestIdRef.current) return;
+        if (requestId !== requestIdRef.current || isRequestAbortedError(err)) return;
         setError(err instanceof Error ? err.message : String(err));
         setShuffling(false);
+      } finally {
+        if (abortRef.current === ac) {
+          abortRef.current = null;
+        }
       }
     },
     [
@@ -718,8 +751,9 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
       return;
     }
     playClick(600);
+    abortInFlightShuffle();
     onClose();
-  }, [allPicked, onClose, pickedCount]);
+  }, [abortInFlightShuffle, allPicked, onClose, pickedCount]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -738,8 +772,13 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [exitDialogOpen, handleRequestClose, reshuffleDialogOpen]);
 
-  const handleFinish = () => {
+  const commitRound = (keepOpen: boolean) => {
     if (!allPicked || !latestMetaRef.current) return;
+    if (savedRoundRef.current) {
+      if (!keepOpen) onClose();
+      return;
+    }
+    savedRoundRef.current = true;
     playRevealChord();
     const ordered = [...picked]
       .sort((a, b) => a.slotIndex - b.slotIndex)
@@ -756,11 +795,19 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
             } satisfies DrawnLenormandCard)
       );
 
-    onComplete({
-      cards: ordered,
-      meta: latestMetaRef.current,
-      shuffleSerials: shuffleSerialsRef.current,
-    });
+    onComplete(
+      {
+        cards: ordered,
+        meta: latestMetaRef.current,
+        shuffleSerials: shuffleSerialsRef.current,
+      },
+      { keepOpen }
+    );
+  };
+
+  const handleFinishAndAgain = () => {
+    commitRound(true);
+    void runShuffle('full');
   };
 
   const focusedCardObj = useMemo(
@@ -924,6 +971,49 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
                   ? `正在洗匀 ${deckScope === 'major' ? '22 张大阿卡那' : '78 张全副塔罗'}排位`
                   : '正在洗匀 36 张雷诺曼卡排位'}
             </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={handleAbortShuffle}
+                className="px-4 py-2 rounded-xl border border-white/25 bg-white/10 hover:bg-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>中止洗牌</span>
+              </button>
+              {pickedCount === 0 && (
+                <button
+                  type="button"
+                  onClick={handleRequestClose}
+                  className="px-4 py-2 rounded-xl border border-white/15 bg-black/35 hover:bg-black/50 text-xs font-semibold text-white/85 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <span>退出选牌</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {!shuffling && !error && shuffleAborted && activeDeck.length === 0 && !allPicked && (
+          <div className="z-20 w-[min(90vw,420px)] min-w-0 p-5 rounded-2xl bg-black/55 border border-white/20 text-center space-y-3">
+            <div className="text-sm font-bold text-amber-100">已中止本次洗牌</div>
+            <p className="text-xs text-white/65 m-0">随时可重新洗牌继续，或退出选牌舞台。</p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => void runShuffle(pickedCount > 0 ? 'remaining' : 'full')}
+                className="px-4 py-2 rounded-xl bg-amber-400 text-zinc-950 font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>重新洗牌</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleRequestClose}
+                className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs sm:text-sm font-semibold cursor-pointer"
+              >
+                退出选牌
+              </button>
+            </div>
           </div>
         )}
 
@@ -1096,14 +1186,24 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
               </p>
             </>
           ) : (
-            <button
-              type="button"
-              onClick={handleFinish}
-              className="w-full max-w-xs py-3 px-6 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-zinc-950 font-bold text-sm sm:text-base inline-flex items-center justify-center gap-2 cursor-pointer shadow-lg transition-colors"
-            >
-              <Check className="w-5 h-5" />
-              <span>完成选牌并生成结果</span>
-            </button>
+            <div className="w-full flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => commitRound(false)}
+                className="px-5 py-3 rounded-xl bg-white/12 hover:bg-white/20 border border-white/20 text-white font-bold text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <Check className="w-4 h-4" />
+                <span>保存关闭</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleFinishAndAgain}
+                className="px-5 py-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-zinc-950 font-bold text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-lg transition-colors"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>保存并再来一次</span>
+              </button>
+            </div>
           )}
         </div>
       </footer>
@@ -1175,6 +1275,7 @@ export const CardDrumArena: React.FC<CardDrumArenaProps> = ({
                 type="button"
                 onClick={() => {
                   setExitDialogOpen(false);
+                  abortInFlightShuffle();
                   onClose();
                 }}
                 className="px-4 py-2 rounded-xl bg-red-500 hover:bg-red-400 text-white text-xs font-bold cursor-pointer"

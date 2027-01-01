@@ -6,6 +6,7 @@ import {
   Layers,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   LENORMAND_CARD_ASPECT,
@@ -29,7 +30,7 @@ import type {
   LenormandReadingRecord,
   LenormandSpreadId,
 } from '../../utils/divinationTypes';
-import { clampAdvisoryDelayMs, formatLocalTime } from '../../utils/randomSigned';
+import { clampAdvisoryDelayMs, formatLocalTime, isRequestAbortedError } from '../../utils/randomSigned';
 import { playCardFlip, playClick, playRevealChord } from '../../utils/sound';
 import { SignatureCard } from '../SignatureCard';
 import { CardDrumArena, type CardDrumResult } from './CardDrumArena';
@@ -73,6 +74,7 @@ export const LenormandView: React.FC<LenormandViewProps> = ({
   const [drumOpen, setDrumOpen] = useState(false);
 
   const runIdRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
   const timersRef = useRef<number[]>([]);
   const cooldownTimerRef = useRef<number | null>(null);
 
@@ -90,12 +92,23 @@ export const LenormandView: React.FC<LenormandViewProps> = ({
   useEffect(() => {
     return () => {
       runIdRef.current += 1;
+      abortRef.current?.abort();
+      abortRef.current = null;
       clearTimers();
       if (cooldownTimerRef.current !== null) {
         window.clearTimeout(cooldownTimerRef.current);
       }
     };
   }, [clearTimers]);
+
+  const handleAbortDraw = () => {
+    playClick(600);
+    runIdRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    clearTimers();
+    setPhase('idle');
+  };
 
   useEffect(() => {
     if (isActive) {
@@ -114,6 +127,9 @@ export const LenormandView: React.FC<LenormandViewProps> = ({
   const startAutoDraw = async () => {
     if (isBusy || cooldown) return;
     playClick(740);
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
     const runId = ++runIdRef.current;
     clearTimers();
     setError(null);
@@ -127,7 +143,7 @@ export const LenormandView: React.FC<LenormandViewProps> = ({
     const targetSpread = getLenormandSpread(spreadId);
 
     try {
-      const result = await drawLenormandSpread(spreadId);
+      const result = await drawLenormandSpread(spreadId, { signal: ac.signal });
       if (runId !== runIdRef.current) return;
 
       const elapsed = Date.now() - startedAt;
@@ -202,15 +218,21 @@ export const LenormandView: React.FC<LenormandViewProps> = ({
       }, dealTotalMs);
       timersRef.current.push(startFlipTid);
     } catch (err) {
-      if (runId !== runIdRef.current) return;
+      if (runId !== runIdRef.current || isRequestAbortedError(err)) return;
       clearTimers();
       setPhase('idle');
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (abortRef.current === ac) {
+        abortRef.current = null;
+      }
     }
   };
 
-  const handleDrumComplete = (result: CardDrumResult) => {
-    setDrumOpen(false);
+  const handleDrumComplete = (result: CardDrumResult, opts?: { keepOpen?: boolean }) => {
+    if (!opts?.keepOpen) {
+      setDrumOpen(false);
+    }
     setError(null);
     const cards = result.cards as DrawnLenormandCard[];
     const record: LenormandReadingRecord = {
@@ -399,6 +421,18 @@ export const LenormandView: React.FC<LenormandViewProps> = ({
             <Sparkles className="w-4 h-4" />
             <span>{cooldown ? '冷却中…' : isBusy ? '抽牌中…' : '自动抽牌'}</span>
           </button>
+
+          {phase === 'shuffling' && (
+            <button
+              type="button"
+              onClick={handleAbortDraw}
+              className="skin-btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-1.5"
+              style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}
+            >
+              <X className="w-4 h-4" />
+              <span>中止请求</span>
+            </button>
+          )}
 
           <button
             type="button"

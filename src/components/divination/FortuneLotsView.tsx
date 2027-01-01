@@ -8,6 +8,7 @@ import {
   Smartphone,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   DEFAULT_FORTUNE_TUBE_STYLE,
@@ -37,6 +38,7 @@ import {
   clampAdvisoryDelayMs,
   formatLocalTime,
   generateSignedInteger,
+  isRequestAbortedError,
   type SignedIntegersResponse,
 } from '../../utils/randomSigned';
 import { SignatureCard } from '../SignatureCard';
@@ -233,6 +235,7 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({
     records.reduce((max, r) => Math.max(max, r.seqNumber), 0) + 1
   );
   const runIdRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
   const drawingRef = useRef(false);
   const pendingRef = useRef<PendingDraw | null>(null);
   const rattleIntervalRef = useRef<number | null>(null);
@@ -260,11 +263,27 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({
   useEffect(() => {
     return () => {
       runIdRef.current += 1;
+      abortRef.current?.abort();
+      abortRef.current = null;
       clearAnimTimers();
       if (cooldownTimerRef.current !== null) {
         window.clearTimeout(cooldownTimerRef.current);
       }
     };
+  }, [clearAnimTimers]);
+
+  const handleAbortDraw = useCallback(() => {
+    playClick(600);
+    runIdRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    clearAnimTimers();
+    pendingRef.current = null;
+    setPendingReady(false);
+    setRevealedLot(null);
+    setPhase('idle');
+    drawingRef.current = false;
+    detectorRef.current = createShakeDetectorState();
   }, [clearAnimTimers]);
 
   useEffect(() => {
@@ -370,6 +389,10 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({
         playBambooShake(0.68);
       }, 145);
 
+      abortRef.current?.abort();
+      const ac = new AbortController();
+      abortRef.current = ac;
+
       const systemSnapshot = systemId;
       const metaSnapshot = getOracleSystemMeta(systemSnapshot);
       const styleSnapshot = tubeStyle;
@@ -377,7 +400,7 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({
 
       try {
         const [resp, dataset] = await Promise.all([
-          generateSignedInteger(1, metaSnapshot.totalLots),
+          generateSignedInteger(1, metaSnapshot.totalLots, { signal: ac.signal }),
           loadOracleDataset(systemSnapshot),
         ]);
         if (runId !== runIdRef.current) return;
@@ -414,7 +437,7 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({
           finalizeDraw(runId);
         }, EJECT_DURATION_MS);
       } catch (err) {
-        if (runId !== runIdRef.current) return;
+        if (runId !== runIdRef.current || isRequestAbortedError(err)) return;
         clearAnimTimers();
         pendingRef.current = null;
         setPendingReady(false);
@@ -423,6 +446,10 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({
         drawingRef.current = false;
         detectorRef.current = createShakeDetectorState();
         setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        if (abortRef.current === ac) {
+          abortRef.current = null;
+        }
       }
     },
     [clearAnimTimers, cooldown, finalizeDraw, systemId, tubeStyle]
@@ -788,6 +815,18 @@ export const FortuneLotsView: React.FC<FortuneLotsViewProps> = ({
             <Sparkles className="w-4 h-4" />
             <span>{cooldown ? '冷却中…' : isBusy ? '摇签中…' : '诚心摇签'}</span>
           </button>
+
+          {phase === 'shaking' && !pendingReady && (
+            <button
+              type="button"
+              onClick={handleAbortDraw}
+              className="skin-btn-ghost px-4 py-2.5 text-sm inline-flex items-center gap-1.5"
+              style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}
+            >
+              <X className="w-4 h-4" />
+              <span>中止请求</span>
+            </button>
+          )}
 
           {pendingReady && isBusy && (
             <button

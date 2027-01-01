@@ -1,9 +1,10 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertCircle, Box, Layers, Sparkles, Trash2 } from 'lucide-react';
+import { AlertCircle, Box, Layers, Sparkles, Trash2, X } from 'lucide-react';
 import {
   formatCoinResult,
   generateSignedIntegers,
+  isRequestAbortedError,
   type SignedIntegersResponse,
 } from '../../utils/randomSigned';
 import { COIN_STYLES, CoinVisual, type CoinStyleId } from './CoinArtwork';
@@ -203,12 +204,41 @@ export const CoinGame: React.FC = () => {
   const [tossPhase, setTossPhase] = useState<TossPhase>('launching');
   const [landedFlips, setLandedFlips] = useState<(1 | 0)[] | null>(null);
   const runIdRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const committedRef = useRef(false);
 
   useEffect(() => {
     return () => {
       runIdRef.current++;
+      abortRef.current?.abort();
+      abortRef.current = null;
     };
   }, []);
+
+  const handleAbortAndClose = () => {
+    playClick(600);
+    runIdRef.current++;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setLoading(false);
+    setLandedFlips(null);
+    setModalOpen(false);
+  };
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (tossPhase === 'landed') {
+        playClick(720);
+        setModalOpen(false);
+      } else {
+        handleAbortAndClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [modalOpen, tossPhase]);
 
   const handleSelectCount = (n: 1 | 3 | 5) => {
     playClick(700);
@@ -220,18 +250,23 @@ export const CoinGame: React.FC = () => {
     if (loading) return;
     setError(null);
 
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+
     const runId = ++runIdRef.current;
     const activeStyle = styleId;
     const activeDim = dimension;
     const activeCount = count;
 
+    committedRef.current = false;
     setLoading(true);
     setLandedFlips(null);
     setTossPhase('launching');
     setModalOpen(true);
 
     // Start RANDOM.ORG request immediately in parallel with hand flick / toss choreography
-    const apiPromise = generateSignedIntegers(activeCount, 0, 1, true);
+    const apiPromise = generateSignedIntegers(activeCount, 0, 1, true, { signal: ac.signal });
 
     try {
       if (activeCount === 1) {
@@ -296,24 +331,29 @@ export const CoinGame: React.FC = () => {
         if (runIdRef.current === runId) playRevealChord();
       }, activeCount === 1 ? 130 : activeCount === 3 ? 280 : 380);
 
-      const seq = seqRef.current++;
-      setRecords((prev) => [
-        {
-          id: `coin-${Date.now()}-${seq}`,
-          seqNumber: seq,
-          flips,
-          styleId: activeStyle,
-          dimension: activeDim,
-          resp,
-        },
-        ...prev,
-      ]);
-    } catch (err) {
-      if (runIdRef.current === runId) {
-        setModalOpen(false);
-        setError(err instanceof Error ? err.message : String(err));
+      if (!committedRef.current) {
+        committedRef.current = true;
+        const seq = seqRef.current++;
+        setRecords((prev) => [
+          {
+            id: `coin-${Date.now()}-${seq}`,
+            seqNumber: seq,
+            flips,
+            styleId: activeStyle,
+            dimension: activeDim,
+            resp,
+          },
+          ...prev,
+        ]);
       }
+    } catch (err) {
+      if (runIdRef.current !== runId || isRequestAbortedError(err)) return;
+      setModalOpen(false);
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
+      if (abortRef.current === ac) {
+        abortRef.current = null;
+      }
       if (runIdRef.current === runId) {
         setLoading(false);
       }
@@ -506,7 +546,23 @@ export const CoinGame: React.FC = () => {
               exit={{ opacity: 0, scale: 0.95 }}
               className="relative z-10 w-full max-w-md sm:max-w-[540px] skin-card p-4 sm:p-6 text-center space-y-5"
             >
-              <div className="text-sm font-bold">{modalActionLabel}</div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (tossPhase === 'landed') {
+                    playClick(720);
+                    setModalOpen(false);
+                  } else {
+                    handleAbortAndClose();
+                  }
+                }}
+                className="skin-btn-ghost absolute top-3.5 right-3.5 w-8 h-8 flex items-center justify-center"
+                aria-label={tossPhase === 'landed' ? '关闭弹窗' : '中止请求并关闭'}
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              <div className="text-sm font-bold px-8">{modalActionLabel}</div>
 
               <div
                 className={`coin-stage is-${tossPhase} ${count > 1 ? 'is-multi-toss' : ''} skin-well ${
@@ -705,18 +761,39 @@ export const CoinGame: React.FC = () => {
                 </div>
               </div>
 
-              {tossPhase === 'landed' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    playClick(720);
-                    setModalOpen(false);
-                  }}
-                  className="skin-btn-primary px-6 py-2.5 text-sm"
-                >
-                  完成
-                </button>
-              )}
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                {tossPhase !== 'landed' ? (
+                  <button
+                    type="button"
+                    onClick={handleAbortAndClose}
+                    className="skin-btn-ghost px-4 py-2 text-xs inline-flex items-center gap-1.5"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>中止请求</span>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playClick(720);
+                        setModalOpen(false);
+                      }}
+                      className="skin-btn-ghost px-5 py-2.5 text-sm"
+                    >
+                      保存关闭
+                    </button>
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => void handleToss()}
+                      className="skin-btn-primary px-5 py-2.5 text-sm"
+                    >
+                      保存并再来一次
+                    </button>
+                  </>
+                )}
+              </div>
             </motion.div>
           </div>
         )}

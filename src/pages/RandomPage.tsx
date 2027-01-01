@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertCircle, FastForward, Hash, Radio, Sparkles, Trash2 } from 'lucide-react';
+import { AlertCircle, FastForward, Hash, Radio, Sparkles, Trash2, X } from 'lucide-react';
 import {
   clampAdvisoryDelayMs,
   generateSignedInteger,
+  isRequestAbortedError,
   isSystemEntropyMeta,
   validateIntegers,
   type SignedIntegersResponse,
@@ -45,6 +46,21 @@ export const RandomPage: React.FC = () => {
   const [revealedCount, setRevealedCount] = useState(0);
   const [rollingTick, setRollingTick] = useState(0);
   const committedRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const runIdRef = useRef(0);
+  const cooldownTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      runIdRef.current += 1;
+      abortRef.current?.abort();
+      abortRef.current = null;
+      if (cooldownTimerRef.current !== null) {
+        window.clearTimeout(cooldownTimerRef.current);
+        cooldownTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Deterministic rolling visual digits while awaiting API
   useEffect(() => {
@@ -75,7 +91,13 @@ export const RandomPage: React.FC = () => {
     const delay = clampAdvisoryDelayMs(payload.resp.advisoryDelay);
     if (delay > 0) {
       setCooldown(true);
-      setTimeout(() => setCooldown(false), delay);
+      if (cooldownTimerRef.current !== null) {
+        window.clearTimeout(cooldownTimerRef.current);
+      }
+      cooldownTimerRef.current = window.setTimeout(() => {
+        setCooldown(false);
+        cooldownTimerRef.current = null;
+      }, delay);
     }
   };
 
@@ -107,6 +129,33 @@ export const RandomPage: React.FC = () => {
     }
   };
 
+  const handleAbortAndClose = () => {
+    playClick(600);
+    runIdRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setLoading(false);
+    setPendingResp(null);
+    setRevealedCount(0);
+    setStagePhase('sampling');
+    setStageOpen(false);
+  };
+
+  useEffect(() => {
+    if (!stageOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (stagePhase === 'done') {
+        playClick(720);
+        setStageOpen(false);
+      } else {
+        handleAbortAndClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [stageOpen, stagePhase]);
+
   const handleGenerate = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (loading || cooldown) return;
@@ -125,6 +174,11 @@ export const RandomPage: React.FC = () => {
       return;
     }
 
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+    const runId = ++runIdRef.current;
+
     playClick(740);
     setLoading(true);
     committedRef.current = false;
@@ -135,18 +189,26 @@ export const RandomPage: React.FC = () => {
 
     const startedAt = Date.now();
     try {
-      const resp = await generateSignedInteger(min, max);
+      const resp = await generateSignedInteger(min, max, { signal: ac.signal });
+      if (runId !== runIdRef.current) return;
       const elapsed = Date.now() - startedAt;
       if (elapsed < 650) {
         await new Promise((r) => setTimeout(r, 650 - elapsed));
+        if (runId !== runIdRef.current) return;
       }
       setPendingResp({ min, max, resp });
       setStagePhase('revealing');
     } catch (err) {
+      if (runId !== runIdRef.current || isRequestAbortedError(err)) return;
       setStageOpen(false);
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setLoading(false);
+      if (abortRef.current === ac) {
+        abortRef.current = null;
+      }
+      if (runId === runIdRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -329,6 +391,22 @@ export const RandomPage: React.FC = () => {
               transition={{ type: 'spring', stiffness: 400, damping: 30 }}
               className="relative z-10 w-full max-w-md skin-card p-6 text-center space-y-5"
             >
+              <button
+                type="button"
+                onClick={() => {
+                  if (stagePhase === 'done') {
+                    playClick(720);
+                    setStageOpen(false);
+                  } else {
+                    handleAbortAndClose();
+                  }
+                }}
+                className="skin-btn-ghost absolute top-3.5 right-3.5 w-8 h-8 flex items-center justify-center"
+                aria-label={stagePhase === 'done' ? '关闭弹窗' : '中止请求并关闭'}
+              >
+                <X className="w-4 h-4" />
+              </button>
+
               <div className="inline-flex items-center gap-2 px-3 py-1 skin-badge text-xs font-semibold">
                 <Radio className={`w-3.5 h-3.5 ${stagePhase !== 'done' ? 'animate-spin' : ''}`} />
                 <span>
@@ -384,28 +462,52 @@ export const RandomPage: React.FC = () => {
                 })}
               </div>
 
-              <div className="flex items-center justify-center gap-2.5 pt-1">
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
                 {stagePhase !== 'done' ? (
-                  <button
-                    type="button"
-                    disabled={!pendingResp}
-                    onClick={handleSkipStage}
-                    className="skin-btn-ghost px-4 py-2 text-xs inline-flex items-center gap-1.5"
-                  >
-                    <FastForward className="w-3.5 h-3.5" />
-                    <span>{pendingResp ? '跳过逐位动画' : '正在等待结果…'}</span>
-                  </button>
+                  pendingResp ? (
+                    <button
+                      type="button"
+                      onClick={handleSkipStage}
+                      className="skin-btn-ghost px-4 py-2 text-xs inline-flex items-center gap-1.5"
+                    >
+                      <FastForward className="w-3.5 h-3.5" />
+                      <span>跳过逐位动画</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleAbortAndClose}
+                      className="skin-btn-ghost px-4 py-2 text-xs inline-flex items-center gap-1.5"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>中止请求</span>
+                    </button>
+                  )
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playClick(720);
-                      setStageOpen(false);
-                    }}
-                    className="skin-btn-primary px-6 py-2.5 text-sm"
-                  >
-                    完成 · 查看记录
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (pendingResp) commitResult(pendingResp);
+                        playClick(720);
+                        setStageOpen(false);
+                      }}
+                      className="skin-btn-ghost px-5 py-2.5 text-sm"
+                    >
+                      保存关闭
+                    </button>
+                    <button
+                      type="button"
+                      disabled={loading || cooldown}
+                      onClick={() => {
+                        if (pendingResp) commitResult(pendingResp);
+                        void handleGenerate();
+                      }}
+                      className="skin-btn-primary px-5 py-2.5 text-sm"
+                    >
+                      保存并再来一次
+                    </button>
+                  </>
                 )}
               </div>
             </motion.div>

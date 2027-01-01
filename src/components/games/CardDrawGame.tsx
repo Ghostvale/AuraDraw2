@@ -1,9 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertCircle, Eye, Plus, RotateCcw, Shuffle, SlidersHorizontal, Sparkles, Trash2, X } from 'lucide-react';
 import {
   applyCardOrder,
   generateSignedIntegers,
+  isRequestAbortedError,
   type SignedIntegersResponse,
 } from '../../utils/randomSigned';
 import { CARD_BACKS, CardBackArtwork, type CardBackId } from './CardBackArtwork';
@@ -54,6 +55,33 @@ export const CardDrawGame: React.FC = () => {
   const [records, setRecords] = useState<CardDrawRecord[]>([]);
   const seqRef = useRef(1);
   const runTokenRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const riffleTimerRef = useRef<number | null>(null);
+
+  const clearRiffleTimer = () => {
+    if (riffleTimerRef.current !== null) {
+      window.clearInterval(riffleTimerRef.current);
+      riffleTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      runTokenRef.current += 1;
+      abortRef.current?.abort();
+      abortRef.current = null;
+      clearRiffleTimer();
+    };
+  }, []);
+
+  const handleAbortRequest = () => {
+    playClick(600);
+    runTokenRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    clearRiffleTimer();
+    setPhase('idle');
+  };
 
   const isBusy = phase === 'gathering' || phase === 'shuffling' || phase === 'dealing';
 
@@ -67,6 +95,11 @@ export const CardDrawGame: React.FC = () => {
       return;
     }
 
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+    clearRiffleTimer();
+
     const token = ++runTokenRef.current;
     playCardFlip();
     setFlippedSlots(new Array(labels.length).fill(false));
@@ -74,9 +107,10 @@ export const CardDrawGame: React.FC = () => {
 
     // Phase 1: 收拢牌堆（所有牌向中心收拢成一叠）
     setPhase('gathering');
-    const apiPromise = generateSignedIntegers(labels.length, 0, labels.length - 1, false);
+    const apiPromise = generateSignedIntegers(labels.length, 0, labels.length - 1, false, {
+      signal: ac.signal,
+    });
 
-    let riffleTimer: number | null = null;
     try {
       await new Promise((r) => setTimeout(r, 420));
       if (runTokenRef.current !== token) return;
@@ -84,12 +118,12 @@ export const CardDrawGame: React.FC = () => {
       // Phase 2: 分叠切牌 / 交错洗牌
       setPhase('shuffling');
       playCardFlip();
-      riffleTimer = window.setInterval(() => playCardFlip(), 165);
+      riffleTimerRef.current = window.setInterval(() => playCardFlip(), 165);
 
       const shuffleStart = Date.now();
       const resp = await apiPromise;
       if (runTokenRef.current !== token) {
-        window.clearInterval(riffleTimer);
+        clearRiffleTimer();
         return;
       }
 
@@ -97,8 +131,7 @@ export const CardDrawGame: React.FC = () => {
       if (elapsed < 900) {
         await new Promise((r) => setTimeout(r, 900 - elapsed));
       }
-      window.clearInterval(riffleTimer);
-      riffleTimer = null;
+      clearRiffleTimer();
       if (runTokenRef.current !== token) return;
 
       const ordered = applyCardOrder(labels, resp.data);
@@ -122,10 +155,13 @@ export const CardDrawGame: React.FC = () => {
       if (runTokenRef.current !== token) return;
       setPhase('dealt');
     } catch (err) {
-      if (riffleTimer !== null) window.clearInterval(riffleTimer);
-      if (runTokenRef.current === token) {
-        setPhase('idle');
-        setError(err instanceof Error ? err.message : String(err));
+      clearRiffleTimer();
+      if (runTokenRef.current !== token || isRequestAbortedError(err)) return;
+      setPhase('idle');
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (abortRef.current === ac) {
+        abortRef.current = null;
       }
     }
   };
@@ -423,25 +459,39 @@ export const CardDrawGame: React.FC = () => {
           )}
         </div>
 
-        <button
-          type="button"
-          disabled={isBusy}
-          onClick={handleShuffleDeal}
-          className="skin-btn-primary w-full py-3 text-base flex items-center justify-center gap-2"
-        >
-          {isBusy ? <Sparkles className="w-4 h-4 animate-spin" /> : <Shuffle className="w-4 h-4" />}
-          <span>
-            {phase === 'gathering'
-              ? '正在收拢牌堆…'
-              : phase === 'shuffling'
-                ? '正在洗牌采样中…'
-                : phase === 'dealing'
-                  ? '正在逐张发牌…'
-                  : phase === 'dealt'
-                    ? '重新洗牌发牌'
-                    : '开始洗牌发牌'}
-          </span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => void handleShuffleDeal()}
+            className="skin-btn-primary flex-1 min-w-[160px] py-3 text-base flex items-center justify-center gap-2"
+          >
+            {isBusy ? <Sparkles className="w-4 h-4 animate-spin" /> : <Shuffle className="w-4 h-4" />}
+            <span>
+              {phase === 'gathering'
+                ? '正在收拢牌堆…'
+                : phase === 'shuffling'
+                  ? '正在洗牌采样中…'
+                  : phase === 'dealing'
+                    ? '正在逐张发牌…'
+                    : phase === 'dealt'
+                      ? '重新洗牌发牌'
+                      : '开始洗牌发牌'}
+            </span>
+          </button>
+
+          {(phase === 'gathering' || phase === 'shuffling') && (
+            <button
+              type="button"
+              onClick={handleAbortRequest}
+              className="skin-btn-ghost py-3 px-4 text-sm font-bold inline-flex items-center justify-center gap-1.5 shrink-0"
+              style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}
+            >
+              <X className="w-4 h-4" />
+              <span>中止请求</span>
+            </button>
+          )}
+        </div>
 
         {error && (
           <div className="w-full min-w-0 max-w-full overflow-hidden text-xs sm:text-sm flex items-start gap-2" style={{ color: 'var(--danger)' }}>
