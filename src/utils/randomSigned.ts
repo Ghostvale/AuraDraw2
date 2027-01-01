@@ -2,8 +2,53 @@
 // 严禁使用 Math.random() 决定任何随机结果；crypto.getRandomValues() 仅限本文件受控的系统熵降级路径。
 
 const API_ENDPOINT = '/api/random';
-const REQUEST_TIMEOUT_MS = 25_000;
+export const DEFAULT_REQUEST_TIMEOUT_MS = 5_000;
+export const MIN_REQUEST_TIMEOUT_MS = 1_000;
+export const MAX_REQUEST_TIMEOUT_MS = 60_000;
+const MIN_RETRY_REMAINING_MS = 200;
 const FRONTEND_RETRY_DELAY_MS = 600;
+
+export interface RandomRequestOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+export class RequestAbortedError extends Error {
+  constructor(message = '已手动中止随机数请求。') {
+    super(message);
+    this.name = 'RequestAbortedError';
+  }
+}
+
+export function isRequestAbortedError(err: unknown): boolean {
+  return (
+    err instanceof RequestAbortedError ||
+    (err instanceof Error && err.name === 'RequestAbortedError')
+  );
+}
+
+export function clampRequestTimeoutMs(ms: number): number {
+  if (!Number.isFinite(ms)) return DEFAULT_REQUEST_TIMEOUT_MS;
+  return Math.min(
+    MAX_REQUEST_TIMEOUT_MS,
+    Math.max(MIN_REQUEST_TIMEOUT_MS, Math.round(ms))
+  );
+}
+
+let requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS;
+
+export function getRequestTimeoutMs(): number {
+  return requestTimeoutMs;
+}
+
+export function setRequestTimeoutMs(ms: number): void {
+  requestTimeoutMs = clampRequestTimeoutMs(ms);
+}
+
+function formatTimeoutSeconds(ms: number): string {
+  const sec = ms / 1000;
+  return Number.isInteger(sec) ? String(sec) : sec.toFixed(1).replace(/\.0$/, '');
+}
 
 export type RandomSource = 'atmospheric' | 'system-entropy';
 
@@ -96,8 +141,19 @@ interface JsonRpcEnvelope<R> {
   id?: number;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<'slept' | 'aborted'> {
+  if (signal?.aborted) return Promise.resolve('aborted');
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve('aborted');
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve('slept');
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 function nextRequestId(): number {
@@ -229,7 +285,21 @@ export function parseSignedRpcResponse<D>(text: string, status = 200): SignedRpc
   return rpc.result;
 }
 
-async function postInvoke<D>(method: string, params: Record<string, unknown>): Promise<SignedRpcResult<D>> {
+async function postInvoke<D>(
+  method: string,
+  params: Record<string, unknown>,
+  options?: RandomRequestOptions
+): Promise<SignedRpcResult<D>> {
+  const externalSignal = options?.signal;
+  if (externalSignal?.aborted) {
+    throw new RequestAbortedError();
+  }
+
+  const effectiveTimeoutMs = clampRequestTimeoutMs(options?.timeoutMs ?? requestTimeoutMs);
+  const deadline = Date.now() + effectiveTimeoutMs;
+  const timeoutError = () =>
+    new Error(`网络请求超时（${formatTimeoutSeconds(effectiveTimeoutMs)} 秒未响应）。请检查网络连接后重试。`);
+
   const payload = JSON.stringify({
     jsonrpc: '2.0',
     method,
@@ -242,44 +312,118 @@ async function postInvoke<D>(method: string, params: Record<string, unknown>): P
   let lastText = '';
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (externalSignal?.aborted) {
+      throw new RequestAbortedError();
+    }
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      throw timeoutError();
+    }
+
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    let timedOut = false;
+    let externalAborted = false;
+
+    const onExternalAbort = () => {
+      externalAborted = true;
+      controller.abort();
+    };
+    if (externalSignal) {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, remaining);
+    const cleanup = () => {
+      clearTimeout(timer);
+      externalSignal?.removeEventListener('abort', onExternalAbort);
+    };
 
     try {
-      const res = await fetch(API_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          accept: 'application/json',
-        },
-        body: payload,
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
+      const { status, text } = await new Promise<{ status: number; text: string }>(
+        (resolve, reject) => {
+          const onAbort = () => {
+            reject(externalAborted ? new RequestAbortedError() : timeoutError());
+          };
+          if (controller.signal.aborted) {
+            onAbort();
+            return;
+          }
+          controller.signal.addEventListener('abort', onAbort, { once: true });
+          fetch(API_ENDPOINT, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              accept: 'application/json',
+            },
+            body: payload,
+            signal: controller.signal,
+          })
+            .then(async (res) => ({ status: res.status, text: await res.text() }))
+            .then(resolve, reject)
+            .finally(() => controller.signal.removeEventListener('abort', onAbort));
+        }
+      );
+      cleanup();
 
-      const text = await res.text();
-      if (attempt + 1 < maxAttempts && isRetryableStatus(res.status)) {
-        lastStatus = res.status;
+      if (externalAborted || externalSignal?.aborted) {
+        throw new RequestAbortedError();
+      }
+      if (attempt + 1 < maxAttempts && isRetryableStatus(status)) {
+        lastStatus = status;
         lastText = text;
-        await sleep(FRONTEND_RETRY_DELAY_MS);
+        const retryRemaining = deadline - Date.now();
+        if (retryRemaining <= MIN_RETRY_REMAINING_MS) {
+          break;
+        }
+        const delay = Math.min(FRONTEND_RETRY_DELAY_MS, retryRemaining - MIN_RETRY_REMAINING_MS);
+        const waited = await sleepWithAbort(delay, externalSignal);
+        if (waited === 'aborted') {
+          throw new RequestAbortedError();
+        }
+        if (deadline - Date.now() <= 0) {
+          throw timeoutError();
+        }
         continue;
       }
 
-      lastStatus = res.status;
+      lastStatus = status;
       lastText = text;
       break;
     } catch (err) {
-      clearTimeout(timer);
+      cleanup();
+      if (isRequestAbortedError(err) || externalAborted || externalSignal?.aborted) {
+        throw new RequestAbortedError();
+      }
+      if (timedOut) {
+        throw timeoutError();
+      }
+
       const name = err instanceof Error ? err.name : '';
       const msg = err instanceof Error ? err.message : String(err);
-      const isAbort = name === 'AbortError' || msg.toLowerCase().includes('aborted') || msg.toLowerCase().includes('timeout');
+      const isAbort =
+        name === 'AbortError' ||
+        name === 'TimeoutError' ||
+        msg.toLowerCase().includes('aborted') ||
+        msg.toLowerCase().includes('timeout');
 
       if (isAbort) {
-        throw new Error('网络请求超时（25 秒未响应）。请检查网络连接后重试。');
+        throw timeoutError();
       }
       if (attempt + 1 < maxAttempts && isRetryableNetworkMessage(msg)) {
-        await sleep(FRONTEND_RETRY_DELAY_MS);
-        continue;
+        const retryRemaining = deadline - Date.now();
+        if (retryRemaining > MIN_RETRY_REMAINING_MS) {
+          const delay = Math.min(FRONTEND_RETRY_DELAY_MS, retryRemaining - MIN_RETRY_REMAINING_MS);
+          const waited = await sleepWithAbort(delay, externalSignal);
+          if (waited === 'aborted') {
+            throw new RequestAbortedError();
+          }
+          if (deadline - Date.now() <= 0) {
+            throw timeoutError();
+          }
+          continue;
+        }
       }
       if (isRetryableNetworkMessage(msg)) {
         throw new Error('网络请求失败：无法连接随机数服务，可能是网络波动或本地代理未启动。请稍后重试。');
@@ -464,10 +608,15 @@ export async function generateSignedIntegers(
   n: number,
   min: number,
   max: number,
-  replacement = true
+  replacement = true,
+  options?: RandomRequestOptions
 ): Promise<SignedIntegersResponse> {
   validateIntegers(n, min, max);
   replacementCheck(n, min, max, replacement);
+
+  if (options?.signal?.aborted) {
+    throw new RequestAbortedError();
+  }
 
   if (localDevPreferFallback && entropyFallbackAllowed) {
     const data = sampleSystemIntegers(n, min, max, replacement);
@@ -478,19 +627,26 @@ export async function generateSignedIntegers(
   }
 
   try {
-    const result = await postInvoke<number[]>('generateSignedIntegers', {
-      n,
-      min,
-      max,
-      replacement,
-      base: 10,
-    });
+    const result = await postInvoke<number[]>(
+      'generateSignedIntegers',
+      {
+        n,
+        min,
+        max,
+        replacement,
+        base: 10,
+      },
+      options
+    );
 
     return {
       ...toSignedMeta(result),
       data: result.random.data.map((v) => Number(v)),
     };
   } catch (err) {
+    if (isRequestAbortedError(err)) {
+      throw err;
+    }
     if (!entropyFallbackAllowed) {
       throw attachFallbackHint(err);
     }
@@ -503,13 +659,131 @@ export async function generateSignedIntegers(
   }
 }
 
-export async function generateSignedInteger(min: number, max: number): Promise<SignedIntegersResponse> {
-  return generateSignedIntegers(1, min, max, true);
+export async function generateSignedInteger(
+  min: number,
+  max: number,
+  options?: RandomRequestOptions
+): Promise<SignedIntegersResponse> {
+  return generateSignedIntegers(1, min, max, true, options);
 }
 
 // ==========================================
 // 2. 整数序列与体彩玩法（大乐透 / 七星彩）
 // ==========================================
+
+export const LOTTO_MIN_FRONT = 5;
+export const LOTTO_MAX_FRONT = 18;
+export const LOTTO_MIN_BACK = 2;
+export const LOTTO_MAX_BACK = 12;
+export const LOTTO_BASE_PRICE_YUAN = 2;
+export const LOTTO_APPEND_PRICE_YUAN = 3;
+
+export function combinations(n: number, k: number): number {
+  if (!Number.isInteger(n) || !Number.isInteger(k) || k < 0 || n < 0 || k > n) {
+    return 0;
+  }
+  if (k === 0 || k === n) return 1;
+  const r = Math.min(k, n - k);
+  let result = 1;
+  for (let i = 1; i <= r; i++) {
+    result = (result * (n - r + i)) / i;
+  }
+  return Math.round(result);
+}
+
+export function calculateLottoBetCount(frontCount: number, backCount: number): number {
+  return combinations(frontCount, LOTTO_MIN_FRONT) * combinations(backCount, LOTTO_MIN_BACK);
+}
+
+export function isLottoCompound(frontCount: number, backCount: number): boolean {
+  return frontCount > LOTTO_MIN_FRONT || backCount > LOTTO_MIN_BACK;
+}
+
+export interface LottoDrawSpec {
+  frontCount: number;
+  backCount: number;
+  label?: string;
+}
+
+export interface LottoPackagePreset {
+  id: string;
+  name: string;
+  priceYuan: number;
+  totalBets: number;
+  description: string;
+  items: Array<{ frontCount: number; backCount: number; count: number }>;
+}
+
+export const LOTTO_PACKAGE_PRESETS: readonly LottoPackagePreset[] = [
+  {
+    id: '18',
+    name: '18元体验套票',
+    priceYuan: 18,
+    totalBets: 9,
+    description: '6注单式 + 1组 5+3 复式',
+    items: [
+      { frontCount: 5, backCount: 2, count: 6 },
+      { frontCount: 5, backCount: 3, count: 1 },
+    ],
+  },
+  {
+    id: '28',
+    name: '28元精选套票',
+    priceYuan: 28,
+    totalBets: 14,
+    description: '8注单式 + 1组 6+2 复式',
+    items: [
+      { frontCount: 5, backCount: 2, count: 8 },
+      { frontCount: 6, backCount: 2, count: 1 },
+    ],
+  },
+  {
+    id: '36',
+    name: '36元后区套票',
+    priceYuan: 36,
+    totalBets: 18,
+    description: '8注单式 + 1组 5+5 复式',
+    items: [
+      { frontCount: 5, backCount: 2, count: 8 },
+      { frontCount: 5, backCount: 5, count: 1 },
+    ],
+  },
+  {
+    id: '58',
+    name: '58元进阶套票',
+    priceYuan: 58,
+    totalBets: 29,
+    description: '8注单式 + 1组 7+2 复式',
+    items: [
+      { frontCount: 5, backCount: 2, count: 8 },
+      { frontCount: 7, backCount: 2, count: 1 },
+    ],
+  },
+  {
+    id: '66',
+    name: '66元均衡套票',
+    priceYuan: 66,
+    totalBets: 33,
+    description: '5注单式 + 1组 5+5 + 1组 6+3 复式',
+    items: [
+      { frontCount: 5, backCount: 2, count: 5 },
+      { frontCount: 5, backCount: 5, count: 1 },
+      { frontCount: 6, backCount: 3, count: 1 },
+    ],
+  },
+  {
+    id: '88',
+    name: '88元豪华套票',
+    priceYuan: 88,
+    totalBets: 44,
+    description: '5注单式 + 1组 7+2 + 1组 6+3 复式',
+    items: [
+      { frontCount: 5, backCount: 2, count: 5 },
+      { frontCount: 7, backCount: 2, count: 1 },
+      { frontCount: 6, backCount: 3, count: 1 },
+    ],
+  },
+];
 
 export function validateSequences(n: number): void {
   if (!Number.isInteger(n) || n < 1 || n > 1_000) {
@@ -522,9 +796,14 @@ export async function generateSignedIntegerSequences(
   length: number | number[],
   min: number | number[],
   max: number | number[],
-  replacement?: boolean | boolean[]
+  replacement?: boolean | boolean[],
+  options?: RandomRequestOptions
 ): Promise<SignedSequencesResponse> {
   validateSequences(n);
+
+  if (options?.signal?.aborted) {
+    throw new RequestAbortedError();
+  }
 
   if (localDevPreferFallback && entropyFallbackAllowed) {
     const data = sampleSystemIntegerSequences(n, length, min, max, replacement);
@@ -544,12 +823,15 @@ export async function generateSignedIntegerSequences(
   }
 
   try {
-    const result = await postInvoke<number[][]>('generateSignedIntegerSequences', params);
+    const result = await postInvoke<number[][]>('generateSignedIntegerSequences', params, options);
     return {
       ...toSignedMeta(result),
       data: result.random.data.map((row) => row.map((v) => Number(v))),
     };
   } catch (err) {
+    if (isRequestAbortedError(err)) {
+      throw err;
+    }
     if (!entropyFallbackAllowed) {
       throw attachFallbackHint(err);
     }
@@ -563,13 +845,126 @@ export async function generateSignedIntegerSequences(
 }
 
 /** 超级大乐透单注：n=2，前区 5 个 1–35 不重复 + 后区 2 个 1–12 不重复 */
-export async function generateSignedLotto(): Promise<SignedSequencesResponse> {
-  return generateSignedIntegerSequences(2, [5, 2], [1, 1], [35, 12], [false, false]);
+export async function generateSignedLotto(
+  options?: RandomRequestOptions
+): Promise<SignedSequencesResponse> {
+  return generateSignedIntegerSequences(2, [5, 2], [1, 1], [35, 12], [false, false], options);
+}
+
+/** 超级大乐透批量/复式/套票：单次 generateSignedIntegerSequences 调用打包所有规格（n = specs.length * 2） */
+export async function generateSignedLottoSpecs(
+  specs: readonly LottoDrawSpec[],
+  options?: RandomRequestOptions
+): Promise<{
+  resp: SignedSequencesResponse;
+  draws: Array<{ front: number[]; back: number[]; betCount: number; label?: string }>;
+}> {
+  if (specs.length === 0) {
+    throw new Error('大乐透生成方案不能为空。');
+  }
+  if (specs.length > 30) {
+    throw new Error(`单次最多生成 30 组大乐透号码（当前 ${specs.length} 组）。`);
+  }
+
+  const lengths: number[] = [];
+  const mins: number[] = [];
+  const maxs: number[] = [];
+  const replacements: boolean[] = [];
+
+  for (const spec of specs) {
+    if (
+      !Number.isInteger(spec.frontCount) ||
+      spec.frontCount < LOTTO_MIN_FRONT ||
+      spec.frontCount > LOTTO_MAX_FRONT
+    ) {
+      throw new Error(
+        `大乐透前区号码数量须为 ${LOTTO_MIN_FRONT}–${LOTTO_MAX_FRONT} 之间的整数。`
+      );
+    }
+    if (
+      !Number.isInteger(spec.backCount) ||
+      spec.backCount < LOTTO_MIN_BACK ||
+      spec.backCount > LOTTO_MAX_BACK
+    ) {
+      throw new Error(
+        `大乐透后区号码数量须为 ${LOTTO_MIN_BACK}–${LOTTO_MAX_BACK} 之间的整数。`
+      );
+    }
+    lengths.push(spec.frontCount, spec.backCount);
+    mins.push(1, 1);
+    maxs.push(35, 12);
+    replacements.push(false, false);
+  }
+
+  const resp = await generateSignedIntegerSequences(
+    specs.length * 2,
+    lengths,
+    mins,
+    maxs,
+    replacements,
+    options
+  );
+
+  const draws = specs.map((spec, idx) => {
+    const front = [...(resp.data[idx * 2] ?? [])].sort((a, b) => a - b);
+    const back = [...(resp.data[idx * 2 + 1] ?? [])].sort((a, b) => a - b);
+    return {
+      front,
+      back,
+      betCount: calculateLottoBetCount(spec.frontCount, spec.backCount),
+      ...(spec.label !== undefined ? { label: spec.label } : {}),
+    };
+  });
+
+  return { resp, draws };
 }
 
 /** 七星彩单注：n=2，前区 6 位 0–9 可重复保序 + 后区 1 个 0–14 */
-export async function generateSignedQixing(): Promise<SignedSequencesResponse> {
-  return generateSignedIntegerSequences(2, [6, 1], [0, 0], [9, 14], [true, true]);
+export async function generateSignedQixing(
+  options?: RandomRequestOptions
+): Promise<SignedSequencesResponse> {
+  return generateSignedIntegerSequences(2, [6, 1], [0, 0], [9, 14], [true, true], options);
+}
+
+/** 七星彩批量多注：单次 generateSignedIntegerSequences 调用打包 count (1..20) 注（n = count * 2） */
+export async function generateSignedQixingBatch(
+  count: number,
+  options?: RandomRequestOptions
+): Promise<{
+  resp: SignedSequencesResponse;
+  draws: Array<{ front: number[]; back: number[] }>;
+}> {
+  if (!Number.isInteger(count) || count < 1 || count > 20) {
+    throw new Error(`七星彩批量注数须为 1–20 之间的整数（当前 ${count}）。`);
+  }
+
+  const lengths: number[] = [];
+  const mins: number[] = [];
+  const maxs: number[] = [];
+  const replacements: boolean[] = [];
+
+  for (let i = 0; i < count; i++) {
+    lengths.push(6, 1);
+    mins.push(0, 0);
+    maxs.push(9, 14);
+    replacements.push(true, true);
+  }
+
+  const resp = await generateSignedIntegerSequences(
+    count * 2,
+    lengths,
+    mins,
+    maxs,
+    replacements,
+    options
+  );
+
+  const draws = Array.from({ length: count }, (_, idx) => ({
+    front: [...(resp.data[idx * 2] ?? [])],
+    back: [...(resp.data[idx * 2 + 1] ?? [])],
+  }));
+
+  return { resp, draws };
 }
 
 export function lottoBalls(data: number[][]): { front: number[]; back: number[] } {
@@ -608,10 +1003,31 @@ export interface TicketEntry {
   manual: boolean;
   /** 是否由系统熵降级生成（无大气随机数字签名） */
   fallback?: boolean;
+  /** 该条目包含的注数（复式 > 1，单式缺省为 1） */
+  betCount?: number;
+  /** 所属套票标签 */
+  packageTag?: string;
+  /** 是否追加投注（大乐透 3 元/注） */
+  append?: boolean;
   seqNumber?: number;
   serialNumber?: number;
   completionTime?: string;
   signature?: string;
+}
+
+export function getTicketEntryBetCount(entry: TicketEntry): number {
+  if (typeof entry.betCount === 'number' && Number.isFinite(entry.betCount) && entry.betCount >= 1) {
+    return Math.round(entry.betCount);
+  }
+  if (entry.kind === 'lotto') {
+    const computed = calculateLottoBetCount(entry.front.length, entry.back.length);
+    return computed >= 1 ? computed : 1;
+  }
+  return 1;
+}
+
+export function countTicketPageBets(entries: readonly TicketEntry[]): number {
+  return entries.reduce((sum, e) => sum + getTicketEntryBetCount(e), 0);
 }
 
 export interface TicketPage {
@@ -630,19 +1046,32 @@ export function groupTicketPages(entries: readonly TicketEntry[]): TicketPage[] 
   return pages;
 }
 
-export function validateCustomLotto(front: readonly number[], back: readonly number[]): { front: number[]; back: number[] } {
-  if (front.length !== 5) {
-    throw new Error('超级大乐透前区需选择 5 个号码。');
-  }
-  if (back.length !== 2) {
-    throw new Error('超级大乐透后区需选择 2 个号码。');
+export function validateCustomLotto(
+  front: readonly number[],
+  back: readonly number[],
+  allowCompound = false
+): { front: number[]; back: number[] } {
+  if (!allowCompound) {
+    if (front.length !== LOTTO_MIN_FRONT) {
+      throw new Error('超级大乐透前区需选择 5 个号码。');
+    }
+    if (back.length !== LOTTO_MIN_BACK) {
+      throw new Error('超级大乐透后区需选择 2 个号码。');
+    }
+  } else {
+    if (front.length < LOTTO_MIN_FRONT || front.length > LOTTO_MAX_FRONT) {
+      throw new Error(`超级大乐透复式前区需选择 ${LOTTO_MIN_FRONT}–${LOTTO_MAX_FRONT} 个号码。`);
+    }
+    if (back.length < LOTTO_MIN_BACK || back.length > LOTTO_MAX_BACK) {
+      throw new Error(`超级大乐透复式后区需选择 ${LOTTO_MIN_BACK}–${LOTTO_MAX_BACK} 个号码。`);
+    }
   }
   const f = [...front].sort((a, b) => a - b);
   const b = [...back].sort((a, b) => a - b);
-  if (f.some((n) => !Number.isInteger(n) || n < 1 || n > 35) || new Set(f).size !== 5) {
+  if (f.some((n) => !Number.isInteger(n) || n < 1 || n > 35) || new Set(f).size !== f.length) {
     throw new Error('前区号码须为 1–35 之间的整数且不可重复。');
   }
-  if (b.some((n) => !Number.isInteger(n) || n < 1 || n > 12) || new Set(b).size !== 2) {
+  if (b.some((n) => !Number.isInteger(n) || n < 1 || n > 12) || new Set(b).size !== b.length) {
     throw new Error('后区号码须为 1–12 之间的整数且不可重复。');
   }
   return { front: f, back: b };
@@ -682,9 +1111,10 @@ export function summarizeTicketSources(entries: readonly TicketEntry[]): TicketS
   let fallbackCount = 0;
   let manualCount = 0;
   for (const e of entries) {
-    if (e.manual) manualCount++;
-    else if (e.fallback) fallbackCount++;
-    else atmosphericCount++;
+    const count = getTicketEntryBetCount(e);
+    if (e.manual) manualCount += count;
+    else if (e.fallback) fallbackCount += count;
+    else atmosphericCount += count;
   }
   const parts: string[] = [];
   if (atmosphericCount > 0 || fallbackCount === 0) parts.push(`大气随机 ${atmosphericCount} 注`);
@@ -716,13 +1146,22 @@ export function summarizeTicketSources(entries: readonly TicketEntry[]): TicketS
 
 export function formatTicketPageText(page: TicketPage): string {
   const fmt = (nums: number[]) => nums.map((n) => formatTicketNumber(n, page.kind)).join(' ');
-  const lines = [`${lotteryKindTitle(page.kind)}（共 ${page.entries.length} 注）`];
+  const totalBets = countTicketPageBets(page.entries);
+  const lines = [`${lotteryKindTitle(page.kind)}（共 ${totalBets} 注）`];
   page.entries.forEach((e, idx) => {
-    const tag = e.manual
+    const betCount = getTicketEntryBetCount(e);
+    const compoundTag =
+      page.kind === 'lotto' && isLottoCompound(e.front.length, e.back.length)
+        ? `复式${e.front.length}+${e.back.length}·${betCount}注`
+        : '';
+    const pkgTag = e.packageTag ?? '';
+    const appendTag = e.append ? '追加' : '';
+    const sourceTag = e.manual
       ? '手动自选'
       : e.fallback
         ? '系统熵降级'
         : `大气随机#${e.serialNumber ?? e.seqNumber ?? idx + 1}`;
+    const tag = [pkgTag, compoundTag, appendTag, sourceTag].filter(Boolean).join(' · ');
     const numIdx = String(idx + 1).padStart(2, '0');
     lines.push(`${numIdx}. ${fmt(e.front)} + ${fmt(e.back)} [${tag}]`);
   });

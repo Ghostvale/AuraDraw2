@@ -41,6 +41,12 @@ import {
   loadTarotDataset,
   prefetchDivinationDataset,
 } from '../divinationLoader';
+import {
+  isRequestAbortedError,
+  isSystemEntropyMeta,
+  setEntropyFallbackEnabled,
+  setLocalDevPreferFallback,
+} from '../randomSigned';
 import type {
   LenormandCardDetail,
   LenormandDataset,
@@ -421,6 +427,32 @@ describe('RANDOM.ORG draw & drum shuffle contracts', () => {
     expect(res.cards).toHaveLength(34);
     expect(res.cards[0]).toEqual({ cardId: 35, reversed: false });
     expect(res.cards[33]).toEqual({ cardId: 2, reversed: false });
+  });
+
+  it('forwards RandomRequestOptions abort signal and preserves system-entropy meta', async () => {
+    setEntropyFallbackEnabled(true);
+    setLocalDevPreferFallback(true);
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(
+      drawTarotSpread(
+        'single',
+        { deckScope: 'full', allowReversed: false },
+        { signal: controller.signal }
+      )
+    ).rejects.toSatisfy(isRequestAbortedError);
+
+    await expect(
+      drawLenormandSpread('single', { signal: controller.signal })
+    ).rejects.toSatisfy(isRequestAbortedError);
+
+    const fallbackRes = await drawLenormandSpread('single');
+    expect(isSystemEntropyMeta(fallbackRes.meta)).toBe(true);
+    expect(fallbackRes.meta.fallbackReason).toContain('本地测试');
+
+    setEntropyFallbackEnabled(false);
+    setLocalDevPreferFallback(false);
   });
 });
 

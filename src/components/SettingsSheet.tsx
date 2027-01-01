@@ -1,10 +1,18 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Cpu, ExternalLink, Moon, Palette, ShieldCheck, Sun, Volume2, VolumeX, X } from 'lucide-react';
+import { Check, Cpu, ExternalLink, Moon, Palette, ShieldCheck, Sun, Timer, Volume2, VolumeX, X } from 'lucide-react';
 import { SKIN_LIST } from '../theme/skins';
 import { useTheme } from '../theme/ThemeContext';
-import { isLocalDevFallbackDefault } from '../utils/randomSigned';
+import {
+  isLocalDevFallbackDefault,
+  MAX_REQUEST_TIMEOUT_MS,
+  MIN_REQUEST_TIMEOUT_MS,
+} from '../utils/randomSigned';
 import { playClick } from '../utils/sound';
+
+const TIMEOUT_PRESETS_SEC = [3, 5, 10, 15, 30] as const;
+const MIN_TIMEOUT_SEC = Math.round(MIN_REQUEST_TIMEOUT_MS / 1000);
+const MAX_TIMEOUT_SEC = Math.round(MAX_REQUEST_TIMEOUT_MS / 1000);
 
 interface SettingsSheetProps {
   open: boolean;
@@ -21,8 +29,27 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({ open, onClose }) =
     setSoundEnabled,
     allowEntropyFallback,
     setAllowEntropyFallback,
+    requestTimeoutMs,
+    setRequestTimeoutMs,
   } = useTheme();
   const isLocalDev = isLocalDevFallbackDefault();
+  const currentTimeoutSec = Math.round(requestTimeoutMs / 1000);
+  const [customSecInput, setCustomSecInput] = useState<string>(String(currentTimeoutSec));
+
+  useEffect(() => {
+    setCustomSecInput(String(currentTimeoutSec));
+  }, [currentTimeoutSec]);
+
+  const commitCustomTimeout = () => {
+    const parsed = Number(customSecInput.trim());
+    if (!Number.isFinite(parsed) || customSecInput.trim() === '') {
+      setCustomSecInput(String(currentTimeoutSec));
+      return;
+    }
+    const nextSec = Math.min(MAX_TIMEOUT_SEC, Math.max(MIN_TIMEOUT_SEC, Math.round(parsed)));
+    setRequestTimeoutMs(nextSec * 1000);
+    setCustomSecInput(String(nextSec));
+  };
 
   return (
     <AnimatePresence>
@@ -202,7 +229,84 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({ open, onClose }) =
               </button>
             </div>
 
-            {/* Section 4: System-Entropy Fallback Consent */}
+            {/* Section 4: Request Timeout */}
+            <div className="p-3.5 skin-well space-y-2.5 mb-3.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <Timer className="w-5 h-5 shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">请求超时时间</div>
+                    <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--fg-muted)' }}>
+                      超时后未开启系统熵降级将直接报错；已开启降级将自动切换系统熵兜底。
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className="text-xs font-mono-num font-semibold shrink-0 px-2 py-0.5"
+                  style={{
+                    color: 'var(--accent)',
+                    background: 'var(--accent-soft)',
+                    borderRadius: 'var(--radius-control)',
+                  }}
+                >
+                  {currentTimeoutSec} 秒
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {TIMEOUT_PRESETS_SEC.map((sec) => {
+                  const selected = requestTimeoutMs === sec * 1000;
+                  return (
+                    <button
+                      key={sec}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        playClick(720);
+                        setRequestTimeoutMs(sec * 1000);
+                      }}
+                      className={
+                        selected
+                          ? 'skin-btn-primary px-2.5 py-1 text-xs font-mono-num'
+                          : 'skin-btn-ghost px-2.5 py-1 text-xs font-mono-num'
+                      }
+                    >
+                      {sec}秒
+                    </button>
+                  );
+                })}
+                <label className="inline-flex items-center gap-1.5 ml-auto text-xs" style={{ color: 'var(--fg-muted)' }}>
+                  <span>自定义</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={MIN_TIMEOUT_SEC}
+                    max={MAX_TIMEOUT_SEC}
+                    step={1}
+                    value={customSecInput}
+                    aria-label="自定义请求超时时间（秒）"
+                    onChange={(e) => setCustomSecInput(e.target.value)}
+                    onBlur={commitCustomTimeout}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        commitCustomTimeout();
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    className="w-14 px-2 py-1 text-xs font-mono-num text-center"
+                    style={{
+                      background: 'var(--bg-card)',
+                      color: 'var(--fg-primary)',
+                      border: '1px solid var(--border-subtle)',
+                      borderRadius: 'var(--radius-control)',
+                    }}
+                  />
+                  <span>秒</span>
+                </label>
+              </div>
+            </div>
+
+            {/* Section 5: System-Entropy Fallback Consent */}
             <div className="p-3.5 skin-well space-y-2.5 mb-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-2.5 min-w-0">
@@ -250,7 +354,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({ open, onClose }) =
               )}
             </div>
 
-            {/* Section 5: Compact Verification Link */}
+            {/* Section 6: Compact Verification Link */}
             <div
               className="p-3 flex items-center justify-between gap-3 text-xs"
               style={{

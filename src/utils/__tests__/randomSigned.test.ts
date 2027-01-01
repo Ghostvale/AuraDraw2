@@ -3,7 +3,12 @@ import {
   applyCardOrder,
   buildFingerJumpSteps,
   buildWheelSlices,
+  calculateLottoBetCount,
   clampAdvisoryDelayMs,
+  clampRequestTimeoutMs,
+  combinations,
+  countTicketPageBets,
+  DEFAULT_REQUEST_TIMEOUT_MS,
   describeHttpStatusError,
   extractProxyError,
   formatCoinResult,
@@ -14,16 +19,33 @@ import {
   formatWeightPercent,
   generateSignedIntegerSequences,
   generateSignedIntegers,
+  generateSignedLottoSpecs,
+  generateSignedQixingBatch,
+  getRequestTimeoutMs,
+  getTicketEntryBetCount,
   groupTicketPages,
+  isLottoCompound,
+  isRequestAbortedError,
   isSystemEntropyMeta,
+  LOTTO_APPEND_PRICE_YUAN,
+  LOTTO_BASE_PRICE_YUAN,
+  LOTTO_MAX_BACK,
+  LOTTO_MAX_FRONT,
+  LOTTO_MIN_BACK,
+  LOTTO_MIN_FRONT,
+  LOTTO_PACKAGE_PRESETS,
   lottoBalls,
+  MAX_REQUEST_TIMEOUT_MS,
+  MIN_REQUEST_TIMEOUT_MS,
   parseSignedRpcResponse,
   pickWeightedOption,
   qixingBalls,
+  RequestAbortedError,
   sampleSystemIntegerSequences,
   sampleSystemIntegers,
   setEntropyFallbackEnabled,
   setLocalDevPreferFallback,
+  setRequestTimeoutMs,
   summarizeTicketSources,
   validateCustomLotto,
   validateCustomQixing,
@@ -350,5 +372,337 @@ describe('System-entropy fallback engine & consent policy', () => {
     expect(summary.manualCount).toBe(1);
     expect(summary.stampText).toBe('系统熵降级');
     expect(formatTicketPageText({ kind: 'lotto', entries })).toContain('[系统熵降级]');
+  });
+});
+
+describe('Request timeout & external AbortSignal control', () => {
+  afterEach(() => {
+    setEntropyFallbackEnabled(false);
+    setLocalDevPreferFallback(false);
+    setRequestTimeoutMs(DEFAULT_REQUEST_TIMEOUT_MS);
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('clamps and persists module requestTimeoutMs bounds (1s–60s, default 5s)', () => {
+    expect(DEFAULT_REQUEST_TIMEOUT_MS).toBe(5_000);
+    expect(MIN_REQUEST_TIMEOUT_MS).toBe(1_000);
+    expect(MAX_REQUEST_TIMEOUT_MS).toBe(60_000);
+    expect(clampRequestTimeoutMs(250)).toBe(1_000);
+    expect(clampRequestTimeoutMs(120_000)).toBe(60_000);
+    expect(clampRequestTimeoutMs(Number.NaN)).toBe(5_000);
+    expect(clampRequestTimeoutMs(12_345.6)).toBe(12_346);
+
+    setRequestTimeoutMs(15_000);
+    expect(getRequestTimeoutMs()).toBe(15_000);
+    setRequestTimeoutMs(500);
+    expect(getRequestTimeoutMs()).toBe(1_000);
+  });
+
+  it('throws RequestAbortedError immediately on pre-aborted signal even in localDevPreferFallback mode', async () => {
+    setEntropyFallbackEnabled(true);
+    setLocalDevPreferFallback(true);
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(
+      generateSignedIntegers(1, 1, 10, true, { signal: controller.signal })
+    ).rejects.toSatisfy((err: unknown) => {
+      expect(isRequestAbortedError(err)).toBe(true);
+      expect(err).toBeInstanceOf(RequestAbortedError);
+      expect((err as Error).message).toBe('已手动中止随机数请求。');
+      return true;
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await expect(
+      generateSignedIntegerSequences(2, [5, 2], [1, 1], [35, 12], [false, false], {
+        signal: controller.signal,
+      })
+    ).rejects.toSatisfy(isRequestAbortedError);
+  });
+
+  it('throws RequestAbortedError on mid-flight manual abort without triggering system-entropy fallback', async () => {
+    setEntropyFallbackEnabled(true);
+    setLocalDevPreferFallback(false);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(
+        (_url: string, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              const err = new Error('aborted');
+              err.name = 'AbortError';
+              reject(err);
+            });
+          })
+      )
+    );
+
+    const controller = new AbortController();
+    const promise = generateSignedIntegers(1, 1, 10, true, {
+      signal: controller.signal,
+      timeoutMs: 10_000,
+    });
+    controller.abort();
+
+    await expect(promise).rejects.toSatisfy(isRequestAbortedError);
+  });
+
+  it('aborts retry sleep cleanly when external signal fires without issuing a second attempt', async () => {
+    vi.useFakeTimers();
+    setEntropyFallbackEnabled(true);
+    setLocalDevPreferFallback(false);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ error: 'temporary' }), { status: 502 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const controller = new AbortController();
+    const promise = generateSignedIntegers(1, 1, 10, true, {
+      signal: controller.signal,
+      timeoutMs: 5_000,
+    });
+
+    await vi.advanceTimersByTimeAsync(100);
+    controller.abort();
+
+    await expect(promise).rejects.toSatisfy(isRequestAbortedError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('times out without retrying past deadline and throws clear message when fallback is off', async () => {
+    vi.useFakeTimers();
+    setEntropyFallbackEnabled(false);
+    setLocalDevPreferFallback(false);
+    const fetchMock = vi.fn().mockImplementation(() => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const promise = generateSignedIntegers(1, 1, 10, true, { timeoutMs: 2_000 });
+    const expectation = expect(promise).rejects.toThrow('网络请求超时（2 秒未响应）');
+    await vi.advanceTimersByTimeAsync(2_050);
+    await expectation;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back immediately to system entropy on timeout when fallback consent is enabled', async () => {
+    vi.useFakeTimers();
+    setEntropyFallbackEnabled(true);
+    setLocalDevPreferFallback(false);
+    const fetchMock = vi.fn().mockImplementation(() => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const promise = generateSignedIntegerSequences(
+      2,
+      [5, 2],
+      [1, 1],
+      [35, 12],
+      [false, false],
+      { timeoutMs: 1_000 }
+    );
+    await vi.advanceTimersByTimeAsync(1_050);
+    const resp = await promise;
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(isSystemEntropyMeta(resp)).toBe(true);
+    expect(resp.fallbackReason).toContain('网络请求超时（1 秒未响应）');
+    expect(resp.data[0]).toHaveLength(5);
+    expect(resp.data[1]).toHaveLength(2);
+  });
+
+  it('does not start a retry when remaining time after 502 is <= 200ms', async () => {
+    vi.useFakeTimers();
+    setEntropyFallbackEnabled(false);
+    setLocalDevPreferFallback(false);
+    const fetchMock = vi.fn().mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          setTimeout(() => {
+            resolve(new Response(JSON.stringify({ error: 'bad gateway' }), { status: 502 }));
+          }, 850);
+        })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const promise = generateSignedIntegers(1, 1, 10, true, { timeoutMs: 1_000 });
+    const expectation = expect(promise).rejects.toThrow(/bad gateway/);
+    await vi.advanceTimersByTimeAsync(900);
+    await expectation;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('DLT compound, package presets, and batch generation', () => {
+  afterEach(() => {
+    setEntropyFallbackEnabled(false);
+    setLocalDevPreferFallback(false);
+    vi.restoreAllMocks();
+  });
+
+  it('exposes DLT bounds/pricing constants and verifies combinations math', () => {
+    expect(LOTTO_MIN_FRONT).toBe(5);
+    expect(LOTTO_MAX_FRONT).toBe(18);
+    expect(LOTTO_MIN_BACK).toBe(2);
+    expect(LOTTO_MAX_BACK).toBe(12);
+    expect(LOTTO_BASE_PRICE_YUAN).toBe(2);
+    expect(LOTTO_APPEND_PRICE_YUAN).toBe(3);
+
+    expect(combinations(5, 5)).toBe(1);
+    expect(combinations(6, 5)).toBe(6);
+    expect(combinations(7, 5)).toBe(21);
+    expect(combinations(5, 2)).toBe(10);
+    expect(combinations(3, 5)).toBe(0);
+    expect(calculateLottoBetCount(5, 2)).toBe(1);
+    expect(calculateLottoBetCount(6, 3)).toBe(18);
+    expect(isLottoCompound(5, 2)).toBe(false);
+    expect(isLottoCompound(6, 2)).toBe(true);
+    expect(isLottoCompound(5, 3)).toBe(true);
+  });
+
+  it('verifies every LOTTO_PACKAGE_PRESETS totalBets and priceYuan matches exact combinatorics', () => {
+    expect(LOTTO_PACKAGE_PRESETS.map((p) => p.id)).toEqual([
+      '18',
+      '28',
+      '36',
+      '58',
+      '66',
+      '88',
+    ]);
+    for (const preset of LOTTO_PACKAGE_PRESETS) {
+      const totalBets = preset.items.reduce(
+        (sum, item) => sum + calculateLottoBetCount(item.frontCount, item.backCount) * item.count,
+        0
+      );
+      expect(totalBets).toBe(preset.totalBets);
+      expect(totalBets * LOTTO_BASE_PRICE_YUAN).toBe(preset.priceYuan);
+    }
+  });
+
+  it('extends validateCustomLotto with allowCompound while keeping 2-arg backwards compatibility', () => {
+    expect(() => validateCustomLotto([1, 2, 3, 4, 5, 6], [1, 2])).toThrow();
+    expect(validateCustomLotto([30, 6, 1, 22, 15, 9], [11, 2, 7], true)).toEqual({
+      front: [1, 6, 9, 15, 22, 30],
+      back: [2, 7, 11],
+    });
+    expect(() =>
+      validateCustomLotto(Array.from({ length: 19 }, (_, i) => i + 1), [1, 2], true)
+    ).toThrow();
+    expect(() =>
+      validateCustomLotto([1, 2, 3, 4, 5], [1, 2, 2], true)
+    ).toThrow();
+  });
+
+  it('packs generateSignedLottoSpecs into a single generateSignedIntegerSequences call and sorts each zone', async () => {
+    setEntropyFallbackEnabled(false);
+    setLocalDevPreferFallback(false);
+    const rpcOk = JSON.stringify({
+      jsonrpc: '2.0',
+      result: {
+        random: {
+          method: 'generateSignedIntegerSequences',
+          hashedApiKey: 'hash==',
+          data: [
+            [31, 4, 18, 9, 25],
+            [11, 2],
+            [35, 1, 20, 12, 7, 18],
+            [12, 3, 8],
+          ],
+          completionTime: '2027-01-01 12:00:00Z',
+          serialNumber: 7777,
+        },
+        signature: 'batchSig==',
+        cost: 0,
+        bitsUsed: 32,
+        bitsLeft: 10000,
+        requestsLeft: 500,
+        advisoryDelay: 0,
+      },
+      id: 1,
+    });
+    const fetchMock = vi.fn().mockResolvedValue(new Response(rpcOk, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { resp, draws } = await generateSignedLottoSpecs([
+      { frontCount: 5, backCount: 2, label: '单式' },
+      { frontCount: 6, backCount: 3, label: '复式' },
+    ]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit)?.body));
+    expect(body.method).toBe('generateSignedIntegerSequences');
+    expect(body.params).toEqual({
+      n: 4,
+      length: [5, 2, 6, 3],
+      min: [1, 1, 1, 1],
+      max: [35, 12, 35, 12],
+      replacement: [false, false, false, false],
+    });
+    expect(resp.serialNumber).toBe(7777);
+    expect(draws).toEqual([
+      { front: [4, 9, 18, 25, 31], back: [2, 11], betCount: 1, label: '单式' },
+      { front: [1, 7, 12, 18, 20, 35], back: [3, 8, 12], betCount: 18, label: '复式' },
+    ]);
+
+    await expect(generateSignedLottoSpecs([])).rejects.toThrow();
+    await expect(
+      generateSignedLottoSpecs(Array.from({ length: 31 }, () => ({ frontCount: 5, backCount: 2 })))
+    ).rejects.toThrow();
+  });
+
+  it('packs generateSignedQixingBatch into a single call preserving digit order', async () => {
+    setEntropyFallbackEnabled(true);
+    setLocalDevPreferFallback(true);
+
+    const { resp, draws } = await generateSignedQixingBatch(5);
+    expect(isSystemEntropyMeta(resp)).toBe(true);
+    expect(draws).toHaveLength(5);
+    for (const d of draws) {
+      expect(d.front).toHaveLength(6);
+      expect(d.front.every((n) => n >= 0 && n <= 9)).toBe(true);
+      expect(d.back).toHaveLength(1);
+      expect(d.back[0]).toBeGreaterThanOrEqual(0);
+      expect(d.back[0]).toBeLessThanOrEqual(14);
+    }
+
+    await expect(generateSignedQixingBatch(0)).rejects.toThrow();
+    await expect(generateSignedQixingBatch(21)).rejects.toThrow();
+  });
+
+  it('counts and formats compound, packageTag, and append ticket entries cleanly', () => {
+    const entries: TicketEntry[] = [
+      {
+        id: 'c1',
+        kind: 'lotto',
+        front: [1, 5, 10, 15, 20, 25],
+        back: [3, 8, 12],
+        manual: false,
+        serialNumber: 3001,
+        packageTag: '66元套票',
+        append: true,
+      },
+      {
+        id: 's1',
+        kind: 'lotto',
+        front: [2, 6, 11, 16, 21],
+        back: [1, 9],
+        manual: true,
+        betCount: 1,
+      },
+    ];
+    expect(getTicketEntryBetCount(entries[0])).toBe(18);
+    expect(countTicketPageBets(entries)).toBe(19);
+
+    const summary = summarizeTicketSources(entries);
+    expect(summary.atmosphericCount).toBe(18);
+    expect(summary.manualCount).toBe(1);
+    expect(summary.summaryText).toBe('大气随机 18 注 · 自选 1 注');
+
+    const text = formatTicketPageText({ kind: 'lotto', entries });
+    expect(text).toContain('超级大乐透（共 19 注）');
+    expect(text).toContain('66元套票 · 复式6+3·18注 · 追加 · 大气随机#3001');
+    expect(text).toContain('[手动自选]');
   });
 });

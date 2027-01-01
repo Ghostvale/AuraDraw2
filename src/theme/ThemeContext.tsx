@@ -2,8 +2,11 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { getSkinDefinition, isValidSkin, type ColorMode, type SkinId } from './skins';
 import { setSoundMuted } from '../utils/sound';
 import {
+  clampRequestTimeoutMs,
+  DEFAULT_REQUEST_TIMEOUT_MS,
   isLocalDevFallbackDefault,
   setEntropyFallbackEnabled,
+  setRequestTimeoutMs as syncRequestTimeoutMs,
 } from '../utils/randomSigned';
 
 interface ThemeContextValue {
@@ -17,6 +20,9 @@ interface ThemeContextValue {
   /** 是否同意在大气随机数不可用时使用系统熵降级 */
   allowEntropyFallback: boolean;
   setAllowEntropyFallback: (allowed: boolean) => void;
+  /** 大气随机数请求超时时间（毫秒，1000–60000，默认 5000） */
+  requestTimeoutMs: number;
+  setRequestTimeoutMs: (ms: number) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -25,6 +31,7 @@ const SKIN_KEY = 'auradraw-skin';
 const MODE_KEY = 'auradraw-mode';
 const SOUND_KEY = 'auradraw-sound';
 const FALLBACK_KEY = 'auradraw-allow-entropy-fallback';
+const TIMEOUT_KEY = 'auradraw-request-timeout-ms';
 
 function readInitialSkin(): SkinId {
   try {
@@ -70,12 +77,32 @@ function readInitialEntropyFallback(): boolean {
   return allowed;
 }
 
+function readInitialRequestTimeout(): number {
+  let ms = DEFAULT_REQUEST_TIMEOUT_MS;
+  try {
+    const raw = localStorage.getItem(TIMEOUT_KEY);
+    if (raw !== null) {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed)) {
+        ms = clampRequestTimeoutMs(parsed);
+      }
+    }
+  } catch {
+    // ignore
+  }
+  syncRequestTimeoutMs(ms);
+  return ms;
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [skin, setSkinState] = useState<SkinId>(readInitialSkin);
   const [mode, setModeState] = useState<ColorMode>(readInitialMode);
   const [soundEnabled, setSoundState] = useState<boolean>(readInitialSound);
   const [allowEntropyFallback, setAllowEntropyFallbackState] = useState<boolean>(
     readInitialEntropyFallback
+  );
+  const [requestTimeoutMs, setRequestTimeoutMsState] = useState<number>(
+    readInitialRequestTimeout
   );
 
   useEffect(() => {
@@ -115,6 +142,21 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }, [allowEntropyFallback]);
 
+  useEffect(() => {
+    syncRequestTimeoutMs(requestTimeoutMs);
+    try {
+      localStorage.setItem(TIMEOUT_KEY, String(requestTimeoutMs));
+    } catch {
+      // ignore
+    }
+  }, [requestTimeoutMs]);
+
+  const setRequestTimeoutMs = (ms: number) => {
+    const clamped = clampRequestTimeoutMs(ms);
+    syncRequestTimeoutMs(clamped);
+    setRequestTimeoutMsState(clamped);
+  };
+
   const value: ThemeContextValue = {
     skin,
     setSkin: setSkinState,
@@ -125,6 +167,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setSoundEnabled: setSoundState,
     allowEntropyFallback,
     setAllowEntropyFallback: setAllowEntropyFallbackState,
+    requestTimeoutMs,
+    setRequestTimeoutMs,
   };
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

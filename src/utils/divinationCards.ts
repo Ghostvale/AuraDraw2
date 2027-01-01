@@ -35,6 +35,7 @@ import type {
 import {
   generateSignedIntegers,
   generateSignedIntegerSequences,
+  type RandomRequestOptions,
   type SignedIntegersResponse,
   type SignedMeta,
   type SignedSequencesResponse,
@@ -51,6 +52,8 @@ function extractSignedMeta(
   res: SignedIntegersResponse | SignedSequencesResponse
 ): SignedMeta {
   return {
+    ...(res.source ? { source: res.source } : {}),
+    ...(res.fallbackReason ? { fallbackReason: res.fallbackReason } : {}),
     method: res.method,
     completionTime: res.completionTime,
     localTime: res.localTime,
@@ -81,7 +84,8 @@ function buildRangeIds(minId: number, maxId: number, excludeSet: Set<number>): n
  */
 export async function drawTarotSpread(
   spreadId: TarotSpreadId,
-  options: TarotDrawOptions
+  options: TarotDrawOptions,
+  requestOptions?: RandomRequestOptions
 ): Promise<TarotDrawResult> {
   const spread = getTarotSpread(spreadId);
   const { deckScope, allowReversed } = options;
@@ -109,7 +113,8 @@ export async function drawTarotSpread(
         lengths,
         mins,
         maxs,
-        replacements
+        replacements,
+        requestOptions
       );
       const cards: DrawnTarotCard[] = spread.slots.map((slot, idx) => ({
         slotIndex: slot.index,
@@ -124,7 +129,8 @@ export async function drawTarotSpread(
       [...lengths, pools.length],
       [...mins, 0],
       [...maxs, 1],
-      [...replacements, true]
+      [...replacements, true],
+      requestOptions
     );
     const revRow = res.data[pools.length] ?? [];
     const cards: DrawnTarotCard[] = spread.slots.map((slot, idx) => ({
@@ -139,7 +145,7 @@ export async function drawTarotSpread(
   const maxId = deckScope === 'major' ? 21 : 77;
 
   if (!allowReversed) {
-    const res = await generateSignedIntegers(count, 0, maxId, false);
+    const res = await generateSignedIntegers(count, 0, maxId, false, requestOptions);
     const cards: DrawnTarotCard[] = spread.slots.map((slot, idx) => ({
       slotIndex: slot.index,
       cardId: res.data[idx],
@@ -153,7 +159,8 @@ export async function drawTarotSpread(
     [count, count],
     [0, 0],
     [maxId, 1],
-    [false, true]
+    [false, true],
+    requestOptions
   );
   const pickedIds = res.data[0] ?? [];
   const revRow = res.data[1] ?? [];
@@ -169,10 +176,11 @@ export async function drawTarotSpread(
  * 雷诺曼自动抽牌（正统无正逆位）：严格发起 1 次 RANDOM.ORG Signed API 请求。
  */
 export async function drawLenormandSpread(
-  spreadId: LenormandSpreadId
+  spreadId: LenormandSpreadId,
+  requestOptions?: RandomRequestOptions
 ): Promise<LenormandDrawResult> {
   const spread = getLenormandSpread(spreadId);
-  const res = await generateSignedIntegers(spread.cardCount, 1, 36, false);
+  const res = await generateSignedIntegers(spread.cardCount, 1, 36, false, requestOptions);
   const cards: DrawnLenormandCard[] = spread.slots.map((slot, idx) => ({
     slotIndex: slot.index,
     cardId: res.data[idx],
@@ -187,7 +195,8 @@ export async function drawLenormandSpread(
  */
 export async function shuffleTarotDrum(
   spreadId: TarotSpreadId,
-  options: TarotShuffleOptions
+  options: TarotShuffleOptions,
+  requestOptions?: RandomRequestOptions
 ): Promise<TarotShuffleResult> {
   const spread = getTarotSpread(spreadId);
   const { deckScope, allowReversed, excludeIds = [], unpickedSlotIndices } = options;
@@ -236,14 +245,16 @@ export async function shuffleTarotDrum(
           [...sizes, totalRpcCards],
           [...zeros, 0],
           [...maxIdx, 1],
-          [...replacements, true]
+          [...replacements, true],
+          requestOptions
         )
       : await generateSignedIntegerSequences(
           rpcGroups.length,
           sizes,
           zeros,
           maxIdx,
-          replacements
+          replacements,
+          requestOptions
         );
 
     const revBits = allowReversed ? (res.data[rpcGroups.length] ?? []) : [];
@@ -285,7 +296,7 @@ export async function shuffleTarotDrum(
 
   const count = remainingIds.length;
   if (!allowReversed) {
-    const res = await generateSignedIntegers(count, 0, count - 1, false);
+    const res = await generateSignedIntegers(count, 0, count - 1, false, requestOptions);
     const cards: DrumCardSlot[] = res.data.map((permIdx) => ({
       cardId: remainingIds[permIdx],
       reversed: false,
@@ -298,7 +309,8 @@ export async function shuffleTarotDrum(
     [count, count],
     [0, 0],
     [count - 1, 1],
-    [false, true]
+    [false, true],
+    requestOptions
   );
   const perm = res.data[0] ?? [];
   const revBits = res.data[1] ?? [];
@@ -313,7 +325,8 @@ export async function shuffleTarotDrum(
  * 雷诺曼 3D 滚筒洗牌 / 重洗（正统无正逆位）：严格发起 1 次 RANDOM.ORG Signed API 请求。
  */
 export async function shuffleLenormandDrum(
-  excludeIds: number[] = []
+  excludeIds: number[] = [],
+  requestOptions?: RandomRequestOptions
 ): Promise<LenormandShuffleResult> {
   const excludeSet = new Set(excludeIds);
   const remainingIds = buildRangeIds(1, 36, excludeSet);
@@ -322,7 +335,7 @@ export async function shuffleLenormandDrum(
   }
 
   const count = remainingIds.length;
-  const res = await generateSignedIntegers(count, 0, count - 1, false);
+  const res = await generateSignedIntegers(count, 0, count - 1, false, requestOptions);
   const cards: DrumCardSlot[] = res.data.map((permIdx) => ({
     cardId: remainingIds[permIdx],
     reversed: false,
