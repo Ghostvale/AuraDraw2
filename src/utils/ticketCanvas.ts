@@ -119,12 +119,40 @@ function wrapPlainText(
 interface LargeRowLayout {
   stacked: boolean;
   hasMeta: boolean;
-  tags: string[];
+  tagLines: string[][];
   fontPx: number;
   lineH: number;
   frontLines: string[][];
   backLines: string[][];
   rowH: number;
+}
+
+function wrapTagLines(
+  ctx: CanvasRenderingContext2D | null,
+  tags: string[],
+  maxWidth: number
+): string[][] {
+  if (tags.length === 0) return [];
+  if (!ctx) return [tags];
+  ctx.font = 'bold 11px -apple-system, "PingFang SC", sans-serif';
+  const lines: string[][] = [];
+  let current: string[] = [];
+  let currentW = 0;
+  const gap = 6;
+  for (const label of tags) {
+    const pillW = Math.min(maxWidth, ctx.measureText(label).width + 12);
+    const needed = current.length === 0 ? pillW : currentW + gap + pillW;
+    if (current.length > 0 && needed > maxWidth) {
+      lines.push(current);
+      current = [label];
+      currentW = pillW;
+    } else {
+      current.push(label);
+      currentW = needed;
+    }
+  }
+  if (current.length > 0) lines.push(current);
+  return lines;
 }
 
 /**
@@ -145,9 +173,13 @@ function renderLargeTicketCanvas(
   // Measure pass on scratch canvas
   const measureCanvas = document.createElement('canvas');
   const mctx = measureCanvas.getContext('2d');
+  const maxTagRowW = logicalW - 64 - 22;
+  const tagLineH = 22;
   const rowLayouts: LargeRowLayout[] = page.entries.map((entry) => {
     const tags = buildEntryTags(entry, page.kind);
-    const hasMeta = tags.length > 0;
+    const tagLines = wrapTagLines(mctx, tags, maxTagRowW);
+    const hasMeta = tagLines.length > 0;
+    const metaH = tagLines.length * tagLineH;
     const isCompound = page.kind === 'lotto' && isLottoCompound(entry.front.length, entry.back.length);
     const frontTokens = entry.front.map((n) => formatTicketNumber(n, page.kind));
     const backTokens = entry.back.map((n) => formatTicketNumber(n, page.kind));
@@ -156,12 +188,12 @@ function renderLargeTicketCanvas(
       return {
         stacked: isCompound,
         hasMeta,
-        tags,
+        tagLines,
         fontPx: 26,
         lineH: 32,
         frontLines: [frontTokens],
         backLines: [backTokens],
-        rowH: hasMeta ? 82 : 68,
+        rowH: hasMeta ? 60 + metaH : 68,
       };
     }
 
@@ -176,12 +208,12 @@ function renderLargeTicketCanvas(
       return {
         stacked: false,
         hasMeta,
-        tags,
+        tagLines,
         fontPx: 26,
         lineH: 32,
         frontLines: [frontTokens],
         backLines: [backTokens],
-        rowH: hasMeta ? 84 : 68,
+        rowH: hasMeta ? 62 + metaH : 68,
       };
     }
 
@@ -194,7 +226,7 @@ function renderLargeTicketCanvas(
     const backLines = wrapTokens(mctx, backTokens, backMaxW);
     const rowH =
       12 +
-      (hasMeta ? 22 : 0) +
+      metaH +
       frontLines.length * lineH +
       8 +
       (backLines.length * lineH + 10) +
@@ -203,7 +235,7 @@ function renderLargeTicketCanvas(
     return {
       stacked: true,
       hasMeta,
-      tags,
+      tagLines,
       fontPx,
       lineH,
       frontLines,
@@ -282,28 +314,33 @@ function renderLargeTicketCanvas(
 
     const idxLabel = String(idx + 1).padStart(2, '0');
 
-    // Optional metadata pills (packageTag / compound / append)
+    // Optional metadata pills (packageTag / compound / append) — wrapped across lines so none are dropped
     let contentTop = rowTop;
+    const metaHeight = layout.tagLines.length * tagLineH;
     if (layout.hasMeta) {
       ctx.font = 'bold 11px -apple-system, "PingFang SC", sans-serif';
-      let tagX = 64;
-      const tagY = rowTop + 10;
-      for (const label of layout.tags) {
-        const w = ctx.measureText(label).width + 12;
-        if (tagX + w > logicalW - 22) break;
-        const isAppend = label === '追加';
-        ctx.fillStyle = isAppend ? '#fef3c7' : `${accent}16`;
-        fillRoundRect(ctx, tagX, tagY, w, 18, 5);
-        ctx.fillStyle = isAppend ? '#92400e' : accent;
-        ctx.textAlign = 'left';
-        ctx.fillText(label, tagX + 6, tagY + 13);
-        tagX += w + 6;
+      let tagY = rowTop + 10;
+      for (const line of layout.tagLines) {
+        let tagX = 64;
+        for (const label of line) {
+          const w = Math.min(maxTagRowW, ctx.measureText(label).width + 12);
+          const isAppend = label === '追加';
+          ctx.fillStyle = isAppend ? '#fef3c7' : `${accent}16`;
+          fillRoundRect(ctx, tagX, tagY, w, 18, 5);
+          ctx.fillStyle = isAppend ? '#92400e' : accent;
+          ctx.textAlign = 'left';
+          ctx.fillText(label, tagX + 6, tagY + 13, w - 12);
+          tagX += w + 6;
+        }
+        tagY += tagLineH;
       }
-      contentTop += 20;
+      contentTop += metaHeight - 2;
     }
 
     if (!layout.stacked) {
-      const centerY = layout.hasMeta ? contentTop + (layout.rowH - 20) / 2 : rowTop + layout.rowH / 2;
+      const centerY = layout.hasMeta
+        ? contentTop + (layout.rowH - (metaHeight - 2)) / 2
+        : rowTop + layout.rowH / 2;
 
       ctx.fillStyle = '#e4e4e7';
       fillRoundRect(ctx, 22, centerY - 14, 30, 28, 7);
@@ -391,6 +428,7 @@ function renderLargeTicketCanvas(
 
 interface ThermalRowLayout {
   prefix: string;
+  numOffsetX: number;
   numberLines: ColoredToken[][];
   metaLines: string[];
   metaColor: string;
@@ -449,12 +487,19 @@ export function renderTicketCanvas(
     }
     const metaText = [...tags.map((t) => `[${t}]`), sourceLabel].join(' ');
 
-    const maxNumW = paperW - 16 - 36;
-    const maxMetaW = paperW - 16 - 34;
+    if (mctx) {
+      mctx.font = 'bold 15px ui-monospace, SFMono-Regular, Menlo, monospace';
+    }
+    const numOffsetX = mctx
+      ? Math.max(36, 16 + Math.ceil(mctx.measureText(prefix).width) + 6)
+      : 36;
+    const maxNumW = paperW - 16 - numOffsetX;
+    const maxMetaW = paperW - 16 - numOffsetX;
 
     if (!mctx) {
       return {
         prefix,
+        numOffsetX,
         numberLines: [coloredTokens],
         metaLines: [metaText],
         metaColor,
@@ -474,6 +519,7 @@ export function renderTicketCanvas(
 
     return {
       prefix,
+      numOffsetX,
       numberLines,
       metaLines,
       metaColor,
@@ -573,7 +619,7 @@ export function renderTicketCanvas(
     const spaceW = ctx.measureText(' ').width;
     let lineY = cursorY;
     layout.numberLines.forEach((line) => {
-      let x = marginX + 36;
+      let x = marginX + layout.numOffsetX;
       line.forEach((tok) => {
         ctx.fillStyle = tok.color;
         ctx.fillText(tok.text, x, lineY);
@@ -586,7 +632,7 @@ export function renderTicketCanvas(
     ctx.fillStyle = layout.metaColor;
     let metaY = cursorY + (layout.numberLines.length - 1) * numLineH + 17;
     layout.metaLines.forEach((mLine) => {
-      ctx.fillText(mLine, marginX + 34, metaY);
+      ctx.fillText(mLine, marginX + layout.numOffsetX, metaY);
       metaY += metaLineH;
     });
 

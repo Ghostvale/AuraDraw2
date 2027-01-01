@@ -72,6 +72,7 @@ interface PendingBatch {
   title: string;
   items: PendingBatchItem[];
   resp?: SignedSequencesResponse;
+  receivedAt?: number;
 }
 
 interface LotteryRecord {
@@ -356,7 +357,8 @@ export const LotteryPage: React.FC = () => {
     // Store newest-first so ticketEntries (reversed) preserves generation order
     setRecords((prev) => [...created.reverse(), ...prev]);
 
-    const delay = clampAdvisoryDelayMs(batch.resp?.advisoryDelay ?? 0);
+    const elapsedSinceResp = batch.receivedAt ? Date.now() - batch.receivedAt : 0;
+    const delay = Math.max(0, clampAdvisoryDelayMs(batch.resp?.advisoryDelay ?? 0) - elapsedSinceResp);
     if (delay > 0) {
       setCooldown(true);
       if (cooldownTimerRef.current !== null) {
@@ -697,7 +699,10 @@ export const LotteryPage: React.FC = () => {
 
       if (runId !== runIdRef.current || ac.signal.aborted) return;
 
-      const elapsed = Date.now() - startedAt;
+      const receivedAt = Date.now();
+      nextBatch.receivedAt = receivedAt;
+
+      const elapsed = receivedAt - startedAt;
       if (elapsed < 650) {
         const waited = await sleepWithAbort(650 - elapsed, ac.signal);
         if (waited === 'aborted' || runId !== runIdRef.current) return;
@@ -1691,6 +1696,11 @@ export const LotteryPage: React.FC = () => {
                                     复式·{item.betCount}注
                                   </span>
                                 )}
+                                {item.append && (
+                                  <span className="skin-badge-manual text-[10px] px-1.5 py-0.5">
+                                    追加
+                                  </span>
+                                )}
                                 {item.manual && (
                                   <span className="skin-badge-manual text-[10px] px-1.5 py-0.5">
                                     自选
@@ -1718,8 +1728,17 @@ export const LotteryPage: React.FC = () => {
                       className="skin-btn-ghost px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5"
                       style={{ color: 'var(--danger)' }}
                     >
-                      <Square className="w-3.5 h-3.5" />
-                      <span>中止请求</span>
+                      {stagePhase === 'mixing' ? (
+                        <>
+                          <Square className="w-3.5 h-3.5" />
+                          <span>中止请求</span>
+                        </>
+                      ) : (
+                        <>
+                          <X className="w-3.5 h-3.5" />
+                          <span>取消并关闭</span>
+                        </>
+                      )}
                     </button>
                     {pendingBatch && stagePhase === 'dropping' && (
                       <button
@@ -1751,8 +1770,8 @@ export const LotteryPage: React.FC = () => {
                       onClick={handleSaveAndRedraw}
                       className="skin-btn-primary px-5 py-2.5 text-sm inline-flex items-center gap-1.5"
                     >
-                      <RefreshCw className="w-4 h-4" />
-                      <span>保存并再摇一次</span>
+                      <RefreshCw className={`w-4 h-4 ${cooldown ? 'animate-spin' : ''}`} />
+                      <span>{cooldown ? '冷却中…' : '保存并再摇一次'}</span>
                     </button>
                   </>
                 )}
