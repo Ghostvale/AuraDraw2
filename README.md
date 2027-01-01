@@ -1,7 +1,6 @@
-# AuraDraw2 · 大气真随机数终端（v2.9.0）
+# AuraDraw V3 · 云海浮空岛（`v3-wip`）
 
-基于 **React 19 + TypeScript + Vite + Tailwind CSS v4 + Motion** 构建的移动端优先（Mobile-First）大气真随机数 Web 应用。全站 **0% 本地伪随机**，所有结果 100% 经由同源代理实时调用 **RANDOM.ORG Signed API (Release 4)** 生成，并附带官方私钥签发的 **RSA-SHA512** 数字签名供公开核验。
-
+> - **分支状态**：当前分支 `v3-wip` 正在从零重构为 V3 Vite MPA 云海浮空岛架构（自 `main` 的 `v2.10.1` `fb5819e` 切出，暂不合并至 `main`）。`main` 分支继续承载线上 v2.x 稳定维护与功能迭代（当前 **`v2.11.0`**，`11a4279`，新增可配置请求超时/手动中止、保存重来及大乐透复式/多注/套票）；以下正文保留 v2.x 功能说明供对齐参考。
 > - 版本变更记录见 [CHANGELOG.md](./CHANGELOG.md)。
 > - 旧版 `v1.1.0`（Rust + Leptos 0.8 + Trunk / WASM）源码已完整归档于 `archive/v1-rust-leptos` 分支及 `v1.1.0` Git 标签。
 

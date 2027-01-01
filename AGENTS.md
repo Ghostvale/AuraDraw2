@@ -1,7 +1,7 @@
 # AGENTS.md（V3 云海浮空岛架构规范）
 
 ## 项目定位与分支状态
-- **AuraDraw V3** 正在 `v3-wip` 分支从零重构，**暂不合并至 `main`**（`main` 保持 `v2.10.1` 线上可用；旧版 v1.x 归档于 `archive/v1-rust-leptos`）。
+- **AuraDraw V3** 正在 `v3-wip` 分支从零重构（从 `main` 的 `v2.10.1` `fb5819e` 切出），**暂不合并至 `main`**；`main` 继续承载线上 v2.x 稳定维护与功能迭代（当前 `v2.11.0`，`11a4279`，含可配置请求超时/手动中止、保存重来及大乐透复式/多注/套票）；旧版 v1.x 归档于 `archive/v1-rust-leptos`。
 - **核心架构（ADR-012）**：**Vite 6 + React 19 + TypeScript + Tailwind CSS v4**，采用 **Vite MPA 多入口子路径**（`/` 云海浮空岛主页 + `/random/`、`/lottery/`、`/games/`、`/oracle/`、`/tarot/` 5 座独立风格浮空岛），主页采用 2.5D 分层透明 WebP 浮岛精灵 + Canvas 流动云海与极光粒子。
 - **常用命令**：
   - 全量校验：`node scripts/validate-oracles.mjs && node scripts/validate-divination-cards.mjs && pnpm typecheck && pnpm test && pnpm build`
@@ -20,6 +20,7 @@
 2. **真随机与可控降级边界（ADR-002 / ADR-010）**：
    - 前端业务代码 **100% 严禁使用 `Math.random()`** 决定任何随机/抽签/游戏/占卜结果（已由 PreToolUse 守卫拦截）。
    - `crypto.getRandomValues()` **仅限** `src/core/randomSigned.ts` 中的受控系统熵降级路径（`source: 'system-entropy'`）：生产默认关闭，同意后仍优先请求大气随机数、仅失败时兜底，绝不伪造签名；本地 dev 默认开启。
+   - 请求超时与手动中止边界（`main` `v2.11.0` 已落地，V3 内核待同步）：客户端超时默认 5s（范围 1–60s），未开启降级时超时直接报错、已开启时立即触发系统熵降级；用户手动中止（`RequestAbortedError`）**绝不触发**系统熵降级。
    - 无签名「自选」仅限纯手动选号与纯物理体感交互（确定性初始姿态，清晰标识无签名）。
 3. **iOS 主屏 PWA 与缓存底线（ADR-003 / ADR-006）**：
    - `public/_headers` 必须对 `/` 及所有子岛 HTML 入口保持 `no-store`，保留 `public/404.html`。
