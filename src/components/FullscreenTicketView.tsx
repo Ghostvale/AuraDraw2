@@ -2,8 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, Copy, RotateCcw, X } from 'lucide-react';
 import {
+  countTicketPageBets,
   formatTicketNumber,
   formatTicketPageText,
+  getTicketEntryBetCount,
+  isLottoCompound,
   lotteryKindLabel,
   lotteryKindTitle,
   summarizeTicketSources,
@@ -26,7 +29,7 @@ interface FullscreenTicketViewProps {
 /**
  * 彩票站打票专用全屏亮号视图：
  * - 严格沿用用户在打票弹窗中选中的票面风格（拟真热敏 / 大字打票），不受暗夜模式影响；
- * - 轻点任意一注可打勾标记「已打完」，防止漏打或重打；
+ * - 轻点任意一条可打勾标记「已打完」，防止漏打或重打；
  * - 打开时自动申请 Screen Wake Lock 保持屏幕常亮（不支持时静默降级）。
  */
 export const FullscreenTicketView: React.FC<FullscreenTicketViewProps> = ({
@@ -81,6 +84,7 @@ export const FullscreenTicketView: React.FC<FullscreenTicketViewProps> = ({
   if (!open || !currentPage) return null;
 
   const accent = currentPage.kind === 'lotto' ? '#d9381e' : '#1d4ed8';
+  const totalBets = countTicketPageBets(currentPage.entries);
 
   const toggleChecked = (id: string) => {
     playClick(760);
@@ -133,7 +137,8 @@ export const FullscreenTicketView: React.FC<FullscreenTicketViewProps> = ({
               className="px-2.5 py-0.5 rounded-md text-xs sm:text-sm font-bold shrink-0"
               style={{ backgroundColor: `${accent}18`, color: accent }}
             >
-              共 {currentPage.entries.length} 注
+              共 {totalBets} 注
+              {totalBets !== currentPage.entries.length ? ` · ${currentPage.entries.length} 条` : ''}
             </span>
           </div>
 
@@ -173,7 +178,7 @@ export const FullscreenTicketView: React.FC<FullscreenTicketViewProps> = ({
                       : { backgroundColor: isThermal ? '#fffdf7' : '#f4f4f5', borderColor: isThermal ? '#e0d8c6' : '#e4e4e7', color: '#3f3f46' }
                   }
                 >
-                  {lotteryKindLabel(p.kind)}（{p.entries.length} 注）
+                  {lotteryKindLabel(p.kind)}（{countTicketPageBets(p.entries)} 注）
                 </button>
               );
             })}
@@ -208,9 +213,12 @@ export const FullscreenTicketView: React.FC<FullscreenTicketViewProps> = ({
                 </div>
 
                 <div className="mt-2 text-xs sm:text-sm font-mono-num text-zinc-500 space-y-0.5">
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2">
                     <span>终端: AD20-{currentPage.kind.toUpperCase()}</span>
-                    <span>共 {currentPage.entries.length} 注</span>
+                    <span>
+                      共 {totalBets} 注
+                      {totalBets !== currentPage.entries.length ? ` · ${currentPage.entries.length} 条` : ''}
+                    </span>
                   </div>
                   <div>打印时间: {nowStr}</div>
                 </div>
@@ -221,6 +229,10 @@ export const FullscreenTicketView: React.FC<FullscreenTicketViewProps> = ({
                   {currentPage.entries.map((entry, idx) => {
                     const done = checkedIds.has(entry.id);
                     const prefix = CIRCLED_NUMS[idx] ?? `${String(idx + 1).padStart(2, '0')}.`;
+                    const isCompound =
+                      currentPage.kind === 'lotto' &&
+                      isLottoCompound(entry.front.length, entry.back.length);
+                    const betCount = getTicketEntryBetCount(entry);
                     return (
                       <button
                         key={entry.id}
@@ -232,22 +244,49 @@ export const FullscreenTicketView: React.FC<FullscreenTicketViewProps> = ({
                             : 'bg-transparent border-transparent hover:bg-amber-50/70 hover:border-[#e6decb]'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2 font-bold text-lg sm:text-2xl">
-                          <div className={`tracking-tight text-zinc-900 flex flex-wrap items-center gap-x-1.5 ${done ? 'line-through' : ''}`}>
-                            <span className="mr-0.5">{done ? '✓' : prefix}</span>
-                            <span>{entry.front.map((n) => formatTicketNumber(n, currentPage.kind)).join(' ')}</span>
-                            <span className="mx-1" style={{ color: accent }}>+</span>
-                            <span style={{ color: accent }}>
+                        <div className="flex items-start justify-between gap-2 font-bold">
+                          <div
+                            className={`tracking-tight text-zinc-900 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0 ${
+                              isCompound ? 'text-base sm:text-xl' : 'text-lg sm:text-2xl'
+                            } ${done ? 'line-through' : ''}`}
+                          >
+                            <span className="mr-0.5 shrink-0">{done ? '✓' : prefix}</span>
+                            <span className="break-words">
+                              {entry.front.map((n) => formatTicketNumber(n, currentPage.kind)).join(' ')}
+                            </span>
+                            <span className="mx-0.5 shrink-0" style={{ color: accent }}>+</span>
+                            <span className="break-words" style={{ color: accent }}>
                               {entry.back.map((n) => formatTicketNumber(n, currentPage.kind)).join(' ')}
                             </span>
                           </div>
                           {done && (
-                            <span className="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                            <span className="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5">
                               <Check className="w-3.5 h-3.5" />
                             </span>
                           )}
                         </div>
-                        <div className="pl-6 text-xs mt-1 text-zinc-500">
+                        <div className="pl-6 text-xs mt-1 flex flex-wrap items-center gap-1.5 text-zinc-500">
+                          {entry.packageTag && (
+                            <span
+                              className="px-1.5 py-0.5 rounded-xs font-semibold"
+                              style={{ backgroundColor: `${accent}14`, color: accent }}
+                            >
+                              [{entry.packageTag}]
+                            </span>
+                          )}
+                          {isCompound && (
+                            <span
+                              className="px-1.5 py-0.5 rounded-xs font-semibold"
+                              style={{ backgroundColor: `${accent}14`, color: accent }}
+                            >
+                              [复式 {entry.front.length}+{entry.back.length}·{betCount}注]
+                            </span>
+                          )}
+                          {entry.append && (
+                            <span className="px-1.5 py-0.5 rounded-xs font-semibold bg-amber-100 text-amber-800">
+                              [追加]
+                            </span>
+                          )}
                           {entry.manual ? (
                             <span>[手动自选]</span>
                           ) : entry.fallback ? (
@@ -266,8 +305,8 @@ export const FullscreenTicketView: React.FC<FullscreenTicketViewProps> = ({
                 <div className="my-3.5 border-t border-dashed border-zinc-300" />
 
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-xs sm:text-sm text-zinc-600 space-y-0.5">
-                    <div className="font-semibold text-zinc-800">{summary.summaryText}</div>
+                  <div className="text-xs sm:text-sm text-zinc-600 space-y-0.5 min-w-0">
+                    <div className="font-semibold text-zinc-800 break-words">{summary.summaryText}</div>
                     <div className="font-mono-num text-[11px] text-zinc-400">{summary.footerTag}</div>
                   </div>
 
@@ -300,12 +339,19 @@ export const FullscreenTicketView: React.FC<FullscreenTicketViewProps> = ({
             <div className="max-w-3xl mx-auto space-y-3">
               {currentPage.entries.map((entry, idx) => {
                 const done = checkedIds.has(entry.id);
+                const isCompound =
+                  currentPage.kind === 'lotto' &&
+                  isLottoCompound(entry.front.length, entry.back.length);
+                const betCount = getTicketEntryBetCount(entry);
+                const hasMeta = isCompound || Boolean(entry.packageTag) || Boolean(entry.append);
+                const stackBack = isCompound || entry.front.length > 5 || entry.back.length > 2;
+
                 return (
                   <button
                     key={entry.id}
                     type="button"
                     onClick={() => toggleChecked(entry.id)}
-                    className={`w-full text-left rounded-2xl border-2 px-3.5 sm:px-5 py-3.5 sm:py-4 flex items-center justify-between gap-2 sm:gap-4 cursor-pointer transition ${
+                    className={`w-full text-left rounded-2xl border-2 px-3.5 sm:px-5 py-3.5 sm:py-4 cursor-pointer transition ${
                       done
                         ? 'bg-zinc-100 border-zinc-200 opacity-45'
                         : idx % 2 === 1
@@ -313,36 +359,95 @@ export const FullscreenTicketView: React.FC<FullscreenTicketViewProps> = ({
                           : 'bg-white border-zinc-200 hover:border-zinc-400'
                     }`}
                   >
-                    {/* Left: Row Number + Front Numbers */}
-                    <div className="flex items-center gap-2.5 sm:gap-4 min-w-0 flex-wrap">
-                      <span
-                        className={`w-7 h-7 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center font-mono-num font-black text-xs sm:text-base shrink-0 ${
-                          done ? 'bg-emerald-600 text-white' : 'bg-zinc-200 text-zinc-700'
-                        }`}
-                      >
-                        {done ? <Check className="w-4 h-4 sm:w-5 sm:h-5" /> : String(idx + 1).padStart(2, '0')}
-                      </span>
-
-                      <div
-                        className={`font-mono-num font-black tracking-wide leading-none flex flex-wrap items-center gap-x-2.5 sm:gap-x-4 gap-y-1 text-2xl sm:text-4xl md:text-5xl text-zinc-950 ${
-                          done ? 'line-through' : ''
-                        }`}
-                      >
-                        {entry.front.map((n, i) => (
-                          <span key={`f-${i}`}>{formatTicketNumber(n, currentPage.kind)}</span>
-                        ))}
+                    {hasMeta && (
+                      <div className="pl-9 sm:pl-13 mb-2 flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                        {entry.packageTag && (
+                          <span
+                            className="px-2 py-0.5 rounded-md"
+                            style={{ backgroundColor: `${accent}16`, color: accent }}
+                          >
+                            {entry.packageTag}
+                          </span>
+                        )}
+                        {isCompound && (
+                          <span
+                            className="px-2 py-0.5 rounded-md"
+                            style={{ backgroundColor: `${accent}16`, color: accent }}
+                          >
+                            复式 {entry.front.length}+{entry.back.length} · {betCount}注
+                          </span>
+                        )}
+                        {entry.append && (
+                          <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800">
+                            追加
+                          </span>
+                        )}
                       </div>
-                    </div>
+                    )}
 
-                    {/* Right: High-Contrast Back Numbers Pill */}
-                    <div
-                      className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl font-mono-num font-black tracking-wide leading-none text-2xl sm:text-4xl md:text-5xl text-white shrink-0 flex items-center gap-2 sm:gap-3"
-                      style={{ backgroundColor: accent }}
-                    >
-                      {entry.back.map((n, i) => (
-                        <span key={`b-${i}`}>{formatTicketNumber(n, currentPage.kind)}</span>
-                      ))}
-                    </div>
+                    {stackBack ? (
+                      <div className="flex items-start gap-2.5 sm:gap-4">
+                        <span
+                          className={`w-7 h-7 sm:w-9 sm:h-9 mt-0.5 rounded-lg flex items-center justify-center font-mono-num font-black text-xs sm:text-base shrink-0 ${
+                            done ? 'bg-emerald-600 text-white' : 'bg-zinc-200 text-zinc-700'
+                          }`}
+                        >
+                          {done ? <Check className="w-4 h-4 sm:w-5 sm:h-5" /> : String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <div className="min-w-0 flex-1 space-y-2.5">
+                          <div
+                            className={`font-mono-num font-black tracking-wide leading-tight flex flex-wrap items-center gap-x-2.5 sm:gap-x-3.5 gap-y-1 text-xl sm:text-3xl md:text-4xl text-zinc-950 ${
+                              done ? 'line-through' : ''
+                            }`}
+                          >
+                            {entry.front.map((n, i) => (
+                              <span key={`f-${i}`}>{formatTicketNumber(n, currentPage.kind)}</span>
+                            ))}
+                          </div>
+                          <div
+                            className="inline-flex flex-wrap items-center gap-x-2.5 sm:gap-x-3 gap-y-1 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl font-mono-num font-black tracking-wide leading-tight text-xl sm:text-3xl md:text-4xl text-white max-w-full"
+                            style={{ backgroundColor: accent }}
+                          >
+                            {entry.back.map((n, i) => (
+                              <span key={`b-${i}`}>{formatTicketNumber(n, currentPage.kind)}</span>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 sm:gap-4">
+                        {/* Left: Row Number + Front Numbers */}
+                        <div className="flex items-center gap-2.5 sm:gap-4 min-w-0 flex-wrap">
+                          <span
+                            className={`w-7 h-7 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center font-mono-num font-black text-xs sm:text-base shrink-0 ${
+                              done ? 'bg-emerald-600 text-white' : 'bg-zinc-200 text-zinc-700'
+                            }`}
+                          >
+                            {done ? <Check className="w-4 h-4 sm:w-5 sm:h-5" /> : String(idx + 1).padStart(2, '0')}
+                          </span>
+
+                          <div
+                            className={`font-mono-num font-black tracking-wide leading-none flex flex-wrap items-center gap-x-2.5 sm:gap-x-4 gap-y-1 text-2xl sm:text-4xl md:text-5xl text-zinc-950 ${
+                              done ? 'line-through' : ''
+                            }`}
+                          >
+                            {entry.front.map((n, i) => (
+                              <span key={`f-${i}`}>{formatTicketNumber(n, currentPage.kind)}</span>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Right: High-Contrast Back Numbers Pill */}
+                        <div
+                          className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl font-mono-num font-black tracking-wide leading-none text-2xl sm:text-4xl md:text-5xl text-white shrink-0 flex items-center gap-2 sm:gap-3"
+                          style={{ backgroundColor: accent }}
+                        >
+                          {entry.back.map((n, i) => (
+                            <span key={`b-${i}`}>{formatTicketNumber(n, currentPage.kind)}</span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </button>
                 );
               })}
@@ -358,7 +463,7 @@ export const FullscreenTicketView: React.FC<FullscreenTicketViewProps> = ({
         >
           <div className="text-xs sm:text-sm text-zinc-600 font-medium">
             {checkedInPage > 0
-              ? `已标记 ${checkedInPage}/${currentPage.entries.length} 注已打完`
+              ? `已标记 ${checkedInPage}/${currentPage.entries.length} 条已打完`
               : '轻点任意一行可打勾标记「已打完」'}
           </div>
 

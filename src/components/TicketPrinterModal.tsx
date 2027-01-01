@@ -11,9 +11,12 @@ import {
   X,
 } from 'lucide-react';
 import {
+  countTicketPageBets,
   formatTicketNumber,
   formatTicketPageText,
+  getTicketEntryBetCount,
   groupTicketPages,
+  isLottoCompound,
   lotteryKindLabel,
   lotteryKindTitle,
   summarizeTicketSources,
@@ -105,6 +108,7 @@ const ThermalTicketPaper: React.FC<TicketPaperProps> = ({
 }) => {
   const accent = page.kind === 'lotto' ? '#d9381e' : '#1d4ed8';
   const summary = summarizeTicketSources(page.entries);
+  const totalBets = countTicketPageBets(page.entries);
   const nowStr = useMemo(() => {
     const d = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -137,9 +141,11 @@ const ThermalTicketPaper: React.FC<TicketPaperProps> = ({
         </div>
 
         <div className="mt-1.5 text-[11px] font-mono-num text-zinc-500 space-y-0.5">
-          <div className="flex justify-between">
+          <div className="flex justify-between gap-2">
             <span>终端: AD20-{page.kind.toUpperCase()}</span>
-            <span>共 {page.entries.length} 注</span>
+            <span>
+              共 {totalBets} 注{totalBets !== page.entries.length ? ` · ${page.entries.length} 条` : ''}
+            </span>
           </div>
           <div>打印时间: {nowStr}</div>
         </div>
@@ -149,27 +155,51 @@ const ThermalTicketPaper: React.FC<TicketPaperProps> = ({
         <div className="space-y-2.5 font-mono-num">
           {page.entries.map((entry, idx) => {
             const prefix = CIRCLED_NUMS[idx] ?? `${String(idx + 1).padStart(2, '0')}.`;
+            const isCompound =
+              page.kind === 'lotto' && isLottoCompound(entry.front.length, entry.back.length);
+            const betCount = getTicketEntryBetCount(entry);
             return (
               <div key={entry.id} className="text-xs sm:text-[13px]">
-                <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
-                  <div className="tracking-tight text-zinc-900">
-                    <span className="mr-1">{prefix}</span>
-                    <span>{entry.front.map((n) => formatTicketNumber(n, page.kind)).join(' ')}</span>
-                    <span className="mx-1.5" style={{ color: accent }}>
-                      +
-                    </span>
-                    <span style={{ color: accent }}>
-                      {entry.back.map((n) => formatTicketNumber(n, page.kind)).join(' ')}
-                    </span>
-                  </div>
+                <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 font-bold tracking-tight text-zinc-900">
+                  <span className="mr-0.5 shrink-0">{prefix}</span>
+                  <span className="break-words">
+                    {entry.front.map((n) => formatTicketNumber(n, page.kind)).join(' ')}
+                  </span>
+                  <span className="mx-0.5 shrink-0" style={{ color: accent }}>
+                    +
+                  </span>
+                  <span className="break-words" style={{ color: accent }}>
+                    {entry.back.map((n) => formatTicketNumber(n, page.kind)).join(' ')}
+                  </span>
                 </div>
-                <div className="pl-4 text-[10.5px] mt-0.5 flex items-center justify-between text-zinc-500">
+                <div className="pl-4 text-[10.5px] mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-zinc-500">
+                  {entry.packageTag && (
+                    <span
+                      className="px-1 py-px rounded-xs font-semibold"
+                      style={{ backgroundColor: `${accent}14`, color: accent }}
+                    >
+                      [{entry.packageTag}]
+                    </span>
+                  )}
+                  {isCompound && (
+                    <span
+                      className="px-1 py-px rounded-xs font-semibold"
+                      style={{ backgroundColor: `${accent}14`, color: accent }}
+                    >
+                      [复式 {entry.front.length}+{entry.back.length}·{betCount}注]
+                    </span>
+                  )}
+                  {entry.append && (
+                    <span className="px-1 py-px rounded-xs font-semibold bg-amber-100 text-amber-800">
+                      [追加]
+                    </span>
+                  )}
                   {entry.manual ? (
                     <span>[手动自选]</span>
                   ) : entry.fallback ? (
-                    <span className="text-amber-700 font-medium truncate">[系统熵降级]</span>
+                    <span className="text-amber-700 font-medium">[系统熵降级]</span>
                   ) : (
-                    <span className="text-emerald-700 font-medium truncate">
+                    <span className="text-emerald-700 font-medium">
                       [大气随机 SN#{entry.serialNumber ?? entry.seqNumber ?? idx + 1}]
                     </span>
                   )}
@@ -182,8 +212,8 @@ const ThermalTicketPaper: React.FC<TicketPaperProps> = ({
         <div className="my-2.5 border-t border-dashed border-zinc-300" />
 
         <div className="flex items-center justify-between gap-2">
-          <div className="text-[11px] text-zinc-600 space-y-0.5">
-            <div className="font-semibold text-zinc-800">{summary.summaryText}</div>
+          <div className="text-[11px] text-zinc-600 space-y-0.5 min-w-0">
+            <div className="font-semibold text-zinc-800 break-words">{summary.summaryText}</div>
             <div className="font-mono-num text-[10px] text-zinc-400">{summary.footerTag}</div>
           </div>
 
@@ -241,6 +271,7 @@ const LargePrintTicketPaper: React.FC<TicketPaperProps> = ({
 }) => {
   const accent = page.kind === 'lotto' ? '#d9381e' : '#1d4ed8';
   const summary = summarizeTicketSources(page.entries);
+  const totalBets = countTicketPageBets(page.entries);
 
   return (
     <div className="w-full max-w-[400px] mx-auto select-text">
@@ -248,7 +279,7 @@ const LargePrintTicketPaper: React.FC<TicketPaperProps> = ({
         <div className="h-2 w-full" style={{ backgroundColor: accent }} />
 
         <div className="px-4 pt-3.5 pb-3 border-b border-zinc-200 flex items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <div className="font-display font-black text-base sm:text-lg tracking-tight text-zinc-950">
               {lotteryKindLabel(page.kind)} · 大字打票单
             </div>
@@ -260,44 +291,104 @@ const LargePrintTicketPaper: React.FC<TicketPaperProps> = ({
             className="font-mono-num text-xs font-bold px-2 py-1 rounded-lg shrink-0"
             style={{ backgroundColor: `${accent}18`, color: accent }}
           >
-            {totalPages > 1 ? `第 ${pageIndex + 1}/${totalPages} 张 · ` : ''}共 {page.entries.length} 注
+            {totalPages > 1 ? `第 ${pageIndex + 1}/${totalPages} 张 · ` : ''}共 {totalBets} 注
+            {totalBets !== page.entries.length ? `·${page.entries.length}条` : ''}
           </span>
         </div>
 
         <div className="p-2.5 space-y-1.5">
-          {page.entries.map((entry, idx) => (
-            <div
-              key={entry.id}
-              className={`rounded-xl px-2.5 py-2.5 flex items-center justify-between gap-2 ${
-                idx % 2 === 1 ? 'bg-zinc-100' : 'bg-white'
-              }`}
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="w-6 h-6 rounded-md bg-zinc-200 text-zinc-700 font-mono-num font-bold text-xs flex items-center justify-center shrink-0">
-                  {String(idx + 1).padStart(2, '0')}
-                </span>
-                <div className="font-mono-num font-black text-lg sm:text-[21px] tracking-tight text-zinc-950 flex flex-wrap gap-x-2">
-                  {entry.front.map((n, i) => (
-                    <span key={`f-${i}`}>{formatTicketNumber(n, page.kind)}</span>
-                  ))}
-                </div>
-              </div>
+          {page.entries.map((entry, idx) => {
+            const isCompound =
+              page.kind === 'lotto' && isLottoCompound(entry.front.length, entry.back.length);
+            const betCount = getTicketEntryBetCount(entry);
+            const hasMeta = isCompound || Boolean(entry.packageTag) || Boolean(entry.append);
+            const stackBack = isCompound || entry.front.length > 6 || entry.back.length > 3;
 
+            return (
               <div
-                className="px-2.5 py-1 rounded-lg font-mono-num font-black text-lg sm:text-[21px] text-white shrink-0 flex items-center gap-1.5"
-                style={{ backgroundColor: accent }}
+                key={entry.id}
+                className={`rounded-xl px-2.5 py-2.5 ${
+                  idx % 2 === 1 ? 'bg-zinc-100' : 'bg-white'
+                }`}
               >
-                {entry.back.map((n, i) => (
-                  <span key={`b-${i}`}>{formatTicketNumber(n, page.kind)}</span>
-                ))}
+                {hasMeta && (
+                  <div className="pl-8 mb-1.5 flex flex-wrap items-center gap-1 text-[10px] font-bold">
+                    {entry.packageTag && (
+                      <span
+                        className="px-1.5 py-0.5 rounded-sm"
+                        style={{ backgroundColor: `${accent}16`, color: accent }}
+                      >
+                        {entry.packageTag}
+                      </span>
+                    )}
+                    {isCompound && (
+                      <span
+                        className="px-1.5 py-0.5 rounded-sm"
+                        style={{ backgroundColor: `${accent}16`, color: accent }}
+                      >
+                        复式 {entry.front.length}+{entry.back.length} · {betCount}注
+                      </span>
+                    )}
+                    {entry.append && (
+                      <span className="px-1.5 py-0.5 rounded-sm bg-amber-100 text-amber-800">
+                        追加
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {stackBack ? (
+                  <div className="flex items-start gap-2">
+                    <span className="w-6 h-6 mt-0.5 rounded-md bg-zinc-200 text-zinc-700 font-mono-num font-bold text-xs flex items-center justify-center shrink-0">
+                      {String(idx + 1).padStart(2, '0')}
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="font-mono-num font-black text-base sm:text-lg leading-snug tracking-tight text-zinc-950 flex flex-wrap gap-x-2 gap-y-0.5">
+                        {entry.front.map((n, i) => (
+                          <span key={`f-${i}`}>{formatTicketNumber(n, page.kind)}</span>
+                        ))}
+                      </div>
+                      <div
+                        className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2.5 py-1 rounded-lg font-mono-num font-black text-base sm:text-lg leading-snug text-white max-w-full"
+                        style={{ backgroundColor: accent }}
+                      >
+                        {entry.back.map((n, i) => (
+                          <span key={`b-${i}`}>{formatTicketNumber(n, page.kind)}</span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-6 h-6 rounded-md bg-zinc-200 text-zinc-700 font-mono-num font-bold text-xs flex items-center justify-center shrink-0">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <div className="font-mono-num font-black text-lg sm:text-[21px] tracking-tight text-zinc-950 flex flex-wrap gap-x-2">
+                        {entry.front.map((n, i) => (
+                          <span key={`f-${i}`}>{formatTicketNumber(n, page.kind)}</span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div
+                      className="px-2.5 py-1 rounded-lg font-mono-num font-black text-lg sm:text-[21px] text-white shrink-0 flex items-center gap-1.5"
+                      style={{ backgroundColor: accent }}
+                    >
+                      {entry.back.map((n, i) => (
+                        <span key={`b-${i}`}>{formatTicketNumber(n, page.kind)}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
-        <div className="px-4 py-2.5 border-t border-zinc-200 bg-zinc-50 text-[11px] text-zinc-500 flex items-center justify-between">
-          <span>{summary.summaryText}</span>
-          <span>AuraDraw 打票单</span>
+        <div className="px-4 py-2.5 border-t border-zinc-200 bg-zinc-50 text-[11px] text-zinc-500 flex items-center justify-between gap-2">
+          <span className="truncate">{summary.summaryText}</span>
+          <span className="shrink-0">AuraDraw 打票单</span>
         </div>
       </div>
 
@@ -331,6 +422,7 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
   const [previewPngUrl, setPreviewPngUrl] = useState<string | null>(null);
 
   const pages = useMemo(() => groupTicketPages(entries), [entries]);
+  const totalBetsAll = useMemo(() => countTicketPageBets(entries), [entries]);
 
   useEffect(() => {
     if (!open) return;
@@ -467,7 +559,9 @@ export const TicketPrinterModal: React.FC<TicketPrinterModalProps> = ({
                 <h2 className="font-display font-bold text-lg truncate">
                   {phase === 'printing'
                     ? `模拟吐票中 (${printingTicketIdx + 1}/${pages.length} 张)`
-                    : `打票展示 · 共 ${entries.length} 注${pages.length > 1 ? `（${pages.length} 张）` : ''}`}
+                    : `打票展示 · 共 ${totalBetsAll} 注${
+                        totalBetsAll !== entries.length ? ` · ${entries.length} 条` : ''
+                      }${pages.length > 1 ? `（${pages.length} 张）` : ''}`}
                 </h2>
               </div>
               <button

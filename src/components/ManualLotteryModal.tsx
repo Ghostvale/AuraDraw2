@@ -2,7 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle2, Hand, Plus, RotateCcw, X } from 'lucide-react';
 import {
+  LOTTO_APPEND_PRICE_YUAN,
+  LOTTO_BASE_PRICE_YUAN,
+  LOTTO_MAX_BACK,
+  LOTTO_MAX_FRONT,
+  LOTTO_MIN_BACK,
+  LOTTO_MIN_FRONT,
+  calculateLottoBetCount,
   formatTicketNumber,
+  isLottoCompound,
   lotteryKindLabel,
   validateCustomLotto,
   validateCustomQixing,
@@ -14,11 +22,19 @@ export interface ManualLotteryPayload {
   kind: LotteryKind;
   front: number[];
   back: number[];
+  betCount?: number;
+  append?: boolean;
+  packageTag?: string;
 }
 
 interface ManualLotteryModalProps {
   open: boolean;
   defaultKind: LotteryKind;
+  lockedKind?: LotteryKind;
+  title?: string;
+  submitLabel?: string;
+  defaultAppend?: boolean;
+  packageTag?: string;
   onAdd: (entry: ManualLotteryPayload) => void;
   onClose: () => void;
 }
@@ -26,29 +42,38 @@ interface ManualLotteryModalProps {
 export const ManualLotteryModal: React.FC<ManualLotteryModalProps> = ({
   open,
   defaultKind,
+  lockedKind,
+  title,
+  submitLabel,
+  defaultAppend = false,
+  packageTag,
   onAdd,
   onClose,
 }) => {
-  const [manualKind, setManualKind] = useState<LotteryKind>(defaultKind);
+  const [manualKind, setManualKind] = useState<LotteryKind>(lockedKind ?? defaultKind);
   const [lottoFront, setLottoFront] = useState<number[]>([]);
   const [lottoBack, setLottoBack] = useState<number[]>([]);
+  const [append, setAppend] = useState<boolean>(defaultAppend);
   const [qixingDigits, setQixingDigits] = useState<number[]>([0, 0, 0, 0, 0, 0]);
   const [qixingBack, setQixingBack] = useState<number>(0);
   const [formError, setFormError] = useState<string | null>(null);
   const [addedCount, setAddedCount] = useState(0);
+  const [addedBets, setAddedBets] = useState(0);
   const [lastAddedText, setLastAddedText] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    setManualKind(defaultKind);
+    setManualKind(lockedKind ?? defaultKind);
     setLottoFront([]);
     setLottoBack([]);
+    setAppend(defaultAppend);
     setQixingDigits([0, 0, 0, 0, 0, 0]);
     setQixingBack(0);
     setFormError(null);
     setAddedCount(0);
+    setAddedBets(0);
     setLastAddedText(null);
-  }, [open, defaultKind]);
+  }, [open, defaultKind, lockedKind, defaultAppend]);
 
   useEffect(() => {
     if (!open) return;
@@ -64,7 +89,7 @@ export const ManualLotteryModal: React.FC<ManualLotteryModalProps> = ({
     setFormError(null);
     setLottoFront((prev) => {
       if (prev.includes(n)) return prev.filter((x) => x !== n);
-      if (prev.length >= 5) return prev;
+      if (prev.length >= LOTTO_MAX_FRONT) return prev;
       return [...prev, n];
     });
   };
@@ -74,7 +99,7 @@ export const ManualLotteryModal: React.FC<ManualLotteryModalProps> = ({
     setFormError(null);
     setLottoBack((prev) => {
       if (prev.includes(n)) return prev.filter((x) => x !== n);
-      if (prev.length >= 2) return prev;
+      if (prev.length >= LOTTO_MAX_BACK) return prev;
       return [...prev, n];
     });
   };
@@ -91,24 +116,47 @@ export const ManualLotteryModal: React.FC<ManualLotteryModalProps> = ({
     }
   };
 
+  const lottoReady =
+    lottoFront.length >= LOTTO_MIN_FRONT && lottoBack.length >= LOTTO_MIN_BACK;
+  const liveLottoBetCount = lottoReady
+    ? calculateLottoBetCount(lottoFront.length, lottoBack.length)
+    : 0;
+  const liveLottoCompound = lottoReady && isLottoCompound(lottoFront.length, lottoBack.length);
+  const unitPrice = append ? LOTTO_APPEND_PRICE_YUAN : LOTTO_BASE_PRICE_YUAN;
+
   const handleSubmit = () => {
     setFormError(null);
     try {
       if (manualKind === 'lotto') {
-        const valid = validateCustomLotto(lottoFront, lottoBack);
+        const valid = validateCustomLotto(lottoFront, lottoBack, true);
+        const betCount = calculateLottoBetCount(valid.front.length, valid.back.length);
+        const compound = isLottoCompound(valid.front.length, valid.back.length);
         playRevealChord();
-        onAdd({ kind: 'lotto', front: valid.front, back: valid.back });
+        onAdd({
+          kind: 'lotto',
+          front: valid.front,
+          back: valid.back,
+          betCount,
+          ...(append ? { append: true } : {}),
+          ...(packageTag ? { packageTag } : {}),
+        });
         setAddedCount((c) => c + 1);
+        setAddedBets((b) => b + betCount);
+        const specTag = compound
+          ? `复式 ${valid.front.length}+${valid.back.length}·${betCount}注`
+          : '单式 1注';
+        const appendTag = append ? '·追加' : '';
         setLastAddedText(
-          `${lotteryKindLabel('lotto')} ${valid.front.map((n) => formatTicketNumber(n, 'lotto')).join(' ')} + ${valid.back.map((n) => formatTicketNumber(n, 'lotto')).join(' ')}`
+          `${specTag}${appendTag} · ${valid.front.map((n) => formatTicketNumber(n, 'lotto')).join(' ')} + ${valid.back.map((n) => formatTicketNumber(n, 'lotto')).join(' ')}`
         );
         setLottoFront([]);
         setLottoBack([]);
       } else {
         const valid = validateCustomQixing(qixingDigits, [qixingBack]);
         playRevealChord();
-        onAdd({ kind: 'qixing', front: valid.front, back: valid.back });
+        onAdd({ kind: 'qixing', front: valid.front, back: valid.back, betCount: 1 });
         setAddedCount((c) => c + 1);
+        setAddedBets((b) => b + 1);
         setLastAddedText(
           `${lotteryKindLabel('qixing')} ${valid.front.join(' ')} + ${valid.back[0]}`
         );
@@ -119,6 +167,9 @@ export const ManualLotteryModal: React.FC<ManualLotteryModalProps> = ({
   };
 
   const hasLottoSelection = lottoFront.length > 0 || lottoBack.length > 0;
+  const resolvedTitle = title ?? '添加自选号码';
+  const resolvedSubmitLabel =
+    submitLabel ?? (packageTag ? '加入套票草稿' : '加入记录（标记自选）');
 
   return (
     <AnimatePresence>
@@ -141,12 +192,17 @@ export const ManualLotteryModal: React.FC<ManualLotteryModalProps> = ({
           >
             {/* Header */}
             <div className="flex items-center justify-between gap-2 mb-4">
-              <div className="flex items-center gap-2">
-                <Hand className="w-5 h-5" style={{ color: 'var(--warning)' }} />
-                <h2 className="font-display font-bold text-lg">添加自选号码</h2>
-                <span className="skin-badge-manual text-[11px] font-bold px-2 py-0.5">
+              <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                <Hand className="w-5 h-5 shrink-0" style={{ color: 'var(--warning)' }} />
+                <h2 className="font-display font-bold text-lg">{resolvedTitle}</h2>
+                <span className="skin-badge-manual text-[11px] font-bold px-2 py-0.5 shrink-0">
                   无需签名
                 </span>
+                {packageTag && (
+                  <span className="skin-badge text-[11px] font-bold px-2 py-0.5 shrink-0">
+                    {packageTag}
+                  </span>
+                )}
               </div>
               <button
                 type="button"
@@ -154,7 +210,7 @@ export const ManualLotteryModal: React.FC<ManualLotteryModalProps> = ({
                   playClick(580);
                   onClose();
                 }}
-                className="skin-btn-ghost w-8 h-8 flex items-center justify-center"
+                className="skin-btn-ghost w-8 h-8 flex items-center justify-center shrink-0"
                 aria-label="关闭自选选号盘"
               >
                 <X className="w-4 h-4" />
@@ -164,25 +220,31 @@ export const ManualLotteryModal: React.FC<ManualLotteryModalProps> = ({
             <div className="space-y-4">
               {/* Kind Switcher + Reset */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex gap-1.5 p-1 skin-well">
-                  {(['lotto', 'qixing'] as LotteryKind[]).map((k) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => {
-                        playClick(680);
-                        setManualKind(k);
-                        setFormError(null);
-                      }}
-                      className={`px-3 py-1 text-xs font-bold cursor-pointer ${
-                        manualKind === k ? 'skin-btn-primary' : ''
-                      }`}
-                      style={manualKind === k ? undefined : { color: 'var(--fg-secondary)' }}
-                    >
-                      {lotteryKindLabel(k)}
-                    </button>
-                  ))}
-                </div>
+                {lockedKind ? (
+                  <span className="skin-well px-3 py-1 text-xs font-bold">
+                    {lotteryKindLabel(lockedKind)} · 支持单式/复式
+                  </span>
+                ) : (
+                  <div className="flex gap-1.5 p-1 skin-well">
+                    {(['lotto', 'qixing'] as LotteryKind[]).map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => {
+                          playClick(680);
+                          setManualKind(k);
+                          setFormError(null);
+                        }}
+                        className={`px-3 py-1 text-xs font-bold cursor-pointer ${
+                          manualKind === k ? 'skin-btn-primary' : ''
+                        }`}
+                        style={manualKind === k ? undefined : { color: 'var(--fg-secondary)' }}
+                      >
+                        {lotteryKindLabel(k)}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {(manualKind === 'qixing' || hasLottoSelection) && (
                   <button
@@ -200,21 +262,33 @@ export const ManualLotteryModal: React.FC<ManualLotteryModalProps> = ({
               {manualKind === 'lotto' ? (
                 <div className="space-y-3.5">
                   <div>
-                    <div className="text-xs font-semibold mb-1.5 flex justify-between">
-                      <span>前区：点选 5 个号码 (1–35)</span>
-                      <span className="font-mono-num" style={{ color: 'var(--accent)' }}>
-                        已选 {lottoFront.length}/5
+                    <div className="text-xs font-semibold mb-1.5 flex items-center justify-between gap-2">
+                      <span>
+                        前区：点选 {LOTTO_MIN_FRONT}–{LOTTO_MAX_FRONT} 个 (1–35)
+                      </span>
+                      <span
+                        className="font-mono-num shrink-0"
+                        style={{
+                          color:
+                            lottoFront.length >= LOTTO_MIN_FRONT
+                              ? 'var(--accent)'
+                              : 'var(--fg-muted)',
+                        }}
+                      >
+                        已选 {lottoFront.length}/{LOTTO_MAX_FRONT}
                       </span>
                     </div>
                     <div className="grid grid-cols-7 sm:grid-cols-9 gap-1.5">
                       {Array.from({ length: 35 }, (_, i) => i + 1).map((n) => {
                         const active = lottoFront.includes(n);
+                        const capped = !active && lottoFront.length >= LOTTO_MAX_FRONT;
                         return (
                           <button
                             key={n}
                             type="button"
+                            disabled={capped}
                             onClick={() => handleToggleLottoFront(n)}
-                            className={`h-8 text-xs font-mono-num font-bold cursor-pointer transition-all ${
+                            className={`h-8 text-xs font-mono-num font-bold cursor-pointer transition-all disabled:opacity-35 disabled:cursor-not-allowed ${
                               active ? 'lotto-ball-front scale-105' : 'skin-well opacity-80 hover:opacity-100'
                             }`}
                           >
@@ -226,21 +300,33 @@ export const ManualLotteryModal: React.FC<ManualLotteryModalProps> = ({
                   </div>
 
                   <div>
-                    <div className="text-xs font-semibold mb-1.5 flex justify-between">
-                      <span>后区：点选 2 个号码 (1–12)</span>
-                      <span className="font-mono-num" style={{ color: 'var(--accent-secondary)' }}>
-                        已选 {lottoBack.length}/2
+                    <div className="text-xs font-semibold mb-1.5 flex items-center justify-between gap-2">
+                      <span>
+                        后区：点选 {LOTTO_MIN_BACK}–{LOTTO_MAX_BACK} 个 (1–12)
+                      </span>
+                      <span
+                        className="font-mono-num shrink-0"
+                        style={{
+                          color:
+                            lottoBack.length >= LOTTO_MIN_BACK
+                              ? 'var(--accent-secondary)'
+                              : 'var(--fg-muted)',
+                        }}
+                      >
+                        已选 {lottoBack.length}/{LOTTO_MAX_BACK}
                       </span>
                     </div>
                     <div className="grid grid-cols-6 sm:grid-cols-12 gap-1.5">
                       {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => {
                         const active = lottoBack.includes(n);
+                        const capped = !active && lottoBack.length >= LOTTO_MAX_BACK;
                         return (
                           <button
                             key={n}
                             type="button"
+                            disabled={capped}
                             onClick={() => handleToggleLottoBack(n)}
-                            className={`h-8 text-xs font-mono-num font-bold cursor-pointer transition-all ${
+                            className={`h-8 text-xs font-mono-num font-bold cursor-pointer transition-all disabled:opacity-35 disabled:cursor-not-allowed ${
                               active ? 'lotto-ball-back scale-105' : 'skin-well opacity-80 hover:opacity-100'
                             }`}
                           >
@@ -249,6 +335,41 @@ export const ManualLotteryModal: React.FC<ManualLotteryModalProps> = ({
                         );
                       })}
                     </div>
+                  </div>
+
+                  {/* Live Bet Summary + Append Toggle */}
+                  <div className="skin-well px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="font-mono-num font-semibold" style={{ color: lottoReady ? 'var(--fg-primary)' : 'var(--fg-muted)' }}>
+                      {lottoReady ? (
+                        <span>
+                          {liveLottoCompound
+                            ? `复式 ${lottoFront.length}+${lottoBack.length}`
+                            : '单式 5+2'}{' '}
+                          · <strong>{liveLottoBetCount}</strong> 注 · 参考{' '}
+                          <strong style={{ color: 'var(--accent)' }}>
+                            ¥{liveLottoBetCount * unitPrice}
+                          </strong>
+                        </span>
+                      ) : (
+                        <span>
+                          请至少选择 {LOTTO_MIN_FRONT} 个前区 + {LOTTO_MIN_BACK} 个后区（支持复式）
+                        </span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playClick(700);
+                        setAppend((v) => !v);
+                      }}
+                      className={`px-2.5 py-1 text-[11px] font-bold cursor-pointer transition ${
+                        append ? 'skin-btn-primary' : 'skin-btn-ghost'
+                      }`}
+                      aria-pressed={append}
+                    >
+                      {append ? '✓ 追加投注 (+1元/注)' : '追加投注 (+1元/注)'}
+                    </button>
                   </div>
                 </div>
               ) : (
@@ -319,12 +440,14 @@ export const ManualLotteryModal: React.FC<ManualLotteryModalProps> = ({
 
               {addedCount > 0 && lastAddedText && (
                 <div
-                  className="skin-well px-3 py-2 text-xs flex items-center gap-2"
+                  className="skin-well px-3 py-2 text-xs flex items-start gap-2"
                   style={{ color: 'var(--success)' }}
                 >
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span className="truncate">
-                    已加入记录（本次 +{addedCount} 注）：<strong className="font-mono-num">{lastAddedText}</strong>
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+                    已加入{packageTag ? '套票' : '记录'}（本次 +{addedCount} 条
+                    {addedBets > addedCount ? ` / ${addedBets} 注` : ''}）：
+                    <strong className="font-mono-num">{lastAddedText}</strong>
                   </span>
                 </div>
               )}
@@ -337,7 +460,7 @@ export const ManualLotteryModal: React.FC<ManualLotteryModalProps> = ({
                   className="sm:col-span-8 skin-btn-primary py-2.5 px-4 text-sm flex items-center justify-center gap-1.5"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>加入记录（标记自选）</span>
+                  <span>{resolvedSubmitLabel}</span>
                 </button>
                 <button
                   type="button"

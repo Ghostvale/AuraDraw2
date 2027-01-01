@@ -1,8 +1,13 @@
 import {
+  countTicketPageBets,
   formatTicketNumber,
+  getTicketEntryBetCount,
+  isLottoCompound,
   lotteryKindLabel,
   lotteryKindTitle,
   summarizeTicketSources,
+  type LotteryKind,
+  type TicketEntry,
   type TicketPage,
 } from './randomSigned';
 
@@ -26,8 +31,105 @@ function fillRoundRect(
   ctx.fill();
 }
 
+function wrapTokens(
+  ctx: CanvasRenderingContext2D,
+  tokens: string[],
+  maxWidth: number
+): string[][] {
+  if (tokens.length === 0) return [[]];
+  const lines: string[][] = [];
+  let current: string[] = [];
+  for (const tok of tokens) {
+    const candidate = current.length === 0 ? tok : `${current.join(' ')} ${tok}`;
+    if (current.length > 0 && ctx.measureText(candidate).width > maxWidth) {
+      lines.push(current);
+      current = [tok];
+    } else {
+      current.push(tok);
+    }
+  }
+  if (current.length > 0) lines.push(current);
+  return lines;
+}
+
+interface ColoredToken {
+  text: string;
+  color: string;
+}
+
+function wrapColoredTokens(
+  ctx: CanvasRenderingContext2D,
+  tokens: ColoredToken[],
+  maxWidth: number
+): ColoredToken[][] {
+  if (tokens.length === 0) return [[]];
+  const lines: ColoredToken[][] = [];
+  let current: ColoredToken[] = [];
+  const spaceW = ctx.measureText(' ').width;
+  let currentW = 0;
+
+  for (const tok of tokens) {
+    const tokW = ctx.measureText(tok.text).width;
+    const needed = current.length === 0 ? tokW : currentW + spaceW + tokW;
+    if (current.length > 0 && needed > maxWidth) {
+      lines.push(current);
+      current = [tok];
+      currentW = tokW;
+    } else {
+      current.push(tok);
+      currentW = needed;
+    }
+  }
+  if (current.length > 0) lines.push(current);
+  return lines;
+}
+
+function buildEntryTags(entry: TicketEntry, kind: LotteryKind): string[] {
+  const tags: string[] = [];
+  if (entry.packageTag) tags.push(entry.packageTag);
+  if (kind === 'lotto' && isLottoCompound(entry.front.length, entry.back.length)) {
+    tags.push(`复式 ${entry.front.length}+${entry.back.length}·${getTicketEntryBetCount(entry)}注`);
+  }
+  if (entry.append) tags.push('追加');
+  return tags;
+}
+
+function wrapPlainText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string[] {
+  if (!text) return [''];
+  if (ctx.measureText(text).width <= maxWidth) return [text];
+  const lines: string[] = [];
+  let current = '';
+  for (const ch of text) {
+    const candidate = current + ch;
+    if (current.length > 0 && ctx.measureText(candidate).width > maxWidth) {
+      lines.push(current);
+      current = ch;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+interface LargeRowLayout {
+  stacked: boolean;
+  hasMeta: boolean;
+  tags: string[];
+  fontPx: number;
+  lineH: number;
+  frontLines: string[][];
+  backLines: string[][];
+  rowH: number;
+}
+
 /**
- * 大字打票版 Canvas 2D 绘制器：纯白高对比底色、超大号等宽数字、前后区强区分，专供彩票站照屏/发图打票。
+ * 大字打票版 Canvas 2D 绘制器：纯白高对比底色、超大号等宽数字、前后区强区分；
+ * 两阶段测量高度，复式多号码自动换行且不重叠截断，专供彩票站照屏/发图打票。
  */
 function renderLargeTicketCanvas(
   page: TicketPage,
@@ -37,9 +139,81 @@ function renderLargeTicketCanvas(
   const scale = 3; // 3x Retina (width = 460 * 3 = 1380px)
   const logicalW = 460;
   const headerH = 92;
-  const rowH = 68;
   const footerH = 52;
-  const logicalH = headerH + page.entries.length * rowH + footerH;
+  const totalBets = countTicketPageBets(page.entries);
+
+  // Measure pass on scratch canvas
+  const measureCanvas = document.createElement('canvas');
+  const mctx = measureCanvas.getContext('2d');
+  const rowLayouts: LargeRowLayout[] = page.entries.map((entry) => {
+    const tags = buildEntryTags(entry, page.kind);
+    const hasMeta = tags.length > 0;
+    const isCompound = page.kind === 'lotto' && isLottoCompound(entry.front.length, entry.back.length);
+    const frontTokens = entry.front.map((n) => formatTicketNumber(n, page.kind));
+    const backTokens = entry.back.map((n) => formatTicketNumber(n, page.kind));
+
+    if (!mctx) {
+      return {
+        stacked: isCompound,
+        hasMeta,
+        tags,
+        fontPx: 26,
+        lineH: 32,
+        frontLines: [frontTokens],
+        backLines: [backTokens],
+        rowH: hasMeta ? 82 : 68,
+      };
+    }
+
+    mctx.font = 'bold 26px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const frontText = frontTokens.join(' ');
+    const backText = backTokens.join(' ');
+    const backPillW = mctx.measureText(backText).width + 28;
+    const singleLineLimit = logicalW - 22 - 64 - 16 - backPillW;
+    const fitsSingleLine = !isCompound && mctx.measureText(frontText).width <= singleLineLimit;
+
+    if (fitsSingleLine) {
+      return {
+        stacked: false,
+        hasMeta,
+        tags,
+        fontPx: 26,
+        lineH: 32,
+        frontLines: [frontTokens],
+        backLines: [backTokens],
+        rowH: hasMeta ? 84 : 68,
+      };
+    }
+
+    const fontPx = 21;
+    const lineH = 28;
+    mctx.font = `bold ${fontPx}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    const frontMaxW = logicalW - 64 - 24;
+    const backMaxW = logicalW - 64 - 24 - 24;
+    const frontLines = wrapTokens(mctx, frontTokens, frontMaxW);
+    const backLines = wrapTokens(mctx, backTokens, backMaxW);
+    const rowH =
+      12 +
+      (hasMeta ? 22 : 0) +
+      frontLines.length * lineH +
+      8 +
+      (backLines.length * lineH + 10) +
+      14;
+
+    return {
+      stacked: true,
+      hasMeta,
+      tags,
+      fontPx,
+      lineH,
+      frontLines,
+      backLines,
+      rowH,
+    };
+  });
+
+  const bodyH = rowLayouts.reduce((sum, r) => sum + r.rowH, 0);
+  const logicalH = headerH + bodyH + footerH;
 
   const canvas = document.createElement('canvas');
   canvas.width = logicalW * scale;
@@ -65,10 +239,12 @@ function renderLargeTicketCanvas(
   ctx.fillText(`${lotteryKindLabel(page.kind)} · 大字打票单`, 20, 46);
 
   // Page & count pill
+  const countPart =
+    totalBets !== page.entries.length
+      ? `共 ${totalBets} 注·${page.entries.length}条`
+      : `共 ${totalBets} 注`;
   const tagText =
-    totalPages > 1
-      ? `第 ${pageIndex + 1}/${totalPages} 张 · 共 ${page.entries.length} 注`
-      : `共 ${page.entries.length} 注`;
+    totalPages > 1 ? `第 ${pageIndex + 1}/${totalPages} 张 · ${countPart}` : countPart;
   ctx.font = 'bold 13px -apple-system, "PingFang SC", sans-serif';
   const tagW = ctx.measureText(tagText).width + 20;
   ctx.fillStyle = `${accent}1a`;
@@ -94,48 +270,104 @@ function renderLargeTicketCanvas(
   ctx.stroke();
 
   // Entries rows
-  page.entries.forEach((entry, idx) => {
-    const rowTop = headerH + idx * rowH;
+  let rowTop = headerH;
+  page.entries.forEach((_entry, idx) => {
+    const layout = rowLayouts[idx];
 
     // Alternating subtle row zebra tint to prevent misreading lines
     if (idx % 2 === 1) {
       ctx.fillStyle = '#f4f4f5';
-      fillRoundRect(ctx, 14, rowTop + 4, logicalW - 28, rowH - 8, 12);
+      fillRoundRect(ctx, 14, rowTop + 4, logicalW - 28, layout.rowH - 8, 12);
     }
 
-    const centerY = rowTop + rowH / 2;
-
-    // Row index pill
     const idxLabel = String(idx + 1).padStart(2, '0');
-    ctx.fillStyle = '#e4e4e7';
-    fillRoundRect(ctx, 22, centerY - 14, 30, 28, 7);
-    ctx.fillStyle = '#3f3f46';
-    ctx.font = 'bold 14px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(idxLabel, 37, centerY + 5);
 
-    // Front numbers (huge bold monospace)
-    ctx.textAlign = 'left';
-    const frontText = entry.front.map((n) => formatTicketNumber(n, page.kind)).join(' ');
-    ctx.fillStyle = '#09090b';
-    ctx.font = 'bold 26px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillText(frontText, 64, centerY + 9);
+    // Optional metadata pills (packageTag / compound / append)
+    let contentTop = rowTop;
+    if (layout.hasMeta) {
+      ctx.font = 'bold 11px -apple-system, "PingFang SC", sans-serif';
+      let tagX = 64;
+      const tagY = rowTop + 10;
+      for (const label of layout.tags) {
+        const w = ctx.measureText(label).width + 12;
+        if (tagX + w > logicalW - 22) break;
+        const isAppend = label === '追加';
+        ctx.fillStyle = isAppend ? '#fef3c7' : `${accent}16`;
+        fillRoundRect(ctx, tagX, tagY, w, 18, 5);
+        ctx.fillStyle = isAppend ? '#92400e' : accent;
+        ctx.textAlign = 'left';
+        ctx.fillText(label, tagX + 6, tagY + 13);
+        tagX += w + 6;
+      }
+      contentTop += 20;
+    }
 
-    // Back numbers inside high-contrast vivid pill on the right
-    const backText = entry.back.map((n) => formatTicketNumber(n, page.kind)).join(' ');
-    ctx.font = 'bold 26px ui-monospace, SFMono-Regular, Menlo, monospace';
-    const backW = ctx.measureText(backText).width;
-    const pillPadX = 14;
-    const pillW = backW + pillPadX * 2;
-    const pillX = logicalW - 22 - pillW;
-    ctx.fillStyle = accent;
-    fillRoundRect(ctx, pillX, centerY - 21, pillW, 42, 10);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(backText, pillX + pillPadX, centerY + 9);
+    if (!layout.stacked) {
+      const centerY = layout.hasMeta ? contentTop + (layout.rowH - 20) / 2 : rowTop + layout.rowH / 2;
+
+      ctx.fillStyle = '#e4e4e7';
+      fillRoundRect(ctx, 22, centerY - 14, 30, 28, 7);
+      ctx.fillStyle = '#3f3f46';
+      ctx.font = 'bold 14px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(idxLabel, 37, centerY + 5);
+
+      ctx.textAlign = 'left';
+      const frontText = layout.frontLines[0].join(' ');
+      ctx.fillStyle = '#09090b';
+      ctx.font = 'bold 26px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText(frontText, 64, centerY + 9);
+
+      const backText = layout.backLines[0].join(' ');
+      ctx.font = 'bold 26px ui-monospace, SFMono-Regular, Menlo, monospace';
+      const backW = ctx.measureText(backText).width;
+      const pillPadX = 14;
+      const pillW = backW + pillPadX * 2;
+      const pillX = logicalW - 22 - pillW;
+      ctx.fillStyle = accent;
+      fillRoundRect(ctx, pillX, centerY - 21, pillW, 42, 10);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(backText, pillX + pillPadX, centerY + 9);
+    } else {
+      // Stacked compound layout: index top-left, wrapped front rows, back pill below
+      ctx.fillStyle = '#e4e4e7';
+      fillRoundRect(ctx, 22, contentTop + 12, 30, 28, 7);
+      ctx.fillStyle = '#3f3f46';
+      ctx.font = 'bold 14px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(idxLabel, 37, contentTop + 31);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#09090b';
+      ctx.font = `bold ${layout.fontPx}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+      let y = contentTop + 12 + layout.fontPx;
+      for (const line of layout.frontLines) {
+        ctx.fillText(line.join(' '), 64, y);
+        y += layout.lineH;
+      }
+
+      const backPillTop = contentTop + 12 + layout.frontLines.length * layout.lineH + 6;
+      const backPillH = layout.backLines.length * layout.lineH + 10;
+      const widestBack = Math.max(
+        ...layout.backLines.map((line) => ctx.measureText(line.join(' ')).width)
+      );
+      const pillPadX = 12;
+      const pillW = Math.min(logicalW - 64 - 22, widestBack + pillPadX * 2);
+      ctx.fillStyle = accent;
+      fillRoundRect(ctx, 64, backPillTop, pillW, backPillH, 9);
+      ctx.fillStyle = '#ffffff';
+      let by = backPillTop + 5 + layout.fontPx;
+      for (const line of layout.backLines) {
+        ctx.fillText(line.join(' '), 64 + pillPadX, by);
+        by += layout.lineH;
+      }
+    }
+
+    rowTop += layout.rowH;
   });
 
   // Footer
-  const footerY = headerH + page.entries.length * rowH;
+  const footerY = rowTop;
   ctx.strokeStyle = '#e4e4e7';
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -150,14 +382,24 @@ function renderLargeTicketCanvas(
   ctx.fillText(
     `AuraDraw 大字打票单 · ${summary.summaryText} · 请现场核对`,
     20,
-    footerY + 32
+    footerY + 32,
+    logicalW - 40
   );
 
   return canvas;
 }
 
+interface ThermalRowLayout {
+  prefix: string;
+  numberLines: ColoredToken[][];
+  metaLines: string[];
+  metaColor: string;
+  rowH: number;
+}
+
 /**
  * 原生 Canvas 2D 高清拟真热敏彩票绘制器（零外部截图依赖，完美兼容 Tailwind v4 与 iOS Safari 相册保存）。
+ * 两阶段测量高度，复式多号码与套票元数据自动换行不截断。
  */
 export function renderTicketCanvas(
   page: TicketPage,
@@ -170,10 +412,77 @@ export function renderTicketCanvas(
   }
   const scale = 3; // 3x Retina (width = 380 * 3 = 1140px)
   const logicalW = 380;
+  const marginX = 18;
+  const marginY = 18;
+  const paperW = logicalW - marginX * 2;
   const headerH = 128;
-  const rowH = 52;
   const footerH = 136;
-  const logicalH = headerH + page.entries.length * rowH + footerH;
+  const accentColor = page.kind === 'lotto' ? '#d9381e' : '#1d4ed8';
+  const circled = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
+  const totalBets = countTicketPageBets(page.entries);
+
+  // Measure pass
+  const measureCanvas = document.createElement('canvas');
+  const mctx = measureCanvas.getContext('2d');
+  const numLineH = 20;
+  const metaLineH = 15;
+  const rowLayouts: ThermalRowLayout[] = page.entries.map((entry, idx) => {
+    const prefix = circled[idx] ?? `${String(idx + 1).padStart(2, '0')}.`;
+    const coloredTokens: ColoredToken[] = [
+      ...entry.front.map((n) => ({ text: formatTicketNumber(n, page.kind), color: '#18181b' })),
+      { text: '+', color: accentColor },
+      ...entry.back.map((n) => ({ text: formatTicketNumber(n, page.kind), color: accentColor })),
+    ];
+
+    const tags = buildEntryTags(entry, page.kind);
+    let sourceLabel = '';
+    let metaColor = '#047857';
+    if (entry.manual) {
+      metaColor = '#71717a';
+      sourceLabel = '来源: 手动自选号码';
+    } else if (entry.fallback) {
+      metaColor = '#b45309';
+      sourceLabel = '来源: 系统熵降级（无数字签名）';
+    } else {
+      const sigPreview = entry.signature ? `SIG:${entry.signature.slice(0, 14)}…` : '大气随机数';
+      sourceLabel = `大气随机 SN#${entry.serialNumber ?? entry.seqNumber ?? idx + 1} · ${sigPreview}`;
+    }
+    const metaText = [...tags.map((t) => `[${t}]`), sourceLabel].join(' ');
+
+    const maxNumW = paperW - 16 - 36;
+    const maxMetaW = paperW - 16 - 34;
+
+    if (!mctx) {
+      return {
+        prefix,
+        numberLines: [coloredTokens],
+        metaLines: [metaText],
+        metaColor,
+        rowH: 52,
+      };
+    }
+
+    mctx.font = 'bold 15px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const numberLines = wrapColoredTokens(mctx, coloredTokens, maxNumW);
+    mctx.font = '10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const metaLines = wrapPlainText(mctx, metaText, maxMetaW);
+
+    const isSimple = numberLines.length === 1 && metaLines.length === 1;
+    const rowH = isSimple
+      ? 52
+      : 10 + numberLines.length * numLineH + 4 + metaLines.length * metaLineH + 10;
+
+    return {
+      prefix,
+      numberLines,
+      metaLines,
+      metaColor,
+      rowH,
+    };
+  });
+
+  const bodyH = rowLayouts.reduce((sum, r) => sum + r.rowH, 0);
+  const logicalH = headerH + bodyH + footerH;
 
   const canvas = document.createElement('canvas');
   canvas.width = logicalW * scale;
@@ -187,9 +496,6 @@ export function renderTicketCanvas(
   ctx.fillStyle = '#22252a';
   ctx.fillRect(0, 0, logicalW, logicalH);
 
-  const marginX = 18;
-  const marginY = 18;
-  const paperW = logicalW - marginX * 2;
   const paperH = logicalH - marginY * 2;
 
   // Draw thermal paper body with serrated top & bottom edges
@@ -217,7 +523,6 @@ export function renderTicketCanvas(
   ctx.restore();
 
   // Subtle red/blue lottery header accent bar
-  const accentColor = page.kind === 'lotto' ? '#d9381e' : '#1d4ed8';
   ctx.fillStyle = accentColor;
   ctx.fillRect(marginX + 16, marginY + 18, paperW - 32, 4);
 
@@ -236,7 +541,7 @@ export function renderTicketCanvas(
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   const printTime = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-  const terminalNo = `TERM-AD20-${page.kind.toUpperCase()}-${String(page.entries.length).padStart(2, '0')}`;
+  const terminalNo = `TERM-AD20-${page.kind.toUpperCase()}-${String(totalBets).padStart(2, '0')}`;
 
   ctx.fillStyle = '#52525b';
   ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -260,40 +565,32 @@ export function renderTicketCanvas(
 
   // Entries list
   let cursorY = marginY + 118;
-  const circled = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
-
-  page.entries.forEach((entry, idx) => {
-    const prefix = circled[idx] ?? `${String(idx + 1).padStart(2, '0')}.`;
-    const frontText = entry.front.map((n) => formatTicketNumber(n, page.kind)).join(' ');
-    const backText = entry.back.map((n) => formatTicketNumber(n, page.kind)).join(' ');
-
-    ctx.fillStyle = '#18181b';
+  rowLayouts.forEach((layout) => {
     ctx.font = 'bold 15px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillText(`${prefix} ${frontText}`, marginX + 16, cursorY);
+    ctx.fillStyle = '#18181b';
+    ctx.fillText(layout.prefix, marginX + 16, cursorY);
 
-    const frontW = ctx.measureText(`${prefix} ${frontText} `).width;
-    ctx.fillStyle = accentColor;
-    ctx.fillText(`+ ${backText}`, marginX + 16 + frontW + 4, cursorY);
+    const spaceW = ctx.measureText(' ').width;
+    let lineY = cursorY;
+    layout.numberLines.forEach((line) => {
+      let x = marginX + 36;
+      line.forEach((tok) => {
+        ctx.fillStyle = tok.color;
+        ctx.fillText(tok.text, x, lineY);
+        x += ctx.measureText(tok.text).width + spaceW;
+      });
+      lineY += numLineH;
+    });
 
-    // Source tag
     ctx.font = '10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
-    if (entry.manual) {
-      ctx.fillStyle = '#71717a';
-      ctx.fillText('来源: 手动自选号码', marginX + 34, cursorY + 17);
-    } else if (entry.fallback) {
-      ctx.fillStyle = '#b45309';
-      ctx.fillText('来源: 系统熵降级（无数字签名）', marginX + 34, cursorY + 17);
-    } else {
-      ctx.fillStyle = '#047857';
-      const sigPreview = entry.signature ? `SIG:${entry.signature.slice(0, 14)}…` : '大气随机数';
-      ctx.fillText(
-        `大气随机 SN#${entry.serialNumber ?? entry.seqNumber ?? idx + 1} · ${sigPreview}`,
-        marginX + 34,
-        cursorY + 17
-      );
-    }
+    ctx.fillStyle = layout.metaColor;
+    let metaY = cursorY + (layout.numberLines.length - 1) * numLineH + 17;
+    layout.metaLines.forEach((mLine) => {
+      ctx.fillText(mLine, marginX + 34, metaY);
+      metaY += metaLineH;
+    });
 
-    cursorY += rowH;
+    cursorY += layout.rowH;
   });
 
   drawDashed(cursorY - 12);
@@ -302,10 +599,15 @@ export function renderTicketCanvas(
   const summary = summarizeTicketSources(page.entries);
   ctx.fillStyle = '#27272a';
   ctx.font = 'bold 12px -apple-system, "PingFang SC", sans-serif';
+  const countSummary =
+    totalBets !== page.entries.length
+      ? `合计 ${totalBets} 注（${page.entries.length} 条）`
+      : `合计 ${totalBets} 注`;
   ctx.fillText(
-    `合计 ${page.entries.length} 注（${summary.summaryText}）`,
+    `${countSummary} · ${summary.summaryText}`,
     marginX + 16,
-    cursorY + 10
+    cursorY + 10,
+    paperW - 108
   );
 
   // Decorative deterministic barcode strip
