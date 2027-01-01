@@ -81,7 +81,7 @@ function readInitialRequestTimeout(): number {
   let ms = DEFAULT_REQUEST_TIMEOUT_MS;
   try {
     const raw = localStorage.getItem(TIMEOUT_KEY);
-    if (raw !== null) {
+    if (raw !== null && raw.trim() !== '') {
       const parsed = Number(raw);
       if (Number.isFinite(parsed)) {
         ms = clampRequestTimeoutMs(parsed);

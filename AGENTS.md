@@ -1,7 +1,7 @@
 # AGENTS.md
 
 ## 项目简介
-**AuraDraw2 (v2.9.x)** 是基于 **React 19 + TypeScript + Vite + Tailwind CSS v4 + Motion + Three.js + cannon-es** 的大气真随机数 Web 应用，内置「视觉风格 Skin × 明暗模式 Light/Dark」双轴主题系统，经 Cloudflare Pages Functions 同源代理调用 **RANDOM.ORG Signed API (Release 4)**，提供：
+**AuraDraw2 (v2.11.x)** 是基于 **React 19 + TypeScript + Vite + Tailwind CSS v4 + Motion + Three.js + cannon-es** 的大气真随机数 Web 应用，内置「视觉风格 Skin × 明暗模式 Light/Dark」双轴主题系统，经 Cloudflare Pages Functions 同源代理调用 **RANDOM.ORG Signed API (Release 4)**，提供：
 - **真随机数**、**体彩中心**（超级大乐透 / 七星彩，含自选、热敏/大字打票与 3x PNG 导出）；
 - **5 款趣味游戏**（骰子含 3D 物理骰盅、硬币、幸运转盘含 3D 物理转盘、抽卡、手指决胜）；
 - **4 套占卜体系**（7 大灵签 904 签按需 JSON、全 3D 拟物掷筊、1909 原始韦特塔罗 78 张原图、1799 雷诺曼 36 张原图）。

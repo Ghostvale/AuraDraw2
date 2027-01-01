@@ -111,4 +111,5 @@
   2. **明确的「同意降级」语义**：在全局设置提供「允许在大气随机数不可用时，使用系统熵降级」开关（`localStorage: auradraw-allow-entropy-fallback`）。生产环境默认关闭，开启后仍始终优先请求大气随机数，仅在请求失败时降级，绝非主动切换；本地开发模式（`import.meta.env.DEV` 且非单测、未设 `VITE_USE_LIVE_RANDOM=1`）默认开启并直接走系统熵以便零依赖测试；
   3. **三态透明标识**：降级结果标记 `source: 'system-entropy'`、`signature: ''` 与 `fallbackReason`，在 `SignatureCard`、热敏/大字打票与 PNG 导出中清晰区分「大气随机」「系统熵降级」「手动自选」，绝不伪造签名；
   4. **文案收束**：大气随机数概念与签名原理详述保留在 `HomePage`，其余页面仅以「大气随机数」带过，聚焦各自页面功能描述。
+  5. **超时与手动中止边界（v2.11.0 补充）**：新增可配置客户端请求超时（`localStorage: auradraw-request-timeout-ms`，默认 5s、范围 1–60s）；超时在未授权降级时直接报错、授权降级时立即切换系统熵兜底。用户手动取消通过 `AbortController` 抛出 `RequestAbortedError`，该错误**绝不触发**系统熵降级。
 - **影响范围**：`src/utils/randomSigned.ts`、`src/theme/ThemeContext.tsx`、`src/components/{SettingsSheet,SignatureCard,NavBar,TicketPrinterModal,FullscreenTicketView}.tsx`、`src/utils/ticketCanvas.ts`、`src/pages/{HomePage,RandomPage,LotteryPage}.tsx`、`src/components/{games,divination}/*`、`AGENTS.md`。

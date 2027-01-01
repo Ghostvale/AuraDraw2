@@ -51,6 +51,11 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({ open, onClose }) =
     setCustomSecInput(String(nextSec));
   };
 
+  const handleClose = () => {
+    commitCustomTimeout();
+    onClose();
+  };
+
   return (
     <AnimatePresence>
       {open && (
@@ -62,7 +67,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({ open, onClose }) =
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
             className="fixed inset-0 bg-black/50 backdrop-blur-xs"
-            onClick={onClose}
+            onClick={handleClose}
           />
 
           {/* Responsive Sheet / Dialog */}
@@ -89,7 +94,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({ open, onClose }) =
                 type="button"
                 onClick={() => {
                   playClick(600);
-                  onClose();
+                  handleClose();
                 }}
                 className="skin-btn-ghost w-8 h-8 flex items-center justify-center"
                 aria-label="关闭设置"

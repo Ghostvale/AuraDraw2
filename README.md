@@ -1,4 +1,4 @@
-# AuraDraw2 · 大气真随机数终端（v2.9.0）
+# AuraDraw2 · 大气真随机数终端（v2.11.0）
 
 基于 **React 19 + TypeScript + Vite + Tailwind CSS v4 + Motion** 构建的移动端优先（Mobile-First）大气真随机数 Web 应用。全站 **0% 本地伪随机**，所有结果 100% 经由同源代理实时调用 **RANDOM.ORG Signed API (Release 4)** 生成，并附带官方私钥签发的 **RSA-SHA512** 数字签名供公开核验。
 
